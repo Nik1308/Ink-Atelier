@@ -30,34 +30,37 @@ const Drawer = ({ open, isOpen, onClose, children, maxWidth = 'max-w-lg', side =
   // Determine panel side classes
   const panelSideClasses =
     side === 'left'
-      ? `fixed left-0 top-0 h-full w-full ${maxWidth} bg-white shadow-xl transform transition-transform duration-300 ease-in-out ${visible ? 'translate-x-0' : '-translate-x-full'} pointer-events-auto`
-      : `fixed right-0 top-0 h-full w-full ${maxWidth} bg-white shadow-xl transform transition-transform duration-300 ease-in-out ${visible ? 'translate-x-0' : 'translate-x-full'} pointer-events-auto`;
+      ? `fixed left-0 top-0 h-screen w-full ${maxWidth} bg-white shadow-xl transform transition-transform duration-300 ease-in-out ${visible ? 'translate-x-0' : '-translate-x-full'} pointer-events-auto`
+      : `fixed right-0 top-0 h-screen w-full ${maxWidth} bg-white shadow-xl transform transition-transform duration-300 ease-in-out ${visible ? 'translate-x-0' : 'translate-x-full'} pointer-events-auto`;
+
+  if (!visible) return null;
 
   return (
-    <div className={`fixed inset-0 z-[9999] flex pointer-events-none`}>
-      {/* Overlay */}
-      <div
-        className={`fixed inset-0 bg-black bg-opacity-30 transition-opacity duration-300 ${visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
-        onClick={visible ? onClose : undefined}
+    <>
+      {/* Grey overlay - covers entire screen, behind drawer */}
+      <div 
+        className="fixed inset-0 bg-black bg-opacity-30 transition-opacity duration-300 z-[9998]"
+        onClick={onClose}
         aria-label="Close drawer overlay"
       />
       {/* Drawer panel (now supports left/right) */}
       <div
         className={panelSideClasses}
-        style={{ willChange: 'transform', zIndex: 10000 }}
+        style={{ willChange: 'transform', zIndex: 9999 }}
+        onClick={(e) => e.stopPropagation()}
       >
         <button
-          className="absolute top-6 right-8 text-gray-500 hover:text-gray-800 text-2xl font-bold focus:outline-none"
+          className="absolute top-6 right-8 text-gray-500 hover:text-gray-800 text-2xl font-bold focus:outline-none z-10"
           onClick={onClose}
           aria-label="Close drawer"
         >
           <FiX className="text-2xl" />
         </button>
-        <div className="p-6 overflow-y-auto h-full">
+        <div className="p-6 overflow-y-auto h-full text-black">
           {children}
         </div>
       </div>
-    </div>
+    </>
   );
 };
 

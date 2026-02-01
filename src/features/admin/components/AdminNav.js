@@ -98,24 +98,24 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs }) => {
         <div className="flex flex-col gap-1 pt-2 px-1">
           {/* Drawer close btn mobile only */}
           <div className="flex items-center justify-between mb-2 px-2">
-            <h2 className="font-bold text-xl text-black dark:text-white">Menu</h2>
-            <button onClick={closeDrawer} aria-label="Close Drawer" className="text-2xl font-bold text-gray-500 hover:text-gray-900 -mr-2">×</button>
+            <h2 className="font-bold text-xl text-black">Menu</h2>
+            {/* <button onClick={closeDrawer} aria-label="Close Drawer" className="text-2xl font-bold text-gray-500 hover:text-gray-900 -mr-2">×</button> */}
           </div>
           {filteredLinks.map(link => (
             <button
               type="button"
               key={link.key}
               onClick={() => handleLinkClick(link.key)}
-              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-black dark:text-white/90 font-semibold text-base w-full text-left transition hover:bg-black/5 dark:hover:bg-white/10 hover:text-black dark:hover:text-white focus:text-black dark:focus:text-white focus:bg-black/5 dark:focus:bg-white/10
-                ${activeTab === link.key ? 'bg-black/10 dark:bg-white/20 text-black dark:text-white shadow font-bold' : ''}`}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-black font-semibold text-base w-full text-left transition hover:bg-gray-100 hover:text-black focus:text-black focus:bg-gray-100
+                ${activeTab === link.key ? 'bg-gray-200 text-black shadow font-bold' : ''}`}
               aria-current={activeTab === link.key ? 'page' : undefined}
             >
-              <span className="text-[1.35em]">{link.icon}</span>
+              <span className="text-[1.35em] text-black">{link.icon}</span>
               <span>{link.label}</span>
             </button>
           ))}
         </div>
-        <div className="border-t border-white/10 p-4 mt-4">
+        <div className="border-t border-gray-200 p-4 mt-4">
           <button
             onClick={() => { onLogout(); closeDrawer(); }}
             className="w-full flex items-center gap-3 justify-center px-4 py-2 rounded-xl bg-rose-500/80 hover:bg-rose-700 text-white font-bold text-base shadow focus:outline-none"

@@ -203,26 +203,33 @@ const DateRangeSelector = ({ dateRange, setDateRange, months = 2, direction = 'h
         <span className="font-mono tracking-tight text-white/90">{formatRangeLabel(dateRange[0])}</span>
       </button>
       {pickerOpen && (
-        <div className="absolute z-[110] pointer-events-auto right-0 mt-2 bg-black/95 border border-white/15 rounded-xl shadow-2xl text-white p-3 min-w-[325px]">
-          <DateRangePicker
-            ranges={pendingRange}
-            onChange={item => setPendingRange([item.selection])}
-            showSelectionPreview={true}
-            moveRangeOnFirstSelection={false}
-            months={months}
-            direction={direction}
-            staticRanges={customStaticRanges}
-            inputRanges={[]}
-            locale={enIN}
-            className="bg-transparent text-white border-0"
-            rangeColors={["#38bdf8", "#22d3ee", "#818cf8"]}
-            maxDate={new Date()}
+        <>
+          {/* Overlay to close on outside click */}
+          <div 
+            className="fixed inset-0 z-[109] bg-black/20"
+            onClick={() => setPickerOpen(false)}
           />
-          <div className="flex justify-end mt-4 gap-3">
-            <button className="px-4 py-2 rounded border border-white/10 bg-black/30 text-white hover:bg-black/70 transition" onClick={() => setPickerOpen(false)}>Cancel</button>
-            <button className="bg-sky-500 text-white px-4 py-2 rounded shadow hover:bg-sky-600 transition" onClick={() => { setDateRange(pendingRange); setPickerOpen(false); }}>Apply</button>
+          <div className="fixed md:absolute z-[110] pointer-events-auto right-2 md:right-0 top-1/2 md:top-auto md:mt-2 -translate-y-1/2 md:translate-y-0 bg-black/95 border border-white/15 rounded-xl shadow-2xl text-white p-3 w-[calc(100vw-1rem)] md:w-auto md:min-w-[325px] max-w-[calc(100vw-1rem)] md:max-w-none max-h-[90vh] overflow-y-auto">
+            <DateRangePicker
+              ranges={pendingRange}
+              onChange={item => setPendingRange([item.selection])}
+              showSelectionPreview={true}
+              moveRangeOnFirstSelection={false}
+              months={months}
+              direction={direction}
+              staticRanges={customStaticRanges}
+              inputRanges={[]}
+              locale={enIN}
+              className="bg-transparent text-white border-0"
+              rangeColors={["#38bdf8", "#22d3ee", "#818cf8"]}
+              maxDate={new Date()}
+            />
+            <div className="flex justify-end mt-4 gap-3">
+              <button className="px-4 py-2 rounded border border-white/10 bg-black/30 text-white hover:bg-black/70 transition" onClick={() => setPickerOpen(false)}>Cancel</button>
+              <button className="bg-sky-500 text-white px-4 py-2 rounded shadow hover:bg-sky-600 transition" onClick={() => { setDateRange(pendingRange); setPickerOpen(false); }}>Apply</button>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

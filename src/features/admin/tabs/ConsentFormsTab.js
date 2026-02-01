@@ -146,31 +146,34 @@ const ConsentFormsTab = () => {
         <DateRangeSelector dateRange={dateRange} setDateRange={setDateRange} months={1} direction="horizontal" />
       </div>
       {/* Filters Bar */}
-      <div className="flex items-center gap-4 md:gap-6 mb-8">
-        {FILTERS.map(f => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFormType(f.key)}
-            className={`px-5 py-2 rounded-xl font-semibold text-base transition shadow border border-white/15 backdrop-blur-lg
-            ${formType === f.key
-              ? (f.key === 'tattoo' ? 'bg-sky-700 text-white border-sky-400 font-bold' 
-                : f.key === 'piercing' ? 'bg-pink-700 text-white border-pink-400 font-bold' 
-                : f.key === 'medical' ? 'bg-rose-700 text-white border-rose-400 font-bold' 
-                : 'bg-white/20 text-white font-bold border-sky-500')
-              : (f.key === 'medical' ? 'bg-black/30 text-rose-300 border-rose-400 hover:text-white hover:bg-rose-700' : 'bg-black/30 text-white/70 hover:text-white hover:bg-black/60')}`}
-            style={{ minWidth: 122 }}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="overflow-x-auto -mx-2 md:mx-0 mb-8">
+        <div className="flex items-center gap-4 md:gap-6 px-2 md:px-0">
+          {FILTERS.map(f => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFormType(f.key)}
+              className={`px-5 py-2 rounded-xl font-semibold text-base transition shadow border border-white/15 backdrop-blur-lg flex-shrink-0
+              ${formType === f.key
+                ? (f.key === 'tattoo' ? 'bg-sky-700 text-white border-sky-400 font-bold' 
+                  : f.key === 'piercing' ? 'bg-pink-700 text-white border-pink-400 font-bold' 
+                  : f.key === 'medical' ? 'bg-rose-700 text-white border-rose-400 font-bold' 
+                  : 'bg-white/20 text-white font-bold border-sky-500')
+                : (f.key === 'medical' ? 'bg-black/30 text-rose-300 border-rose-400 hover:text-white hover:bg-rose-700' : 'bg-black/30 text-white/70 hover:text-white hover:bg-black/60')}`}
+              style={{ minWidth: 122 }}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
       {(pageForms.length === 0) ? (
         <GlassCard className="w-full max-w-xl mx-auto min-h-[150px] flex items-center justify-center bg-white/10 border-white/20">
           <span className="text-xl md:text-2xl font-semibold text-white/70">No consent forms found in this range.</span>
         </GlassCard>
       ) : (
-        <table className="w-full glass-table rounded-2xl overflow-hidden bg-white/10">
+        <div className="overflow-x-auto -mx-2 md:mx-0">
+          <table className="w-full glass-table rounded-2xl overflow-hidden bg-white/10 min-w-[600px]">
           <thead className="bg-white/10">
             <tr className="text-left text-white/80 text-base font-semibold">
               <th className="px-4 py-3">Type</th>
@@ -271,6 +274,7 @@ const ConsentFormsTab = () => {
             })}
           </tbody>
         </table>
+        </div>
       )}
       {totalPages > 1 && (
         <div className="flex items-center justify-center gap-2 mt-8 select-none flex-wrap">
