@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import GlassCard from '../components/GlassCard';
-import { Tabs } from '../../../shared';
 import StandardPaymentForm from './PaymentRecordTab/StandardPaymentForm';
 import AdvancePaymentForm from './PaymentRecordTab/AdvancePaymentForm';
 import ExpenseForm from './PaymentRecordTab/ExpenseForm';

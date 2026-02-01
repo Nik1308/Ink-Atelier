@@ -68,25 +68,10 @@ const CustomersTab = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Debug: Log data when it arrives
-  React.useEffect(() => {
-    if (customers.data) {
-      console.log('📊 Customers Data:', customers.data);
-      console.log('📊 Customers Count:', customers.data?.length);
-      console.log('📊 First Customer:', customers.data?.[0]);
-    }
-    if (customers.isLoading) {
-      console.log('⏳ Loading customers...');
-    }
-    if (customers.error) {
-      console.error('❌ Customers Error:', customers.error);
-    }
-  }, [customers.data, customers.isLoading, customers.error]);
 
   // Local search filtering, then sort by createdAt DESC (latest first)
   const filtered = useMemo(() => {
     if (!customers.data) {
-      console.log('⚠️ No customers data available');
       return [];
     }
     const q = search.toLowerCase();
@@ -98,7 +83,6 @@ const CustomersTab = () => {
       );
     }
     const sorted = arr.sort((a, b) => (new Date(b.createdAt || 0)) - (new Date(a.createdAt || 0)));
-    console.log('✅ Filtered customers:', sorted.length);
     return sorted;
   }, [customers.data, search]);
 
@@ -118,12 +102,10 @@ const CustomersTab = () => {
 
   // Find expanded position (rowIdx, colIdx)
   let expandedRowIdx = -1;
-  let expandedColIdx = -1;
   rows.forEach((row, rowIdx) => {
-    row.forEach((cust, colIdx) => {
+    row.forEach((cust) => {
       if (cust.id === expandedCustomerId) {
         expandedRowIdx = rowIdx;
-        expandedColIdx = colIdx;
       }
     });
   });

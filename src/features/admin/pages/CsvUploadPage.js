@@ -48,9 +48,6 @@ const CsvUploadPage = () => {
       throw new Error(`Missing required headers: ${missingHeaders.join(', ')}`);
     }
 
-    // Accept optional dob column
-    const hasDob = headers.includes('dob');
-
     const data = [];
     for (let i = 1; i < lines.length; i++) {
       if (lines[i].trim()) {

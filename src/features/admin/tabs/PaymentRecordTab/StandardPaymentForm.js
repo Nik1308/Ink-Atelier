@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { PAYMENT_API_URL } from '../../../../shared/api';
 import { fetchApi } from '../../../../shared/utils/fetch';
 import { handleCustomerLookup } from '../../../../shared/utils/customer';
-import { validatePhone, validateRequired, validateNumber } from '../../../../shared/utils/validators';
+import { validatePhone, validateRequired } from '../../../../shared/utils/validators';
 import { FormField } from '../../../../shared';
 import { FiPlus, FiTrash2 } from 'react-icons/fi';
 
@@ -67,9 +67,6 @@ const StandardPaymentForm = () => {
       
       newItems[index] = updatedItem;
       
-      // Calculate totals from items (use 1 as default for empty quantity)
-      const totalAmount = newItems.reduce((sum, item) => sum + (parseFloat(item.amount || 0) * parseFloat(item.quantity || 1)), 0);
-      const totalGST = newItems.reduce((sum, item) => sum + (parseFloat(item.gst || 0) * parseFloat(item.quantity || 1)), 0);
       return {
         ...prev,
         items: newItems,

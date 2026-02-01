@@ -7,22 +7,10 @@ import DashboardTab from '../tabs/DashboardTab';
 import CustomersTab from '../tabs/CustomersTab';
 import ConsentsTab from '../tabs/ConsentFormsTab';
 import PaymentsTab from '../tabs/PaymentTab';
-import LedgerTab from '../tabs/LedgerTab';
 import BookingsTab from '../tabs/UpcomingBookingTab';
 import MessagesTab from '../tabs/MessagesTab';
 import LeadsTab from '../tabs/LeadsTab';
 import { useLazyAdminResources } from '../hooks/useLazyAdminResources';
-
-const TAB_LABELS = {
-  dashboard: 'Dashboard',
-  customers: 'Customers',
-  consents: 'Consents',
-  payments: 'Payments',
-  ledger: 'Ledger',
-  bookings: 'Bookings',
-  messages: 'Messages',
-  leads: 'Leads'
-};
 
 const ROLE_TAB_KEYS = {
   admin: ['dashboard', 'leads', 'customers', 'consents', 'payments', 'ledger', 'bookings', 'messages'],

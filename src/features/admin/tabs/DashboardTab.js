@@ -3,27 +3,7 @@ import GlassCard from '../components/GlassCard';
 import { DateRangeSelector } from '../../../shared';
 import { startOfDay, endOfDay, isWithinInterval, isSameDay, addDays, subMonths, format, differenceInDays, startOfMonth, endOfMonth } from 'date-fns';
 import { useLazyAdminResources } from '../hooks/useLazyAdminResources';
-import { LineChart, XAxis, YAxis, CartesianGrid, Tooltip, Line, ResponsiveContainer, Legend } from 'recharts';
-import { Tooltip as RechartsTooltip } from 'recharts';
 import { FiChevronDown, FiChevronUp } from 'react-icons/fi';
-
-function RevenueTooltip({ active, payload, label }) {
-  if (!active || !payload || !payload.length) return null;
-  // Our chart data: { label, prevLabel, current, previous }
-  const dataPt = payload[0].payload;
-  return (
-    <div style={{ background: 'rgba(10,15,30,.93)', color: '#fff', borderRadius: 8, boxShadow: '0 6px 32px #0004', padding: 16, fontSize: 15 }}>
-      <div style={{ marginBottom: 6, fontWeight: 'bold', fontSize: 17 }}>{dataPt.label} <span style={{ color:'#aaa', fontWeight:400 }}>(Current)</span></div>
-      <div>
-        <span style={{ color: '#38bdf8', fontWeight: 600 }}>Current: </span> ₹{(dataPt.current||0).toLocaleString()}
-      </div>
-      <div style={{ margin: '9px 0 5px', fontWeight: 'bold', fontSize: 15 }}>{dataPt.prevLabel} <span style={{ color:'#aaa', fontWeight:400 }}>(Previous)</span></div>
-      <div>
-        <span style={{ color: '#818cf8', fontWeight: 600 }}>Previous: </span> ₹{(dataPt.previous||0).toLocaleString()}
-      </div>
-    </div>
-  );
-}
 
 function getPaginationWindow(current, total) {
   const window = [];
@@ -46,8 +26,6 @@ function getPaginationWindow(current, total) {
   return window;
 }
 
-const startMonth = startOfDay(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-const endToday = endOfDay(new Date());
 const NTH_DAY = 2;
 
 const DashboardTab = () => {
@@ -55,7 +33,6 @@ const DashboardTab = () => {
     { startDate: startOfDay(new Date()), endDate: endOfDay(new Date()), key: 'selection' }
   ]);
   const [typeExpanded, setTypeExpanded] = useState(false);
-  const [showPaymentsTable, setShowPaymentsTable] = useState(false);
   const rowsPerPage = 10;
   const [activeTab, setActiveTab] = useState('payments'); // 'payments', 'expenses'
   const [paymentsPage, setPaymentsPage] = useState(1);
@@ -92,92 +69,6 @@ const DashboardTab = () => {
 
   // Stats/counter logic omitted for brevity...
   // Group graph data by day (if ≤1 month) or by month (if >1 month)
-
-  const buildGraphData = (payments, prevPayments, labelPat) => {
-    const result = [];
-    if (!isMonthly) {
-      for (let i = 0; i < rangeDays; i += NTH_DAY) {
-        const currDate = addDays(startOfDay(startDate), i);
-        const prevDate = addDays(subMonths(startOfDay(startDate), 1), i);
-        const currValue = payments.filter(p => {
-          const d = new Date(p.paymentDate);
-          return isSameDay(d, currDate) && ((p.service && labelPat.test(p.service)) || (p.service_type && labelPat.test(p.service_type)));
-        }).reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
-        const prevValue = prevPayments.filter(p => {
-          const d = new Date(p.paymentDate);
-          return isSameDay(d, prevDate) && ((p.service && labelPat.test(p.service)) || (p.service_type && labelPat.test(p.service_type)));
-        }).reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
-        result.push({
-          label: format(currDate, 'd MMM yyyy'), // day month year for more clarity
-          prevLabel: format(prevDate, 'd MMM yyyy'),
-          current: currValue,
-          previous: prevValue,
-        });
-      }
-    } else {
-      const months = [];
-      let ym = startOfMonth(startDate);
-      while (ym <= endOfMonth(endDate)) {
-        months.push(ym);
-        ym = addDays(endOfMonth(ym), 1);
-        ym = startOfMonth(ym);
-      }
-      months.forEach((monthDate) => {
-        const currMonthStart = startOfMonth(monthDate);
-        const currMonthEnd = endOfMonth(monthDate);
-        const prevMonthStart = subMonths(currMonthStart, 1);
-        const prevMonthEnd = endOfMonth(prevMonthStart);
-        const currValue = payments.filter(p => {
-          const d = new Date(p.paymentDate);
-          return isWithinInterval(d, { start: currMonthStart, end: currMonthEnd }) && ((p.service && labelPat.test(p.service)) || (p.service_type && labelPat.test(p.service_type)));
-        }).reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
-        const prevValue = prevPayments.filter(p => {
-          const d = new Date(p.paymentDate);
-          return isWithinInterval(d, { start: prevMonthStart, end: prevMonthEnd }) && ((p.service && labelPat.test(p.service)) || (p.service_type && labelPat.test(p.service_type)));
-        }).reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
-        result.push({
-          label: format(monthDate, 'MMM yyyy'),
-          prevLabel: format(subMonths(monthDate, 1), 'MMM yyyy'),
-          current: currValue,
-          previous: prevValue,
-        });
-      });
-    }
-    return result;
-  };
-
-  // Previous period (move entire range back a month)
-  const prevStart = subMonths(startOfDay(startDate), 1);
-  const prevEnd = subMonths(endOfDay(endDate), 1);
-  const prevPayments = useMemo(() => {
-    if (!paymentsQuery.data) return [];
-    return paymentsQuery.data.filter(p => {
-      if (!p.paymentDate) return false;
-      const d = new Date(p.paymentDate);
-      return isWithinInterval(d, { start: prevStart, end: prevEnd }) || isSameDay(d, prevStart) || isSameDay(d, prevEnd);
-    });
-  }, [paymentsQuery.data, prevStart, prevEnd]);
-
-  const tattooGraphData = buildGraphData(filteredPayments, prevPayments, /tattoo/i);
-  const piercingGraphData = buildGraphData(filteredPayments, prevPayments, /piercing/i);
-  // ... existing metrics and cards logic ...
-
-  // Revenue by paymentType for Payment Type Cards
-  const revenueByType = useMemo(() => {
-    const groups = {};
-    filteredPayments.forEach(p => {
-      const type = p.paymentType || 'Other';
-      if (!groups[type]) groups[type] = 0;
-      groups[type] += parseFloat(p.amount) || 0;
-    });
-    return groups;
-  }, [filteredPayments]);
-
-  const paymentTypeCards = Object.entries(revenueByType).map(([type, amt]) => ({
-    key: type,
-    label: type.charAt(0).toUpperCase() + type.slice(1),
-    value: `₹${amt.toLocaleString()}`,
-  }));
 
   // Revenue summary cards (now 4: total, tattoo, piercing, expenses)
   const tattooRevenue = filteredPayments
@@ -218,7 +109,6 @@ const DashboardTab = () => {
   // Minimal display: show top 1-2
   const topTypes = revenueByTypeList.slice(0, 2);
   const others = revenueByTypeList.slice(2);
-  const topTotal = topTypes.reduce((sum, t) => sum + t.value, 0);
 
   const allCustomers = (customersQuery?.data || []);
   const paymentRecords = (paymentsQuery?.data || []).filter(p => {

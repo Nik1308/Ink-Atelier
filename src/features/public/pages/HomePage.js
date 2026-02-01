@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { FiArrowRight, FiChevronLeft, FiChevronRight, FiInstagram, FiFacebook, FiTwitter } from 'react-icons/fi';
+import { FiArrowRight, FiInstagram } from 'react-icons/fi';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Pagination } from 'swiper/modules';
 import 'swiper/css';
@@ -18,14 +17,9 @@ const HomePage = () => {
     hero,
     services,
     about,
-    artists,
-    hiring,
     portfolio,
-    testimonials,
     finalCta,
   } = homepageContent;
-
-  const [currentTestimonial, setCurrentTestimonial] = useState(0);
   const [lightboxImage, setLightboxImage] = useState(null);
   const [lightboxVideo, setLightboxVideo] = useState(null);
   const [instagramPosts, setInstagramPosts] = useState([]);
@@ -54,7 +48,6 @@ const HomePage = () => {
           setInstagramPosts(posts);
         }
       } catch (error) {
-        console.error('Failed to load Instagram posts:', error);
         // Only update state if component is still mounted
         if (isMounted) {
           setInstagramError(error.message);
@@ -260,7 +253,6 @@ const HomePage = () => {
                           playsInline
                           preload="metadata"
                           onError={(e) => {
-                            console.error('Video failed to load:', hero.media[0].url);
                             // Fallback to poster image if video fails
                             if (hero.media[0].poster) {
                               e.target.style.display = 'none';
@@ -312,7 +304,6 @@ const HomePage = () => {
                           playsInline
                           preload="metadata"
                           onError={(e) => {
-                            console.error('Video failed to load:', hero.media[1].url);
                             if (hero.media[1].poster) {
                               e.target.style.display = 'none';
                               const img = document.createElement('img');
@@ -363,7 +354,6 @@ const HomePage = () => {
                           playsInline
                           preload="metadata"
                           onError={(e) => {
-                            console.error('Video failed to load:', hero.media[2].url);
                             if (hero.media[2].poster) {
                               e.target.style.display = 'none';
                               const img = document.createElement('img');
@@ -496,8 +486,8 @@ const HomePage = () => {
                             muted
                             playsInline
                             loading="lazy"
-                            onError={(e) => {
-                              console.error('Video failed to load:', service.media.url);
+                            onError={() => {
+                              // Video failed to load
                             }}
                           >
                             Your browser does not support the video tag.
@@ -585,7 +575,6 @@ const HomePage = () => {
                             playsInline
                             preload="metadata"
                             onError={(e) => {
-                              console.error('Video failed to load:', service.media.url);
                               if (service.media.poster) {
                                 e.target.style.display = 'none';
                                 const img = document.createElement('img');
@@ -720,7 +709,6 @@ const HomePage = () => {
                       playsInline
                       preload="metadata"
                       onError={(e) => {
-                        console.error('Video failed to load:', about.media.url);
                         if (about.media.poster) {
                           e.target.style.display = 'none';
                           const img = document.createElement('img');

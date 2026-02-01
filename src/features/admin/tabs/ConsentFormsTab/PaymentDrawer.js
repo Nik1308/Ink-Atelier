@@ -3,7 +3,7 @@ import { Drawer, FormField } from '../../../../shared';
 import { PAYMENT_API_URL, TATTOO_CONSENT_FORM_API_URL, PIERCING_CONSENT_FORM_API_URL } from '../../../../shared/api';
 import { fetchApi } from '../../../../shared/utils/fetch';
 import { handleCustomerLookupForForm } from '../../../../shared/utils/consentFormOperations';
-import { FiPlus, FiTrash2, FiX } from 'react-icons/fi';
+import { FiPlus, FiTrash2 } from 'react-icons/fi';
 
 function formatDateForInput(date) {
   if (!date) return '';
@@ -16,14 +16,6 @@ function formatDateForInput(date) {
   const month = String(dateObj.getMonth() + 1).padStart(2, '0');
   const day = String(dateObj.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-function getFormUniqueId(form) {
-  const formType = form.type || 'unknown';
-  if (form.id) {
-    return `${formType}-${form.id}`;
-  }
-  return `${formType}-${form.createdAt || 'no-date'}`;
 }
 
 const PaymentDrawer = ({ open, onClose, form, customer, onSuccess }) => {
@@ -109,9 +101,6 @@ const PaymentDrawer = ({ open, onClose, form, customer, onSuccess }) => {
       
       newItems[index] = updatedItem;
       
-      // Calculate totals from items (use 1 as default for empty quantity)
-      const totalAmount = newItems.reduce((sum, item) => sum + (parseFloat(item.amount || 0) * parseFloat(item.quantity || 1)), 0);
-      const totalGST = newItems.reduce((sum, item) => sum + (parseFloat(item.gst || 0) * parseFloat(item.quantity || 1)), 0);
       return {
         ...prev,
         items: newItems,

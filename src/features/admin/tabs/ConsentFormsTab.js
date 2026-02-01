@@ -15,20 +15,6 @@ function formatDate(date) {
   if (!date) return '-';
   return new Date(date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
 }
-function formatDateForInput(date) {
-  if (!date) return '';
-  // If already in YYYY-MM-DD format, return as is
-  if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return date;
-  }
-  // Convert ISO date string to YYYY-MM-DD format
-  const dateObj = new Date(date);
-  if (isNaN(dateObj.getTime())) return '';
-  const year = dateObj.getFullYear();
-  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const day = String(dateObj.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
 function getFormUniqueId(form, index = null) {
   const formType = form.type || 'unknown';
   if (form.id) {
@@ -55,11 +41,6 @@ function getPaginationWindow(current, total) {
   if (right < total - 1) window.push('...');
   window.push(total);
   return window;
-}
-function chunkArray(arr, chunkSize) {
-  const out = [];
-  for (let i = 0; i < arr.length; i += chunkSize) out.push(arr.slice(i, i + chunkSize));
-  return out;
 }
 const ITEMS_PER_PAGE = 12;
 const FILTERS = [
@@ -88,12 +69,11 @@ const ConsentFormsTab = () => {
   const [formType, setFormType] = useState('all');
   const [page, setPage] = useState(1);
   const [expandedFormId, setExpandedFormId] = useState(null);
-  const [columns, setColumns] = useState(getColumns());
   const [paymentDrawer, setPaymentDrawer] = useState({ open: false, form: null, customer: null });
   const [patchedIds, setPatchedIds] = useState({}); // { [form.id]: true } to reactively disable after PATCH if not in the original data
 
   React.useEffect(() => {
-    function handleResize() { setColumns(getColumns()); }
+    function handleResize() { getColumns(); }
     window.addEventListener('resize', handleResize);
     handleResize();
     return () => window.removeEventListener('resize', handleResize);

@@ -6,8 +6,7 @@ import { LEADS_API_URL, ADVANCE_PAYMENT_API_URL } from '../../../shared/api';
 import { GlassModal, FormField, LoadingSpinner, ErrorMessage, DateRangeSelector } from '../../../shared';
 import { usePagination } from '../../../shared/hooks';
 import { useLazyAdminResources } from '../hooks/useLazyAdminResources';
-import { startOfDay, endOfDay, isWithinInterval, isSameDay, startOfMonth, format, addDays, differenceInDays, parse, getYear, setYear } from 'date-fns';
-import GlassCard from '../components/GlassCard';
+import { startOfDay, endOfDay, isWithinInterval, isSameDay, startOfMonth, format, differenceInDays, getYear, setYear } from 'date-fns';
 import { normalizePhoneNumber } from '../../../shared/utils/phone';
 
 const LeadsTab = () => {
@@ -158,7 +157,7 @@ const LeadsTab = () => {
       // Refetch leads
       queryClient.invalidateQueries(['leads']);
     } catch (err) {
-      console.error(`Failed to update ${field}:`, err);
+      // Error handling - mutation will handle retry
     } finally {
       setTogglingButtons((prev) => {
         const next = new Set(prev);

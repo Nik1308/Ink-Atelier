@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { FiChevronDown } from "react-icons/fi";
 import { COUNTRY_CODES, getDefaultCountryCode } from "../../utils/countryCodes";
 import { extractCountryCode, getPhoneWithoutCountryCode } from "../../utils/phone";

@@ -9,7 +9,6 @@ export async function fetchInstagramPosts(limit = 12) {
   try {
     // Check if credentials are available
     if (!INSTAGRAM_USER_ID || !ACCESS_TOKEN) {
-      console.warn('Instagram credentials not found. Using fallback images.');
       return [];
     }
 
@@ -21,20 +20,17 @@ export async function fetchInstagramPosts(limit = 12) {
     const response = await fetch(url);
     
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Instagram API response error:', response.status, response.statusText, errorText);
+      await response.text(); // Read error text but don't store it
       throw new Error(`Instagram API error: ${response.status} ${response.statusText}`);
     }
     
     const data = await response.json();
     
     if (data.error) {
-      console.error('Instagram API error response:', data.error);
       throw new Error(`Instagram API error: ${data.error.message} (Code: ${data.error.code})`);
     }
     
     if (!data.data || data.data.length === 0) {
-      console.warn('No Instagram posts found');
       return [];
     }
     
@@ -51,10 +47,8 @@ export async function fetchInstagramPosts(limit = 12) {
       hashtags: post.caption ? (post.caption.match(/#\w+/g) || []) : [],
     }));
     
-    console.log(`Successfully fetched ${posts.length} Instagram posts`);
     return posts;
   } catch (error) {
-    console.error('Error fetching Instagram posts:', error);
     // Return empty array on error to prevent breaking the page
     return [];
   }

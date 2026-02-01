@@ -59,7 +59,7 @@ const PiercingConsentFormPage = () => {
   const isValidPhone = (value) => {
     if (!value) return true; // Allow empty during typing
     // Allow digits, +, spaces, hyphens, parentheses for international format
-    return /^[\d\s\+\-\(\)]{0,20}$/.test(value);
+    return /^[\d\s+\-()]{0,20}$/.test(value);
   };
 
   const handleChange = (e) => {

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { FiPlus, FiTrash2, FiX } from 'react-icons/fi';
+import { FiX } from 'react-icons/fi';
 
 
 const Drawer = ({ open, isOpen, onClose, children, maxWidth = 'max-w-lg', side = 'right' }) => {

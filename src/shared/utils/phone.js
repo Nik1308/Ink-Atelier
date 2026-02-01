@@ -11,7 +11,7 @@ export function normalizePhoneNumber(phone) {
   if (!phone) return null;
   
   // Remove all whitespace and special characters except + and digits
-  let cleaned = phone.replace(/[\s\-\(\)]/g, '');
+  const cleaned = phone.replace(/[\s\-()]/g, '');
   
   // If it already starts with +, return as is (after cleaning)
   if (cleaned.startsWith('+')) {

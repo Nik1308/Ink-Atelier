@@ -1,4 +1,4 @@
-import { validateInternationalPhone, normalizePhoneNumber } from './phone';
+import { validateInternationalPhone } from './phone';
 
 export function validatePhone(phone) {
   // Support both old 10-digit format (for backward compatibility) and international format

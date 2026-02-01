@@ -27,7 +27,6 @@ export function getAdvancePaymentConfirmationMessage({ clientName = '', appointm
   if (appointmentDate) {
     const dateObj = new Date(appointmentDate);
     if (!isNaN(dateObj)) {
-      const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
       dayStr = dateObj.toLocaleDateString('en-US', { weekday: 'long' });
       dateStr = dateObj.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     }

@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { DateRangeSelector } from '../../../shared';
 import { usePagination } from '../../../shared/hooks';
 import { getCustomerName, getCustomerPhone, getCustomerById } from '../../../shared/utils/customer';
-import { startOfDay, endOfDay, isWithinInterval, isSameDay, differenceInDays } from 'date-fns';
+import { startOfDay, endOfDay, isWithinInterval, isSameDay } from 'date-fns';
 import {
   getAdvancePaymentConfirmationMessage,
   getAftercarePdfUrl
@@ -80,7 +80,6 @@ function AftercareInvoiceAndReviewButton({ invoiceId, phone, service, clientName
           }
         }
       } catch (err) {
-        console.warn('Failed to fetch invoice URL:', err);
         setError('Failed to fetch invoice. Continue without invoice?');
         // Continue without invoice URL
       }

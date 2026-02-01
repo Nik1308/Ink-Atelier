@@ -94,27 +94,8 @@ export async function fetchApi(url, options = {}) {
     fetchOptions.headers = headers;
   }
   
-  // Log request details for debugging
-  const requestLog = {
-    method: fetchOptions.method || 'GET',
-    url,
-    headers: fetchOptions.headers,
-    body: fetchOptions.body instanceof FormData ? '[FormData]' : fetchOptions.body,
-  };
-  console.group(`🔵 API Request: ${requestLog.method} ${url}`);
-  console.log('Request Details:', requestLog);
-  
   try {
     const res = await fetch(url, fetchOptions);
-    
-    // Log response details
-    const responseLog = {
-      status: res.status,
-      statusText: res.statusText,
-      ok: res.ok,
-      headers: Object.fromEntries(res.headers.entries()),
-    };
-    console.log('Response Status:', responseLog);
     
     // Clone response to read body without consuming it
     const responseClone = res.clone();
@@ -122,24 +103,19 @@ export async function fetchApi(url, options = {}) {
     
     try {
       responseData = await res.json();
-      console.log('Response Data:', responseData);
     } catch (e) {
       // If not JSON, try text
       try {
         const text = await responseClone.text();
-        console.log('Response Text:', text);
         responseData = text;
       } catch (e2) {
-        console.log('Response: [Unable to parse]');
+        // Unable to parse response
       }
     }
     
     if (!res.ok) {
       // Handle 401/403 unauthorized/forbidden errors
       if (res.status === 401 || res.status === 403) {
-        console.error('❌ Unauthorized/Forbidden - Logging out user');
-        console.groupEnd();
-        
         // Clear all authentication data
         clearAuthData();
         
@@ -168,15 +144,6 @@ export async function fetchApi(url, options = {}) {
         }
       } catch {}
       
-      console.error('❌ API Error:', {
-        status: res.status,
-        statusText: res.statusText,
-        message,
-        errorData,
-      });
-      
-      console.groupEnd();
-      
       const error = new Error(message);
       error.status = res.status;
       error.statusText = res.statusText;
@@ -184,14 +151,8 @@ export async function fetchApi(url, options = {}) {
       throw error;
     }
     
-    console.log('✅ API Success');
-    
-    console.groupEnd();
     return responseData;
   } catch (error) {
-    console.error('❌ API Request Failed:', error);
-    
-    console.groupEnd();
     throw error;
   }
 } 

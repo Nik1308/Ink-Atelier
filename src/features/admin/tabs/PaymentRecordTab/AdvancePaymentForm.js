@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ADVANCE_PAYMENT_API_URL, PAYMENT_API_URL } from '../../../../shared/api';
+import { ADVANCE_PAYMENT_API_URL } from '../../../../shared/api';
 import { fetchApi } from '../../../../shared/utils/fetch';
 import { handleCustomerLookup } from '../../../../shared/utils/customer';
 import { validatePhone, validateRequired, validateNumber } from '../../../../shared/utils/validators';
