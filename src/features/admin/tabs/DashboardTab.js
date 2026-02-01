@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import GlassCard from '../components/GlassCard';
 import { DateRangeSelector } from '../../../shared';
-import { startOfDay, endOfDay, isWithinInterval, isSameDay, addDays, subMonths, format, differenceInDays, startOfMonth, endOfMonth } from 'date-fns';
+import { startOfDay, endOfDay, isWithinInterval, isSameDay } from 'date-fns';
 import { useLazyAdminResources } from '../hooks/useLazyAdminResources';
 import { FiChevronDown, FiChevronUp } from 'react-icons/fi';
 
@@ -26,8 +26,6 @@ function getPaginationWindow(current, total) {
   return window;
 }
 
-const NTH_DAY = 2;
-
 const DashboardTab = () => {
   const [dateRange, setDateRange] = useState([
     { startDate: startOfDay(new Date()), endDate: endOfDay(new Date()), key: 'selection' }
@@ -44,8 +42,6 @@ const DashboardTab = () => {
     enableCustomers: true,
   });
   const { startDate, endDate } = dateRange[0];
-  const rangeDays = differenceInDays(endOfDay(endDate), startOfDay(startDate)) + 1;
-  const isMonthly = rangeDays > 32;
 
   const filteredPayments = useMemo(() => {
     if (!paymentsQuery.data) return [];
