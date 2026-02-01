@@ -17,9 +17,7 @@ export async function fetchInstagramPosts(limit = 12) {
     // For Instagram Business accounts, use: /{ig-user-id}/media
     // Make sure INSTAGRAM_USER_ID is the Instagram Business Account ID, not the Facebook Page ID
     const url = `https://graph.facebook.com/v18.0/${INSTAGRAM_USER_ID}/media?fields=id,caption,media_url,permalink,media_type,thumbnail_url,timestamp,video_url&access_token=${ACCESS_TOKEN}&limit=${limit}`;
-    
-    console.log('Fetching Instagram posts from:', url.replace(ACCESS_TOKEN, 'ACCESS_TOKEN_HIDDEN'));
-    
+        
     const response = await fetch(url);
     
     if (!response.ok) {
