@@ -70,18 +70,18 @@ const AdvancePaymentForm = () => {
           fulfillment: false,
         }),
       });
-      // 3. Fire normal payment API for advance amount
-      await fetchApi(PAYMENT_API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customer_id: customerId,
-          payment_date: advanceForm.paymentDate,
-          amount: Number(advanceForm.advanceAmount),
-          payment_type: 'Advance',
-          service: advanceForm.service,
-        }),
-      });
+      // // 3. Fire normal payment API for advance amount
+      // await fetchApi(PAYMENT_API_URL, {
+      //   method: 'POST',
+      //   headers: { 'Content-Type': 'application/json' },
+      //   body: JSON.stringify({
+      //     customer_id: customerId,
+      //     payment_date: advanceForm.paymentDate,
+      //     amount: Number(advanceForm.advanceAmount),
+      //     payment_type: 'Advance',
+      //     service: advanceForm.service,
+      //   }),
+      // });
       setAdvanceSuccess('Advance payment recorded successfully!');
       setAdvanceForm(initialAdvanceForm);
     } catch (err) {

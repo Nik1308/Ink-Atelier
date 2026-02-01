@@ -182,6 +182,7 @@ const CustomersTab = () => {
                       <div className="text-lg text-sky-200 font-mono">{cust.phone || '-'}</div>
                       {cust.email && <div className="mt-1 text-base text-slate-400 truncate">{cust.email}</div>}
                       <div className="mt-3 text-xs text-white/50">Created: {formatDate(cust.createdAt)}</div>
+                      <div className="mt-3 text-xs text-white/50">Id: {cust.id}</div>
                     </div>
                     {/* Right: Payments */}
                     <div className="flex flex-col items-start md:items-end gap-2 min-w-[210px] w-full md:w-auto">
