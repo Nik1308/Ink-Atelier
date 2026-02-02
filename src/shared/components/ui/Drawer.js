@@ -30,8 +30,8 @@ const Drawer = ({ open, isOpen, onClose, children, maxWidth = 'max-w-lg', side =
   // Determine panel side classes
   const panelSideClasses =
     side === 'left'
-      ? `fixed left-0 top-0 h-screen w-full ${maxWidth} bg-white shadow-xl transform transition-transform duration-300 ease-in-out ${visible ? 'translate-x-0' : '-translate-x-full'} pointer-events-auto`
-      : `fixed right-0 top-0 h-screen w-full ${maxWidth} bg-white shadow-xl transform transition-transform duration-300 ease-in-out ${visible ? 'translate-x-0' : 'translate-x-full'} pointer-events-auto`;
+      ? `fixed left-0 top-0 h-full w-full ${maxWidth} bg-white shadow-xl transform transition-transform duration-300 ease-in-out ${visible ? 'translate-x-0' : '-translate-x-full'} pointer-events-auto`
+      : `fixed right-0 top-0 h-full w-full ${maxWidth} bg-white shadow-xl transform transition-transform duration-300 ease-in-out ${visible ? 'translate-x-0' : 'translate-x-full'} pointer-events-auto`;
 
   if (!visible) return null;
 
