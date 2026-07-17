@@ -196,6 +196,8 @@ const FormField = React.forwardRef(({
             type="file"
             accept={accept}
             onChange={onChange}
+            // Never set value on file inputs — browsers (especially iOS Safari) reject it
+            // and remounting/clearing causes "No file selected" while preview still works.
             className={`${defaultInputClasses} ${inputClassName}`}
             {...props}
           />

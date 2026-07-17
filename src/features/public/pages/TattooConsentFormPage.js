@@ -141,7 +141,11 @@ const TattooConsentFormPage = () => {
         break;
       case 3:
         isValid = validateStep3();
-        errorMessage = 'Please fill in all required tattoo details.';
+        if (!form.tattooDesign) {
+          errorMessage = 'Please select a tattoo design image.';
+        } else {
+          errorMessage = 'Please fill in all required tattoo details.';
+        }
         break;
       case 4:
         isValid = validateStep4();
@@ -413,13 +417,12 @@ const TattooConsentFormPage = () => {
             </form>
           )}
           {step === 3 && (
-            tattooDesignPreview && typeof tattooDesignPreview === 'string' ? (
               <div className="flex flex-col md:flex-row items-start gap-8 w-full max-w-[700px] mx-auto">
                 <form className="flex flex-col gap-6 w-full max-w-[400px]" onSubmit={e => {
                   e.preventDefault();
                   nextStep();
-                }}>
-                  <FormField label="Tattoo Design" name="tattooDesign" type="file" value={form.tattooDesign} onChange={handleChange} required accept="image/*" ref={tattooDesignInputRef} inputClassName="w-full max-w-[400px]" />
+                }} noValidate>
+                  <FormField label="Tattoo Design" name="tattooDesign" type="file" onChange={handleChange} required accept="image/*,.heic,.heif,image/heic,image/heif" ref={tattooDesignInputRef} inputClassName="w-full max-w-[400px]" />
                   <FormField label="Tattoo Location" name="tattooLocation" type="text" value={form.tattooLocation} onChange={handleChange} required placeholder="Tattoo Location" inputClassName="w-full max-w-[400px]" />
                   <FormField label="Tattoo Artist" name="tattooArtist" type="text" value={form.tattooArtist} onChange={handleChange} required placeholder="Tattoo Artist" inputClassName="w-full max-w-[400px]" />
                   <FormField label="Date of Tattoo" name="tattooDate" type="date" value={form.tattooDate} onChange={handleChange} required placeholder="Date of Tattoo" inputClassName="w-full max-w-[400px]" />
@@ -429,37 +432,23 @@ const TattooConsentFormPage = () => {
                     <button type="submit" className="w-1/2 bg-white text-black border border-black rounded-lg font-normal transition h-12 flex items-center justify-center text-base shadow-none hover:bg-black hover:text-white">Next</button>
                   </div>
                 </form>
-                <div className="w-full md:w-[180px] flex flex-col justify-center items-center mt-8">
-                  <img src={tattooDesignPreview} alt="Tattoo Design Preview" className="max-w-[180px] max-h-[180px] object-contain border border-gray-300 rounded" />
-                  {form.tattooDesign && (
-                    <div className="mt-2 text-sm text-center break-all">
-                      {form.tattooDesign.name || (typeof form.tattooDesign === 'string' ? form.tattooDesign : '')}
-                    </div>
-                  )}
-                  <button type="button" className="mt-2 text-xs text-red-600 underline" onClick={() => {
-                    if (tattooDesignPreview) URL.revokeObjectURL(tattooDesignPreview);
-                    setForm(f => ({ ...f, tattooDesign: null }));
-                    setTattooDesignPreview(null);
-                    if (tattooDesignInputRef.current) tattooDesignInputRef.current.value = '';
-                  }}>Remove</button>
-                </div>
+                {tattooDesignPreview && typeof tattooDesignPreview === 'string' && (
+                  <div className="w-full md:w-[180px] flex flex-col justify-center items-center mt-8">
+                    <img src={tattooDesignPreview} alt="Tattoo Design Preview" className="max-w-[180px] max-h-[180px] object-contain border border-gray-300 rounded" />
+                    {form.tattooDesign && (
+                      <div className="mt-2 text-sm text-center break-all">
+                        {form.tattooDesign.name || (typeof form.tattooDesign === 'string' ? form.tattooDesign : 'Selected image')}
+                      </div>
+                    )}
+                    <button type="button" className="mt-2 text-xs text-red-600 underline" onClick={() => {
+                      if (tattooDesignPreview) URL.revokeObjectURL(tattooDesignPreview);
+                      setForm(f => ({ ...f, tattooDesign: null }));
+                      setTattooDesignPreview(null);
+                      if (tattooDesignInputRef.current) tattooDesignInputRef.current.value = '';
+                    }}>Remove</button>
+                  </div>
+                )}
               </div>
-            ) : (
-              <form className="flex flex-col gap-6 w-full max-w-[400px] mx-auto" onSubmit={e => {
-                e.preventDefault();
-                nextStep();
-              }}>
-                <FormField label="Tattoo Design" name="tattooDesign" type="file" value={form.tattooDesign} onChange={handleChange} required accept="image/*" ref={tattooDesignInputRef} inputClassName="w-full max-w-[400px]" />
-                <FormField label="Tattoo Location" name="tattooLocation" type="text" value={form.tattooLocation} onChange={handleChange} required placeholder="Tattoo Location" inputClassName="w-full max-w-[400px]" />
-                <FormField label="Tattoo Artist" name="tattooArtist" type="text" value={form.tattooArtist} onChange={handleChange} required placeholder="Tattoo Artist" inputClassName="w-full max-w-[400px]" />
-                <FormField label="Date of Tattoo" name="tattooDate" type="date" value={form.tattooDate} onChange={handleChange} required placeholder="Date of Tattoo" inputClassName="w-full max-w-[400px]" />
-                {error && <div className="text-red-600 mt-2 text-center w-full text-sm">{error}</div>}
-                <div className="flex gap-4 mt-8">
-                  <button type="button" onClick={prevStep} className="w-1/2 bg-gray-200 text-black rounded-lg font-semibold transition h-11 flex items-center justify-center text-base shadow-none">Back</button>
-                  <button type="submit" className="w-1/2 bg-white text-black border border-black rounded-lg font-normal transition h-12 flex items-center justify-center text-base shadow-none hover:bg-black hover:text-white">Next</button>
-                </div>
-              </form>
-            )
           )}
           {step === 4 && (
             <form className="flex flex-col gap-6 w-full max-w-[700px] mx-auto py-12" onSubmit={e => {
