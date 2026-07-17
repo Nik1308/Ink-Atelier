@@ -5,6 +5,7 @@ import { CUSTOMER_API_URL } from '../../../shared/api';
 import { fetchApi } from '../../../shared/utils/fetch';
 import { normalizePhoneNumber, validateInternationalPhone } from '../../../shared/utils/phone';
 import { submitTattooConsentForm } from '../../../shared/utils/consentFormOperations';
+import { prepareImageForUpload } from '../../../shared/utils/imageUpload';
 import { consentStatementsTattoo } from '../../../shared/constants';
 
 function formatDateForInput(date) {
@@ -55,7 +56,9 @@ const TattooConsentFormPage = () => {
   const [form, setForm] = useState(initialForm);
   const [step, setStep] = useState(1);
   const [tattooDesignPreview, setTattooDesignPreview] = useState(null);
+  const [processingImage, setProcessingImage] = useState(false);
   const tattooDesignInputRef = useRef(null);
+  const tattooDesignFileRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [phoneLoading, setPhoneLoading] = useState(false);
   const [success, setSuccess] = useState(null);
@@ -65,21 +68,51 @@ const TattooConsentFormPage = () => {
   const navigate = useNavigate();
 
   const handleChange = (e) => {
-    const { name, value, type, checked, files } = e.target;
+    const { name, value, type, checked } = e.target;
     if (type === "file") {
+      handleTattooDesignChange(e);
+      return;
+    }
+    setForm((f) => ({ ...f, [name]: type === "checkbox" ? checked : value }));
+  };
+
+  const clearTattooDesign = () => {
+    if (tattooDesignPreview) {
+      URL.revokeObjectURL(tattooDesignPreview);
+    }
+    tattooDesignFileRef.current = null;
+    setForm((f) => ({ ...f, tattooDesign: null }));
+    setTattooDesignPreview(null);
+    if (tattooDesignInputRef.current) {
+      tattooDesignInputRef.current.value = "";
+    }
+  };
+
+  const handleTattooDesignChange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+
+    if (!file) {
+      clearTattooDesign();
+      return;
+    }
+
+    setProcessingImage(true);
+    setError(null);
+
+    try {
+      const preparedFile = await prepareImageForUpload(file);
       if (tattooDesignPreview) {
         URL.revokeObjectURL(tattooDesignPreview);
       }
-      const file = files && files[0];
-      setForm((f) => ({ ...f, [name]: file }));
-      if (file) {
-        const url = URL.createObjectURL(file);
-        setTattooDesignPreview(url);
-      } else {
-        setTattooDesignPreview(null);
-      }
-    } else {
-      setForm((f) => ({ ...f, [name]: type === "checkbox" ? checked : value }));
+
+      tattooDesignFileRef.current = preparedFile;
+      setForm((f) => ({ ...f, tattooDesign: preparedFile }));
+      setTattooDesignPreview(URL.createObjectURL(preparedFile));
+    } catch (imageError) {
+      clearTattooDesign();
+      setError(imageError.message || "Could not process the selected image. Please try another photo.");
+    } finally {
+      setProcessingImage(false);
     }
   };
 
@@ -107,7 +140,8 @@ const TattooConsentFormPage = () => {
   };
 
   const validateStep3 = () => {
-    return form.tattooDesign && form.tattooLocation && form.tattooArtist && form.tattooDate;
+    const tattooDesign = tattooDesignFileRef.current || form.tattooDesign;
+    return tattooDesign && form.tattooLocation && form.tattooArtist && form.tattooDate;
   };
 
   const validateStep4 = () => {
@@ -141,7 +175,7 @@ const TattooConsentFormPage = () => {
         break;
       case 3:
         isValid = validateStep3();
-        if (!form.tattooDesign) {
+        if (!tattooDesignFileRef.current && !form.tattooDesign) {
           errorMessage = 'Please select a tattoo design image.';
         } else {
           errorMessage = 'Please fill in all required tattoo details.';
@@ -253,7 +287,8 @@ const TattooConsentFormPage = () => {
         setError(null);
       }
     } else if (step === 3) {
-      if (form.tattooDesign && form.tattooLocation && form.tattooArtist && form.tattooDate) {
+      const tattooDesign = tattooDesignFileRef.current || form.tattooDesign;
+      if (tattooDesign && form.tattooLocation && form.tattooArtist && form.tattooDate) {
         setError(null);
       }
     } else if (step === 4) {
@@ -290,10 +325,14 @@ const TattooConsentFormPage = () => {
     setError(null);
     setSuccess(null);
     try {
-      await submitTattooConsentForm(form, setLoading, setError);
+      const submissionForm = {
+        ...form,
+        tattooDesign: tattooDesignFileRef.current || form.tattooDesign,
+      };
+      await submitTattooConsentForm(submissionForm, setLoading, setError);
       setSuccess("Consent submitted successfully!");
       setForm(initialForm);
-      setTattooDesignPreview(null);
+      clearTattooDesign();
       setArtistCodeVerified(false);
       setLoading(false);
       if (tattooDesignInputRef.current) {
@@ -315,10 +354,14 @@ const TattooConsentFormPage = () => {
     setError(null);
     setSuccess(null);
     try {
-      await submitTattooConsentForm(form, setLoading, setError);
+      const submissionForm = {
+        ...form,
+        tattooDesign: tattooDesignFileRef.current || form.tattooDesign,
+      };
+      await submitTattooConsentForm(submissionForm, setLoading, setError);
       setSuccess("Consent submitted successfully!");
       setForm(initialForm);
-      setTattooDesignPreview(null);
+      clearTattooDesign();
       setArtistCodeVerified(false);
       setLoading(false);
       if (tattooDesignInputRef.current) {
@@ -422,14 +465,17 @@ const TattooConsentFormPage = () => {
                   e.preventDefault();
                   nextStep();
                 }} noValidate>
-                  <FormField label="Tattoo Design" name="tattooDesign" type="file" onChange={handleChange} required accept="image/*,.heic,.heif,image/heic,image/heif" ref={tattooDesignInputRef} inputClassName="w-full max-w-[400px]" />
+                  <FormField label="Tattoo Design" name="tattooDesign" type="file" onChange={handleChange} required accept="image/*,.heic,.heif,image/heic,image/heif" ref={tattooDesignInputRef} inputClassName="w-full max-w-[400px]" disabled={processingImage} />
+                  {processingImage && (
+                    <p className="text-sm text-gray-600">Processing image...</p>
+                  )}
                   <FormField label="Tattoo Location" name="tattooLocation" type="text" value={form.tattooLocation} onChange={handleChange} required placeholder="Tattoo Location" inputClassName="w-full max-w-[400px]" />
                   <FormField label="Tattoo Artist" name="tattooArtist" type="text" value={form.tattooArtist} onChange={handleChange} required placeholder="Tattoo Artist" inputClassName="w-full max-w-[400px]" />
                   <FormField label="Date of Tattoo" name="tattooDate" type="date" value={form.tattooDate} onChange={handleChange} required placeholder="Date of Tattoo" inputClassName="w-full max-w-[400px]" />
                   {error && <div className="text-red-600 mt-2 text-center w-full text-sm">{error}</div>}
                   <div className="flex gap-4 mt-8">
                     <button type="button" onClick={prevStep} className="w-1/2 bg-gray-200 text-black rounded-lg font-semibold transition h-11 flex items-center justify-center text-base shadow-none">Back</button>
-                    <button type="submit" className="w-1/2 bg-white text-black border border-black rounded-lg font-normal transition h-12 flex items-center justify-center text-base shadow-none hover:bg-black hover:text-white">Next</button>
+                    <button type="submit" disabled={processingImage} className="w-1/2 bg-white text-black border border-black rounded-lg font-normal transition h-12 flex items-center justify-center text-base shadow-none hover:bg-black hover:text-white disabled:opacity-50">Next</button>
                   </div>
                 </form>
                 {tattooDesignPreview && typeof tattooDesignPreview === 'string' && (
@@ -440,12 +486,7 @@ const TattooConsentFormPage = () => {
                         {form.tattooDesign.name || (typeof form.tattooDesign === 'string' ? form.tattooDesign : 'Selected image')}
                       </div>
                     )}
-                    <button type="button" className="mt-2 text-xs text-red-600 underline" onClick={() => {
-                      if (tattooDesignPreview) URL.revokeObjectURL(tattooDesignPreview);
-                      setForm(f => ({ ...f, tattooDesign: null }));
-                      setTattooDesignPreview(null);
-                      if (tattooDesignInputRef.current) tattooDesignInputRef.current.value = '';
-                    }}>Remove</button>
+                    <button type="button" className="mt-2 text-xs text-red-600 underline" onClick={clearTattooDesign}>Remove</button>
                   </div>
                 )}
               </div>

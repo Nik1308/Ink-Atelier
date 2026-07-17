@@ -1,5 +1,6 @@
 import { TATTOO_CONSENT_FORM_API_URL, UPLOAD_IMAGE_API_URL, CUSTOMER_API_URL, PIERCING_CONSENT_FORM_API_URL, GENERATE_CONSENT_PDF_URL } from "../api/endpoints";
 import { fetchApi } from "./fetch";
+import { prepareImageForUpload } from "./imageUpload";
 import { normalizePhoneNumber } from "./phone";
 
 /**
@@ -74,8 +75,13 @@ const uploadImage = async (imageFile, setError) => {
   if (!imageFile) return null;
   
   try {
+    const preparedFile = await prepareImageForUpload(imageFile);
+    if (!preparedFile?.size) {
+      throw new Error("No file uploaded");
+    }
+
     const imageForm = new FormData();
-    imageForm.append("content", imageFile);
+    imageForm.append("content", preparedFile, preparedFile.name);
     
     return await fetchApi(UPLOAD_IMAGE_API_URL, {
       method: "POST",
