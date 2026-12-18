@@ -17,6 +17,14 @@ export default function InventoryTab({ role }) {
   const [orders, setOrders] = useState([]);
   const [selected, setSelected] = useState(null);
   const [find, setFind] = useState('');
+  const [show, setShow] = useState('all'); // all | low | out
+  const [type, setType] = useState('');
+  const [lowAt, setLowAt] = useState(null); // studio's "low at N or fewer" (owner/manager can change)
+  useEffect(() => { if (canManage) api.get('/inventory/bill-settings').then((s) => setLowAt(s.lowStockAt)).catch(() => {}); }, [canManage]);
+  const saveLowAt = async (v) => {
+    const n = Math.max(0, Math.round(Number(v) || 0));
+    try { setLowAt((await api.put('/inventory/bill-settings', { lowStockAt: n })).lowStockAt); load(); } catch (e) { setError(e); }
+  };
   const [page, setPage] = useState(1);
   const PER_PAGE = 10;
   const [error, setError] = useState(null);
@@ -34,7 +42,9 @@ export default function InventoryTab({ role }) {
   useEffect(() => { load(); }, [load]);
 
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const shownStock = products.filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
+  const SHOW = { all: ['All', () => true], low: ['Low stock', (p) => p.low], out: ['Out of stock', (p) => Number(p.available) <= 0] };
+  const ofType = products.filter((p) => !type || p.category === type);
+  const shownStock = ofType.filter((p) => SHOW[show][1](p) && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
   const stockPages = Math.max(1, Math.ceil(shownStock.length / PER_PAGE));
   const stockPage = Math.min(page, stockPages);
 
@@ -67,12 +77,33 @@ export default function InventoryTab({ role }) {
       <Panel title="Stock" actions={
         <Input className="!w-64" value={find} onChange={(e) => { setFind(e.target.value); setPage(1); }} placeholder="Search name or code" aria-label="Search stock" />
       }>
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
+            {Object.entries(SHOW).map(([k, [label, fn]]) => (
+              <button key={k} type="button" aria-pressed={show === k} onClick={() => { setShow(k); setPage(1); }}
+                className={`px-3 py-1.5 rounded-lg text-sm border ${show === k ? 'bg-white text-black border-white' : 'bg-white/5 border-white/15 hover:bg-white/15'}`}>
+                {label} ({ofType.filter(fn).length})
+              </button>
+            ))}
+          </div>
+          <Select className="!w-40 !py-1.5 text-sm" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Type">
+            <option value="">All types</option>
+            {Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </Select>
+          {canManage && lowAt != null && (
+            <label className="ml-auto flex items-center gap-2 text-sm text-white/70" title="Items with their own reorder level use that instead (set it on the item)">
+              Low means
+              <Input type="number" min="0" className="!w-20 !py-1" defaultValue={lowAt} key={lowAt} onBlur={(e) => Number(e.target.value) !== lowAt && saveLowAt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} aria-label="Low stock at" />
+              or fewer left
+            </label>
+          )}
+        </div>
         <DataTable
           rows={shownStock.slice((stockPage - 1) * PER_PAGE, stockPage * PER_PAGE)}
           onRowClick={(r) => setSelected(selected === r.id ? null : r.id)}
           expandedId={selected}
           renderExpanded={(r) => <ProductDetail key={r.id} id={r.id} inline canManage={canManage} onClose={() => setSelected(null)} onChanged={load} />}
-          empty={find ? "No items match." : "No stock items yet. Upload a bill under Supplier bills, or record a delivery below."}
+          empty={find || show !== 'all' || type ? "No items match." : "No stock items yet. Upload a bill under Supplier bills, or record a delivery below."}
           columns={[
             {
               key: 'name', label: 'Item', render: (r) => (
@@ -88,7 +119,7 @@ export default function InventoryTab({ role }) {
             { key: 'available', label: 'Available', right: true, render: (r) => qty(r.available) },
             {
               key: 'status', label: '', render: (r) =>
-                Number(r.onHand) < 0 ? <Badge tone="danger">Recount</Badge> : r.low ? <Badge tone="warn">Low</Badge> : null,
+                Number(r.onHand) < 0 ? <Badge tone="danger">Recount</Badge> : Number(r.available) <= 0 ? <Badge tone="danger">Out</Badge> : r.low ? <Badge tone="warn">Low</Badge> : null,
             },
           ]}
         />
@@ -169,7 +200,22 @@ function ProductDetail({ id, canManage, onClose, onChanged, inline }) {
             uploadPath={`/inventory/products/${product.id}/photo`}
             onUploaded={(url) => { setProduct({ ...product, imageUrl: url }); onChanged(); }}
           />
-          <div className="text-sm text-white/60">{product.sku}{product.supplier ? ` · ${product.supplier.name}` : ''}</div>
+          <div className="text-sm text-white/60 space-y-2">
+            <div>{product.sku}{product.supplier ? ` · ${product.supplier.name}` : ''}</div>
+            {canManage && (
+              <label className="flex items-center gap-2">
+                Low at
+                <Input type="number" min="0" className="!w-20 !py-1" defaultValue={Number(product.reorderPoint) || ''} placeholder="–" aria-label="Reorder level"
+                  onBlur={async (e) => {
+                    const v = Math.max(0, Number(e.target.value) || 0);
+                    if (v === Number(product.reorderPoint)) return;
+                    try { await api.patch(`/inventory/products/${id}`, { reorderPoint: v }); setNotice(v ? `Shows as low at ${v} or fewer.` : 'Uses the studio\'s low stock level.'); load(); onChanged(); } catch (err) { setError(err); }
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                <span className="text-xs">or fewer (empty = studio level). When set, a reorder is drafted for you to approve when it runs low.</span>
+              </label>
+            )}
+          </div>
         </div>
         <div className="grid grid-cols-3 gap-3">
           <Stat label="On hand" value={qty(product.onHand)} />
