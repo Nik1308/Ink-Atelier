@@ -133,18 +133,21 @@ export async function fetchApi(url, options = {}) {
       }
       
       let message = `Error: ${res.status} ${res.statusText}`;
+      let messages = null;
       let errorData = null;
       
       try {
         errorData = responseData;
+        // The server's own reason comes first ("Choose the GST rate…"); "error" is only the generic
+        // label ("Bad Request"). Validation sends a list of reasons: keep each as its own line.
         if (errorData && typeof errorData === 'object') {
-          message = errorData.error || errorData.message || 
-                   (Array.isArray(errorData.message) ? errorData.message.join(', ') : errorData.message) || 
-                   message;
+          if (Array.isArray(errorData.message)) messages = errorData.message.map(String);
+          message = (messages ? messages.join('\n') : errorData.message) || errorData.error || message;
         }
       } catch {}
       
       const error = new Error(message);
+      if (messages) error.messages = messages;
       error.status = res.status;
       error.statusText = res.statusText;
       error.data = errorData;

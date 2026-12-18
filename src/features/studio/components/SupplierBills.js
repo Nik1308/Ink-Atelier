@@ -146,11 +146,20 @@ function BillReview({ bill, onClose, onDone }) {
   totals.net = chosen.reduce((s, r) => s + Number(r.quantity || 0) * net(r.unitCost), 0);
   const applyRule = () => setRows((rs) => rs.map((r) => (r.match ? r : { ...r, clientPrice: roundUp(Number(r.unitCost), Number(rule.times), Number(rule.step)) })));
 
+  // Problems to fix before adding, shown in plain words (the server checks these too).
+  const blockers = [];
+  if (totals.newItems > 0 && !tax.taxRateId) blockers.push('Choose the GST rate for new items (next to HSN).');
+  if (totals.newItems > 0 && !/^\d{4,8}$/.test(tax.hsn)) blockers.push('HSN code for new items: 4 to 8 digits.');
+  const noPrice = chosen.filter((r) => !r.match && !(Number(r.clientPrice) > 0));
+  if (noPrice.length) blockers.push(`Client price missing on line${noPrice.length > 1 ? 's' : ''} ${noPrice.slice(0, 8).map((r) => r.lineNo ?? r.index + 1).join(', ')}${noPrice.length > 8 ? '…' : ''}.`);
+  const noName = chosen.filter((r) => !r.match && !r.name?.trim());
+  if (noName.length) blockers.push(`Item name missing on line${noName.length > 1 ? 's' : ''} ${noName.slice(0, 8).map((r) => r.lineNo ?? r.index + 1).join(', ')}.`);
+  if (chosen.some((r) => !(Number(r.quantity) > 0))) blockers.push('Every ticked line needs a quantity above 0.');
+  if (discountProblem) blockers.push(`Discount: ${discountProblem}`);
+
   const add = async () => {
     setBusy(true); setError(null);
     try {
-      // Remember the pricing rule and GST for next time.
-      await api.put('/inventory/bill-settings', { priceMultiplier: Number(rule.times), roundTo: Number(rule.step), ...(tax.taxRateId ? { newItemTaxRateId: Number(tax.taxRateId) } : {}), newItemHsn: tax.hsn });
       const res = await api.post(`/inventory/bills/${bill.id}/add`, {
         supplierName: head.supplierName.trim(), billNo: head.billNo.trim() || null, billDate: head.billDate || null, allowDuplicate,
         discount: dValue > 0 ? { type: discount.type, value: dValue } : null,
@@ -160,6 +169,8 @@ function BillReview({ bill, onClose, onDone }) {
           productId: r.match?.productId ?? null, name: r.match ? undefined : r.name, clientPrice: r.match ? undefined : Number(r.clientPrice),
         })),
       });
+      // Remember the price rule and GST for next time (after adding, so it can never block the bill).
+      api.put('/inventory/bill-settings', { priceMultiplier: Number(rule.times) || 1, roundTo: Math.max(0, Math.round(Number(rule.step) || 0)), ...(tax.taxRateId ? { newItemTaxRateId: Number(tax.taxRateId) } : {}), ...(/^\d{4,8}$/.test(tax.hsn) ? { newItemHsn: tax.hsn } : {}) }).catch(() => {});
       onDone(`Added to stock: ${n(res.units)} pieces over ${res.lines} lines (${rupees(res.cost)} at cost${res.discount ? `, after ${rupees(res.discount)} discount` : ''})${res.newItems ? `, ${res.newItems} new items now on sale in Billing` : ''}.`);
     } catch (e) { setError(e); setConfirming(false); } finally { setBusy(false); }
   };
@@ -227,7 +238,7 @@ function BillReview({ bill, onClose, onDone }) {
         {editable && totals.newItems > 0 && (
           <div className="rounded-xl border border-white/10 p-3 flex flex-wrap gap-3 items-end">
             <Label label="Client price = cost ×"><Input type="number" min="1" step="0.1" className="!w-24" value={rule.times} onChange={(e) => setRule({ ...rule, times: e.target.value })} /></Label>
-            <Label label="Rounded up to ₹"><Input type="number" min="1" className="!w-24" value={rule.step} onChange={(e) => setRule({ ...rule, step: e.target.value })} /></Label>
+            <Label label="Rounded up to ₹" hint="0 = no rounding"><Input type="number" min="0" className="!w-24" value={rule.step} onChange={(e) => setRule({ ...rule, step: e.target.value })} /></Label>
             <Button variant="secondary" onClick={applyRule}>Apply to new items</Button>
             <span className="flex-1" />
             <Label label="GST for new items">
@@ -330,6 +341,9 @@ function BillReview({ bill, onClose, onDone }) {
               {rate > 0 && !discountProblem && <> ({rupees(totals.cost)} at bill price, less {rupees(totals.cost - totals.net)} discount)</>}
               {totals.newItems > 0 && <>; <strong>{totals.newItems}</strong> new items will be created and sold in Billing at the client price</>}.
             </p>
+            {blockers.length > 0 && (
+              <ul className="text-sm text-amber-200 list-disc pl-5 space-y-0.5">{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+            )}
             {confirming ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm">Add this to stock now?</span>
@@ -338,7 +352,7 @@ function BillReview({ bill, onClose, onDone }) {
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <Button variant="success" disabled={!totals.lines || Boolean(discountProblem) || (bill.duplicateOf && !allowDuplicate)} onClick={() => setConfirming(true)}>Add to stock…</Button>
+                <Button variant="success" disabled={!totals.lines || blockers.length > 0 || (bill.duplicateOf && !allowDuplicate)} onClick={() => setConfirming(true)}>Add to stock…</Button>
                 <Button variant="secondary" onClick={discard}>Discard scan</Button>
               </div>
             )}
