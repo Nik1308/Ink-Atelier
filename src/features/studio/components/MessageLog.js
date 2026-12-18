@@ -17,16 +17,18 @@ const PER_PAGE = 10;
 
 /** Every WhatsApp message to clients: automatic ones after bills and bookings, follow-ups, birthdays. */
 export default function MessageLog() {
-  const [rows, setRows] = useState([]);
+  const [data, setData] = useState({ total: 0, rows: [], testMode: false });
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
-  useEffect(() => { api.get('/messaging/log').then(setRows).catch(setError); }, []);
-
-  const shownRows = rows.filter((r) => (filter === 'problems' ? ['failed', 'skipped'].includes(r.status) : filter === 'waiting' ? r.status === 'scheduled' : true));
-  const pages = Math.max(1, Math.ceil(shownRows.length / PER_PAGE));
-  const current = Math.min(page, pages);
-  const anyTest = rows.some((r) => r.dryRun);
+  // One page at a time from the server, so every message is reachable however many there are.
+  useEffect(() => {
+    const status = filter === 'all' ? '' : `&status=${filter}`;
+    api.get(`/messaging/log?page=${page}&pageSize=${PER_PAGE}${status}`).then(setData).catch(setError);
+  }, [filter, page]);
+  const pages = Math.max(1, Math.ceil(data.total / PER_PAGE));
+  const current = page;
+  const anyTest = data.testMode;
 
   return (
     <Panel title="WhatsApp messages to clients" actions={
@@ -44,7 +46,7 @@ export default function MessageLog() {
           {anyTest && ' "Test" means WhatsApp isn\'t connected yet, so nothing actually went out.'}
         </p>
         <DataTable
-          rows={shownRows.slice((current - 1) * PER_PAGE, current * PER_PAGE)}
+          rows={data.rows}
           empty={filter === 'problems' ? 'No failed or skipped messages.' : filter === 'waiting' ? 'Nothing waiting to send.' : 'No messages yet.'}
           columns={[
             { key: 'when', label: 'When', render: (r) => new Date(r.sentAt || r.scheduledFor).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) },
@@ -56,7 +58,7 @@ export default function MessageLog() {
         />
         {pages > 1 && (
           <div className="flex items-center gap-2 text-sm text-white/70">
-            <span>{shownRows.length} messages</span>
+            <span>{data.total} messages</span>
             <Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)} aria-label="Previous page">‹</Button>
             <span>Page {current} of {pages}</span>
             <Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)} aria-label="Next page">›</Button>

@@ -29,14 +29,20 @@ export default function FollowUpsTab({ role }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const PER_PAGE = 10;
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      setRows(await api.get(`/retention/follow-ups?status=${status}`));
+      const r = await api.get(`/retention/follow-ups?status=${status}&page=${page}&pageSize=${PER_PAGE}`);
+      // Dealing with the last item on a page leaves it empty: step back a page.
+      if (!r.rows.length && page > 1) { setPage(page - 1); return; }
+      setRows(r.rows); setTotal(r.total);
       if (canSend) setStats(await api.get('/retention/stats'));
     } catch (e) { setError(e); }
-  }, [status, canSend]);
+  }, [status, canSend, page]);
   useEffect(() => { load(); }, [load]);
 
   const act = async (id, path, body, message) => {
@@ -53,7 +59,7 @@ export default function FollowUpsTab({ role }) {
   return (
     <div className="space-y-6">
       <Panel title="Follow-ups" actions={<>
-        <Select className="!w-44" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Show">
+        <Select className="!w-44" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Show">
           <option value="pending">To do</option>
           <option value="sent">Messaged</option>
           <option value="called">Called</option>
@@ -106,6 +112,14 @@ export default function FollowUpsTab({ role }) {
               </li>
             ))}
           </ul>
+          {total > PER_PAGE && (
+            <div className="flex items-center gap-2 text-sm text-white/70">
+              <span>{total} {status === 'pending' ? 'to do' : 'follow-ups'}</span>
+              <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</Button>
+              <span>Page {page} of {Math.ceil(total / PER_PAGE)}</span>
+              <Button variant="secondary" disabled={page >= Math.ceil(total / PER_PAGE)} onClick={() => setPage(page + 1)} aria-label="Next page">›</Button>
+            </div>
+          )}
         </div>
       </Panel>
       <MessageLog />
