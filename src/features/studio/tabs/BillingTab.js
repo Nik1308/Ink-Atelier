@@ -70,6 +70,7 @@ function NewBill({ onIssued }) {
   const [customer, setCustomer] = useState(null);
   const [advances, setAdvances] = useState([]);
   const [adding, setAdding] = useState(null);
+  const [optIn, setOptIn] = useState(false);
   const [catalog, setCatalog] = useState([]);
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
@@ -105,7 +106,7 @@ function NewBill({ onIssued }) {
     return () => clearTimeout(t);
   }, [search, customerId]);
 
-  const choose = (c) => { setCustomer(c); setCustomerId(c.id); setSearch(c.name); setAdding(null); };
+  const choose = (c) => { setCustomer(c); setCustomerId(c.id); setSearch(c.name); setAdding(null); setOptIn(false); };
   const addClient = async () => {
     try { choose(await api.post('/clients', { name: adding.name, phone: adding.phone })); } catch (e) { setError(e); }
   };
@@ -154,6 +155,8 @@ function NewBill({ onIssued }) {
     setBusy(true);
     setError(null);
     try {
+      // Record WhatsApp consent first, so the bill and aftercare go out on WhatsApp.
+      if (optIn && customer && customer.whatsappOptIn !== true) await api.patch(`/clients/${customerId}`, { whatsappOptIn: true });
       const inv = await api.post('/billing/invoices', {
         customerId: Number(customerId),
         lines: lines.map(toLine),
@@ -286,6 +289,12 @@ function NewBill({ onIssued }) {
               <Row k={<strong>Total</strong>} v={<strong className="text-lg">{rupees(total)}</strong>} />
               <Row k="Paid" v={rupees(paid)} />
               {remaining !== 0 && <Row k={remaining > 0 ? 'Still to collect' : 'Overpaid by'} v={<span className="text-amber-200">{rupees(Math.abs(remaining))}</span>} />}
+              {customer && customer.whatsappOptIn !== true && (
+                <label className="flex items-start gap-2 text-sm mt-3">
+                  <input type="checkbox" className="mt-1" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
+                  <span>{customer.whatsappOptIn === false ? 'Client opted out of WhatsApp. Tick only if they now agree to messages again.' : 'Client agrees to get WhatsApp messages (bill, aftercare, reminders and offers). Ask them; without this, no WhatsApp is sent.'}</span>
+                </label>
+              )}
               <Button className="w-full mt-3" busy={busy} disabled={!customerId || remaining !== 0} onClick={issue}>
                 {!customerId ? 'Choose a client' : remaining !== 0 ? 'Payments must match the total' : `Issue invoice for ${rupees(total)}`}
               </Button>
