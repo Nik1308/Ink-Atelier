@@ -79,7 +79,9 @@ export default function AppointmentsTab({ role }) {
                     </div>
                     <div className="text-right space-y-1">
                       <Badge tone={STATUS[b.status][1]}>{STATUS[b.status][0]}</Badge>
-                      {b.advanceRequired && <div><Badge tone="danger">Take advance</Badge></div>}
+                      {b.advancePaid > 0
+                        ? <div><Badge tone="ok">Advance {rupees(b.advancePaid)} paid</Badge></div>
+                        : b.advanceRequired && <div><Badge tone="danger">Take advance</Badge></div>}
                       {b.conflict && <div><Badge tone="danger">{b.conflict}</Badge></div>}
                     </div>
                   </div>
@@ -91,6 +93,7 @@ export default function AppointmentsTab({ role }) {
                     {['booked', 'confirmed'].includes(b.status) && canBook && new Date(b.startsAt) < new Date() && <Button variant="secondary" onClick={() => act(b.id, 'no-show')}>No-show</Button>}
                     {['booked', 'confirmed'].includes(b.status) && canBook && <Button variant="secondary" onClick={() => setMoving(b)}>Move</Button>}
                     {['booked', 'confirmed', 'held'].includes(b.status) && canBook && <CancelButton onCancel={(reason) => act(b.id, 'cancel', { reason })} />}
+                    {['booked', 'confirmed'].includes(b.status) && canBook && <AdvanceButton booking={b} onDone={load} />}
                   </div>
                 </div>
               ))}
@@ -381,6 +384,33 @@ function BookingRules({ settings, onSaved, onError }) {
         <label className="flex items-center gap-2 text-sm pt-6"><input type="checkbox" checked={s.sendConsentLink} onChange={(e) => setS({ ...s, sendConsentLink: e.target.checked })} /> Send consent form link with booking</label>
       </div>
       <Button variant="secondary" onClick={save}>Save rules</Button>
+    </div>
+  );
+}
+
+/** Records money taken ahead of the appointment; it is used on the bill later (Billing → "Use advance"). */
+function AdvanceButton({ booking, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState('upi');
+  const [reference, setReference] = useState('');
+  const [error, setError] = useState(null);
+  if (!open) return <Button variant="secondary" onClick={() => setOpen(true)}>{booking.advancePaid > 0 ? 'Add advance' : 'Record advance'}</Button>;
+  const save = async () => {
+    try {
+      await api.post('/advances', { customerId: booking.customer.id, bookingId: booking.id, amount: Number(amount), method, ...(reference ? { reference } : {}) });
+      setOpen(false); onDone();
+    } catch (e) { setError(e); }
+  };
+  return (
+    <div className="w-full rounded-lg bg-black/40 p-2 space-y-2">
+      <ErrorBox error={error} />
+      <div className="flex flex-wrap gap-2">
+        <Input className="!w-28" type="number" min="1" placeholder="₹ amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Select className="!w-24" value={method} onChange={(e) => setMethod(e.target.value)}><option value="upi">UPI</option><option value="card">Card</option><option value="cash">Cash</option></Select>
+        <Input className="!w-32" placeholder="Reference" value={reference} onChange={(e) => setReference(e.target.value)} />
+      </div>
+      <div className="flex gap-2"><Button onClick={save} disabled={!(Number(amount) > 0)}>Save advance</Button><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
     </div>
   );
 }

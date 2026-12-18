@@ -1,0 +1,203 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { api, day, openSignedLink, rupees } from '../api';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Stat } from '../components/ui';
+
+const iso = (d) => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : null);
+const when = (d) => (d ? day(iso(d)) : '–');
+const STATUS = { booked: 'Booked', confirmed: 'Confirmed', checked_in: 'Arrived', completed: 'Done', cancelled: 'Cancelled', no_show: 'No-show' };
+
+/** Every client: search, add, and one profile with their whole history (new and old system). */
+export default function ClientsTab({ role }) {
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(() => api.get(`/clients?q=${encodeURIComponent(q)}&page=${page}`).then(setData).catch(setError), [q, page]);
+  useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
+
+  if (selected) return <ClientProfile id={selected} role={role} onBack={() => { setSelected(null); load(); }} />;
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  return (
+    <div className="space-y-6">
+      <Panel title="Clients" actions={<Button onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add client'}</Button>}>
+        <div className="space-y-4">
+          <ErrorBox error={error} />
+          {adding && <NewClient onAdded={(c) => { setAdding(false); setSelected(c.id); }} />}
+          <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Search by name or phone…" aria-label="Search clients" />
+          {data && (
+            <>
+              <DataTable
+                rows={data.clients}
+                empty={q ? 'No client matches that.' : 'No clients yet.'}
+                onRowClick={(r) => setSelected(r.id)}
+                columns={[
+                  { key: 'name', label: 'Client', render: (r) => <div><div className="font-medium">{r.name}</div><div className="text-xs text-white/50">{r.phone}</div></div> },
+                  { key: 'visits', label: 'Visits', right: true },
+                  { key: 'spent', label: 'Spent', right: true, render: (r) => rupees(r.spent) },
+                  { key: 'lastVisit', label: 'Last visit', render: (r) => when(r.lastVisit) },
+                  { key: 'wa', label: 'WhatsApp', render: (r) => (r.whatsappOptIn ? <Badge tone="ok">Agreed</Badge> : r.whatsappOptIn === false ? <Badge tone="warn">Opted out</Badge> : <Badge>Not asked</Badge>) },
+                ]}
+              />
+              <div className="flex items-center gap-2 text-sm text-white/70">
+                <span>{data.total} clients</span>
+                <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</Button>
+                <span>Page {page} of {pages}</span>
+                <Button variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>›</Button>
+              </div>
+            </>
+          )}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function NewClient({ onAdded }) {
+  const [f, setF] = useState({ name: '', phone: '', dateOfBirth: '', email: '', whatsappOptIn: false });
+  const [error, setError] = useState(null);
+  const save = async (e) => {
+    e.preventDefault();
+    try {
+      onAdded(await api.post('/clients', { name: f.name, phone: f.phone, whatsappOptIn: f.whatsappOptIn, ...(f.dateOfBirth ? { dateOfBirth: f.dateOfBirth } : {}), ...(f.email ? { email: f.email } : {}) }));
+    } catch (err) { setError(err); }
+  };
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  return (
+    <form onSubmit={save} className="rounded-xl border border-white/10 p-3 space-y-3">
+      <ErrorBox error={error} />
+      <div className="grid md:grid-cols-4 gap-3">
+        <Label label="Name"><Input value={f.name} onChange={set('name')} required minLength={2} /></Label>
+        <Label label="Mobile"><Input type="tel" value={f.phone} onChange={set('phone')} required /></Label>
+        <Label label="Date of birth (optional)"><Input type="date" value={f.dateOfBirth} onChange={set('dateOfBirth')} /></Label>
+        <Label label="Email (optional)"><Input type="email" value={f.email} onChange={set('email')} /></Label>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.whatsappOptIn} onChange={(e) => setF({ ...f, whatsappOptIn: e.target.checked })} /> Client agreed to WhatsApp messages (offers and reminders)</label>
+      <Button type="submit">Save client</Button>
+    </form>
+  );
+}
+
+function ClientProfile({ id, role, onBack }) {
+  const [p, setP] = useState(null);
+  const [loyalty, setLoyalty] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const canRefund = role === 'admin' || role === 'manager';
+
+  const load = useCallback(() => {
+    api.get(`/clients/${id}`).then(setP).catch(setError);
+    api.get(`/loyalty/customers/${id}`).then(setLoyalty).catch(() => setLoyalty(null));
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+
+  const save = async (e) => {
+    e.preventDefault();
+    try {
+      await api.patch(`/clients/${id}`, { name: edit.name, phone: edit.phone, email: edit.email || null, dateOfBirth: edit.dateOfBirth || null, address: edit.address || null, whatsappOptIn: edit.whatsappOptIn });
+      setEdit(null); setNotice('Saved.'); load();
+    } catch (err) { setError(err); }
+  };
+  const refund = async (a) => {
+    const reason = window.prompt(`Refund advance of ${rupees(a.amount)}? Reason:`);
+    if (!reason) return;
+    try { await api.post(`/advances/${a.id}/refund`, { reason }); setNotice('Advance marked as refunded.'); load(); } catch (err) { setError(err); }
+  };
+
+  if (!p) return <ErrorBox error={error} />;
+  const c = p.client;
+  return (
+    <div className="space-y-6">
+      <Button variant="secondary" onClick={onBack}>‹ All clients</Button>
+      <ErrorBox error={error} />
+      {notice && <Notice>{notice}</Notice>}
+      <Panel title={c.name} actions={!edit && <Button variant="secondary" onClick={() => setEdit({ name: c.name, phone: c.phone, email: c.email || '', dateOfBirth: iso(c.dateOfBirth) || '', address: c.address || '', whatsappOptIn: Boolean(c.whatsappOptIn) })}>Edit details</Button>}>
+        {edit ? (
+          <form onSubmit={save} className="space-y-3">
+            <div className="grid md:grid-cols-3 gap-3">
+              <Label label="Name"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required /></Label>
+              <Label label="Mobile"><Input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} required /></Label>
+              <Label label="Email"><Input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></Label>
+              <Label label="Date of birth"><Input type="date" value={edit.dateOfBirth} onChange={(e) => setEdit({ ...edit, dateOfBirth: e.target.value })} /></Label>
+              <Label label="Address" className="md:col-span-2"><Input value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></Label>
+            </div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.whatsappOptIn} onChange={(e) => setEdit({ ...edit, whatsappOptIn: e.target.checked })} /> Agreed to WhatsApp messages (offers and reminders)</label>
+            <div className="flex gap-2"><Button type="submit">Save</Button><Button variant="secondary" onClick={() => setEdit(null)}>Cancel</Button></div>
+          </form>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm text-white/70">
+              {c.phone}{c.email ? ` · ${c.email}` : ''}{c.dateOfBirth ? ` · born ${when(c.dateOfBirth)}` : ''} · WhatsApp: {c.whatsappOptIn ? 'agreed' : c.whatsappOptIn === false ? 'opted out' : 'not asked'} · client since {when(c.createdAt)}
+            </p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <Stat label="Spent (all time)" value={rupees(p.totals.spent)} />
+              <Stat label="Visits" value={p.totals.visits} />
+              <Stat label="Loyalty" value={loyalty ? `${loyalty.tier.name} · ${loyalty.available} pts` : '–'} />
+              <Stat label="Advance held" value={rupees(p.advances.filter((a) => a.status === 'held').reduce((s, a) => s + a.left, 0))} />
+            </div>
+          </div>
+        )}
+      </Panel>
+
+      <div className="grid xl:grid-cols-2 gap-6">
+        <Panel title="Appointments">
+          <DataTable rows={p.bookings} empty="No appointments." columns={[
+            { key: 'startsAt', label: 'When', render: (r) => new Date(r.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) },
+            { key: 'service', label: 'Service', render: (r) => `${r.service} · ${r.artist}` },
+            { key: 'status', label: 'Status', render: (r) => STATUS[r.status] || r.status },
+          ]} />
+        </Panel>
+        <Panel title="Bills">
+          <DataTable rows={p.invoices} empty="No bills in the new system." columns={[
+            { key: 'number', label: 'Invoice', render: (r) => <button type="button" className="underline" onClick={() => openSignedLink(`/billing/invoices/${r.id}/pdf-link`).catch(setError)}>{r.number}</button> },
+            { key: 'invoiceDate', label: 'Date', render: (r) => day(String(r.invoiceDate).slice(0, 10)) },
+            { key: 'grandTotal', label: 'Total', right: true, render: (r) => rupees(r.grandTotal) },
+            { key: 'status', label: '', render: (r) => (r.status === 'cancelled' ? <Badge tone="warn">Cancelled</Badge> : null) },
+          ]} />
+          {p.oldPayments.length > 0 && (
+            <div className="mt-4">
+              <h3 className="text-sm font-semibold mb-1">Before the new billing</h3>
+              <DataTable rows={p.oldPayments} columns={[
+                { key: 'paymentDate', label: 'Date', render: (r) => when(r.paymentDate) },
+                { key: 'service', label: 'Service' },
+                { key: 'amount', label: 'Amount (incl. GST)', right: true, render: (r) => rupees(Number(r.amount) + Number(r.gst || 0)) },
+                { key: 'paymentType', label: 'Paid by' },
+              ]} />
+            </div>
+          )}
+        </Panel>
+        <Panel title="Consent forms">
+          <DataTable rows={p.consents} empty="No forms in the new system." columns={[
+            { key: 'signedAt', label: 'Signed', render: (r) => when(r.signedAt) },
+            { key: 'type', label: 'Form', render: (r) => r.type.toUpperCase() },
+            { key: 'artistName', label: 'Artist', render: (r) => r.artistName || '–' },
+            { key: 'status', label: '', render: (r) => (r.needsReview && !r.reviewOutcome ? <Badge tone="warn">To check</Badge> : r.reviewOutcome === 'declined' ? <Badge tone="danger">Declined</Badge> : null) },
+          ]} />
+          {p.oldConsents.length > 0 && (
+            <p className="text-sm text-white/70 mt-3">Old system: {p.oldConsents.map((o) => `${o.type} on ${when(o.date)} (${o.artist})`).join('; ')}. Full forms are in More → Old records.</p>
+          )}
+        </Panel>
+        <Panel title="Advances">
+          <DataTable rows={p.advances} empty="No advances. Record one from the appointment." columns={[
+            { key: 'createdAt', label: 'Paid', render: (r) => when(r.createdAt) },
+            { key: 'amount', label: 'Amount', right: true, render: (r) => rupees(r.amount) },
+            { key: 'left', label: 'Left', right: true, render: (r) => (r.status === 'held' ? rupees(r.left) : '–') },
+            { key: 'status', label: 'Status', render: (r) => <Badge tone={r.status === 'held' ? 'info' : r.status === 'refunded' ? 'warn' : 'ok'}>{r.status === 'held' ? 'Held' : r.status === 'used' ? 'Used on bill' : 'Refunded'}</Badge> },
+            { key: 'x', label: '', right: true, render: (r) => (canRefund && r.status === 'held' && Number(r.usedAmount) === 0 ? <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => refund(r)}>Refund</Button> : null) },
+          ]} />
+          <p className="text-xs text-white/50 mt-2">Held advances appear as "Use advance" when you bill this client.</p>
+        </Panel>
+        <Panel title="Follow-ups and messages">
+          <ul className="text-sm space-y-1">
+            {p.followUps.map((f) => <li key={`f${f.id}`}>{when(f.createdAt)}: {f.reason} <span className="text-white/50">({f.status})</span></li>)}
+            {p.messages.map((m) => <li key={`m${m.id}`} className="text-white/75">{when(m.sentAt || m.scheduledFor)}: WhatsApp “{m.template.replace(/_/g, ' ')}” <span className="text-white/50">({m.status})</span></li>)}
+            {!p.followUps.length && !p.messages.length && <li className="text-white/60">Nothing yet.</li>}
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  );
+}

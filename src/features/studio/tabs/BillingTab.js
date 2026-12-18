@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
+import Expenses from '../components/Expenses';
 
 const METHODS = [['upi', 'UPI'], ['card', 'Card'], ['cash', 'Cash'], ['points', 'Loyalty points']];
 const REPORTS = [
@@ -29,6 +30,7 @@ export default function BillingTab({ role }) {
         <InvoiceList invoices={invoices} isOwner={isOwner} onChanged={load} />
       </Panel>
       <MessageLog />
+      {(isOwner || role === 'manager') && <Expenses isOwner={isOwner} />}
       {isOwner && <AccountantExports />}
     </div>
   );
@@ -64,7 +66,10 @@ function MessageLog() {
 }
 
 function NewBill({ onIssued }) {
-  const [customers, setCustomers] = useState([]);
+  const [matches, setMatches] = useState([]);
+  const [customer, setCustomer] = useState(null);
+  const [advances, setAdvances] = useState([]);
+  const [adding, setAdding] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
@@ -79,15 +84,37 @@ function NewBill({ onIssued }) {
   const [redeemable, setRedeemable] = useState(null);
 
   useEffect(() => {
-    api.get('/customer').then(setCustomers).catch(setError);
     api.get('/catalog').then(setCatalog).catch(setError);
     api.get('/staff/performers').then(setPerformers).catch(() => setPerformers([]));
   }, []);
 
   useEffect(() => {
     setLoyalty(null);
-    if (customerId) api.get(`/loyalty/customers/${customerId}`).then(setLoyalty).catch(() => setLoyalty(null));
+    setAdvances([]);
+    if (customerId) {
+      api.get(`/loyalty/customers/${customerId}`).then(setLoyalty).catch(() => setLoyalty(null));
+      api.get(`/clients/${customerId}/advances`).then(setAdvances).catch(() => setAdvances([]));
+    }
   }, [customerId]);
+
+  // Search clients on the server as you type.
+  useEffect(() => {
+    const q = search.trim();
+    if (!q || customerId) { setMatches([]); return undefined; }
+    const t = setTimeout(() => api.get(`/clients?q=${encodeURIComponent(q)}`).then((r) => setMatches(r.clients.slice(0, 8))).catch(() => setMatches([])), 200);
+    return () => clearTimeout(t);
+  }, [search, customerId]);
+
+  const choose = (c) => { setCustomer(c); setCustomerId(c.id); setSearch(c.name); setAdding(null); };
+  const addClient = async () => {
+    try { choose(await api.post('/clients', { name: adding.name, phone: adding.phone })); } catch (e) { setError(e); }
+  };
+  const applyAdvance = (a) => {
+    const others = payments.filter((p) => Number(p.amount) > 0 || p.method === 'advance');
+    const usedElsewhere = others.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const amount = Math.min(a.left, Math.max(0, total - usedElsewhere));
+    setPayments([{ method: 'advance', advanceId: a.id, reference: '', amount: String(amount) }, ...others.filter((p) => p.method !== 'advance' || p.advanceId !== a.id)]);
+  };
 
   useEffect(() => {
     setRedeemable(null);
@@ -102,12 +129,6 @@ function NewBill({ onIssued }) {
     setPayments([{ method: 'points', reference: '', amount: String(redeemable.max) }, ...(others.length ? others : [{ method: 'upi', reference: '', amount: '' }]).map((p, i) => (i === 0 ? { ...p, amount: String(rest) } : p))]);
   };
 
-  const matches = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return [];
-    return customers.filter((c) => c.name?.toLowerCase().includes(q) || String(c.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '~')).slice(0, 8);
-  }, [customers, search]);
-  const customer = customers.find((c) => String(c.id) === String(customerId));
 
   // Re-price whenever the lines change.
   useEffect(() => {
@@ -136,10 +157,10 @@ function NewBill({ onIssued }) {
       const inv = await api.post('/billing/invoices', {
         customerId: Number(customerId),
         lines: lines.map(toLine),
-        payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.reference && p.method !== 'points' ? { reference: p.reference } : {}) })),
+        payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.method === 'advance' ? { advanceId: p.advanceId } : {}), ...(p.reference && !['points', 'advance'].includes(p.method) ? { reference: p.reference } : {}) })),
       });
       setIssued(inv);
-      setLines([]); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setSearch(''); setLoyalty(null);
+      setLines([]); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setCustomer(null); setSearch(''); setLoyalty(null); setAdvances([]);
       onIssued();
     } catch (e) {
       setError(e);
@@ -162,16 +183,27 @@ function NewBill({ onIssued }) {
 
         <div className="grid md:grid-cols-2 gap-4">
           <Label label="Client" hint={customer ? `${customer.name} · ${customer.phone}${loyalty ? ` · ${loyalty.tier.name} tier · ${loyalty.available} points${loyalty.pending ? ` (+${loyalty.pending} pending)` : ''}` : ''}` : 'Search by name or phone'}>
-            <Input value={search} onChange={(e) => { setSearch(e.target.value); setCustomerId(''); }} placeholder="Search clients…" />
-            {!customerId && matches.length > 0 && (
+            <Input value={search} onChange={(e) => { setSearch(e.target.value); setCustomerId(''); setCustomer(null); }} placeholder="Search clients…" />
+            {!customerId && search.trim().length >= 2 && (
               <ul className="mt-1 rounded-lg bg-black/70 border border-white/15 divide-y divide-white/10">
                 {matches.map((c) => (
                   <li key={c.id}>
-                    <button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(c.name); }}>
+                    <button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10" onClick={() => choose(c)}>
                       {c.name} <span className="text-white/50">· {c.phone}</span>
                     </button>
                   </li>
                 ))}
+                <li>
+                  {adding ? (
+                    <div className="p-2 flex flex-wrap gap-2 items-center">
+                      <Input className="!w-40" placeholder="Name" value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} />
+                      <Input className="!w-36" type="tel" placeholder="Mobile" value={adding.phone} onChange={(e) => setAdding({ ...adding, phone: e.target.value })} />
+                      <Button onClick={addClient} disabled={!adding.name.trim() || adding.phone.replace(/\D/g, '').length < 10}>Add</Button>
+                    </div>
+                  ) : (
+                    <button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10 text-white/80" onClick={() => setAdding({ name: /\d/.test(search) ? '' : search.trim(), phone: /\d/.test(search) ? search.trim() : '' })}>+ Add a new client</button>
+                  )}
+                </li>
               </ul>
             )}
           </Label>
@@ -225,16 +257,19 @@ function NewBill({ onIssued }) {
               <h3 className="font-semibold">Payment</h3>
               {payments.map((p, i) => (
                 <div key={i} className="grid grid-cols-12 gap-2">
-                  <Select className="col-span-3" value={p.method} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}>
-                    {METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                  <Select className="col-span-3" value={p.method} disabled={p.method === 'advance'} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}>
+                    {p.method === 'advance' ? <option value="advance">Advance</option> : METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </Select>
-                  <Input className="col-span-5" disabled={p.method === 'points'} placeholder={p.method === 'points' ? '1 point = ₹1' : p.method === 'cash' ? 'Reference (optional)' : p.method === 'upi' ? 'UPI reference' : 'Card slip no.'} value={p.reference} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, reference: e.target.value } : x)))} />
+                  <Input className="col-span-5" disabled={p.method === 'points' || p.method === 'advance'} placeholder={p.method === 'advance' ? `Advance #${p.advanceId}` : p.method === 'points' ? '1 point = ₹1' : p.method === 'cash' ? 'Reference (optional)' : p.method === 'upi' ? 'UPI reference' : 'Card slip no.'} value={p.reference} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, reference: e.target.value } : x)))} />
                   <Input className="col-span-4" type="number" min="0" step="0.01" placeholder="Amount" value={p.amount} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
                 </div>
               ))}
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => setPayments(payments.map((p, i) => (i === payments.length - 1 ? { ...p, amount: String(Math.max(0, Number(p.amount || 0) + remaining)) } : p)))}>Fill remaining</Button>
                 <Button variant="secondary" onClick={() => setPayments([...payments, { method: 'cash', reference: '', amount: '' }])}>Split payment</Button>
+                {advances.filter((a) => !payments.some((p) => p.method === 'advance' && p.advanceId === a.id)).map((a) => (
+                  <Button key={a.id} variant="secondary" onClick={() => applyAdvance(a)}>Use advance {rupees(a.left)}</Button>
+                ))}
                 {redeemable?.max > 0 && !payments.some((p) => p.method === 'points') && (
                   <Button variant="secondary" onClick={applyPoints}>Use {redeemable.max} points (₹{redeemable.max})</Button>
                 )}
