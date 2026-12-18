@@ -86,6 +86,17 @@ function ConsentDetail({ id, role, onClose, onChanged }) {
   const schema = form.template.schema;
   const all = { ...form.answers, ...(form.medical || {}) };
 
+  const answerRow = (f, source, key, values = source) => (
+    <div key={key} className="contents">
+      <dt className="text-white/60">{f.label}</dt>
+      <dd>
+        {f.type === 'image' && source[`${f.id}Url`]
+          ? <a href={source[`${f.id}Url`]} target="_blank" rel="noreferrer"><img src={source[`${f.id}Url`]} alt={f.label} className="max-h-40 rounded" /></a>
+          : f.type === 'product' ? `Item #${values[f.id]} (held for this client)` : fmt(values[f.id])}
+      </dd>
+    </div>
+  );
+
   return (
     <Panel title={`${form.customer.name} · ${form.template.title}`} actions={
       <>
@@ -117,16 +128,13 @@ function ConsentDetail({ id, role, onClose, onChanged }) {
             <div key={s.id}>
               <h3 className="font-semibold mb-2">{s.title}</h3>
               <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
-                {shown.map((f) => (
-                  <div key={f.id} className="contents">
-                    <dt className="text-white/60">{f.label}</dt>
-                    <dd>
-                      {f.type === 'image' && form.answers[`${f.id}Url`]
-                        ? <a href={form.answers[`${f.id}Url`]} target="_blank" rel="noreferrer"><img src={form.answers[`${f.id}Url`]} alt={f.label} className="max-h-40 rounded" /></a>
-                        : f.type === 'product' ? `Item #${all[f.id]} (held for this client)` : fmt(all[f.id])}
-                    </dd>
-                  </div>
-                ))}
+                {shown.flatMap((f) => (f.type === 'group'
+                  // Each piercing / tattoo on the form, one after the other.
+                  ? (all[f.id] || []).flatMap((entry, n) => [
+                    <div key={`${f.id}.${n}`} className="sm:col-span-2 font-medium mt-2">{f.repeat?.itemLabel || f.label} {(all[f.id] || []).length > 1 ? n + 1 : ''}</div>,
+                    ...(f.fields || []).filter((sub) => entry[sub.id] !== undefined).map((sub) => answerRow(sub, entry, `${f.id}.${n}.${sub.id}`)),
+                  ])
+                  : [answerRow(f, form.answers, f.id, all)]))}
               </dl>
             </div>
           );

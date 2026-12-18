@@ -94,7 +94,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
   const isMinor = age !== null ? age < 18 : Boolean(returning?.isMinor);
 
   const productCategories = useMemo(
-    () => [...new Set(schema.sections.flatMap((s) => s.fields).filter((f) => f.type === 'product').map((f) => f.productCategory || 'jewelry'))],
+    () => [...new Set(schema.sections.flatMap((s) => s.fields).flatMap((f) => (f.type === 'group' ? f.fields || [] : [f])).filter((f) => f.type === 'product').map((f) => f.productCategory || 'jewelry'))],
     [schema],
   );
   useEffect(() => {
@@ -102,6 +102,12 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
       client.products(cat).then((list) => setProducts((p) => ({ ...p, [cat]: list }))).catch(() => setProducts((p) => ({ ...p, [cat]: [] }))),
     );
   }, [client, productCategories]);
+
+  // Repeated groups (several piercings / tattoos) start with one entry to fill in.
+  useEffect(() => {
+    const groups = schema.sections.flatMap((s) => s.fields).filter((f) => f.type === 'group');
+    if (groups.length) setAnswers((a) => ({ ...Object.fromEntries(groups.map((g) => [g.id, [{}]])), ...a }));
+  }, [schema]);
 
   const set = (id, value) =>
     setAnswers((a) => {
@@ -114,20 +120,39 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
       return next;
     });
 
-  const upload = async (fieldId, file) => {
+  // previewKey identifies the picture on screen (e.g. "tattoos.1.tattooDesign"); save(key) stores the upload.
+  const upload = async (previewKey, file, save) => {
     if (!file) return;
-    setUploading((u) => ({ ...u, [fieldId]: true }));
+    setUploading((u) => ({ ...u, [previewKey]: true }));
     setError(null);
     try {
       const prepared = await prepareImageForUpload(file);
       const { key } = await client.upload(prepared);
-      set(fieldId, key);
-      setPreviews((p) => ({ ...p, [fieldId]: URL.createObjectURL(prepared) }));
+      save(key);
+      setPreviews((p) => ({ ...p, [previewKey]: URL.createObjectURL(prepared) }));
     } catch (e) {
       setError(e);
     } finally {
-      setUploading((u) => ({ ...u, [fieldId]: false }));
+      setUploading((u) => ({ ...u, [previewKey]: false }));
     }
+  };
+
+  /** One entry of a repeated group: its answers, and a setter that clears answers that no longer apply. */
+  const entryScope = (group, index) => {
+    const entries = answers[group.id] || [];
+    const values = entries[index] || {};
+    const setEntry = (id, value) => setAnswers((a) => {
+      const list = [...(a[group.id] || [])];
+      const next = { ...(list[index] || {}), [id]: value };
+      for (const f of group.fields) {
+        if (!visible(f, next)) delete next[f.id];
+        if (f.optionsByField && f.optionsByField.field === id && !optionsFor(f, next).includes(next[f.id])) delete next[f.id];
+        if (next[f.id] === undefined) delete next[f.id];
+      }
+      list[index] = next;
+      return { ...a, [group.id]: list };
+    });
+    return { values, set: setEntry, prefix: `${group.id}.${index}.` };
   };
 
   const submit = async (e) => {
@@ -162,37 +187,65 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
     top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const renderField = (f) => {
-    if (!visible(f, answers)) return null;
-    const value = answers[f.id];
+  const renderField = (f, scope = { values: answers, set, prefix: '' }) => {
+    const vals = scope.values;
+    if (!visible(f, vals)) return null;
+    const value = vals[f.id];
+    const put = scope.set;
+    const key = scope.prefix + f.id;
     const label = `${f.label}${f.required ? '' : ' (optional)'}`;
     switch (f.type) {
+      case 'group': {
+        const entries = value && value.length ? value : [{}];
+        const r = f.repeat || { min: 1, max: 1, addLabel: 'Add another', itemLabel: f.label };
+        return (
+          <div key={key} className="space-y-3">
+            {entries.map((_, i) => {
+              const sc = entryScope(f, i);
+              return (
+                <fieldset key={i} className="rounded-xl border border-white/15 bg-white/5 p-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <legend className="font-semibold">{r.itemLabel} {entries.length > 1 ? i + 1 : ''}</legend>
+                    {entries.length > Math.max(1, r.min) && (
+                      <button type="button" className="text-sm underline text-white/60" onClick={() => setAnswers((a) => ({ ...a, [f.id]: (a[f.id] || []).filter((_, j) => j !== i) }))}>Remove</button>
+                    )}
+                  </div>
+                  {f.fields.map((sub) => renderField(sub, sc))}
+                </fieldset>
+              );
+            })}
+            {entries.length < r.max && (
+              <Button type="button" variant="secondary" onClick={() => setAnswers((a) => ({ ...a, [f.id]: [...(a[f.id] && a[f.id].length ? a[f.id] : [{}]), {}] }))}>+ {r.addLabel}</Button>
+            )}
+          </div>
+        );
+      }
       case 'boolean':
         return (
-          <div key={f.id} className="py-2">
+          <div key={key} className="py-2">
             <p className="text-sm text-white/90 mb-2">{label}</p>
-            <YesNo name={f.id} value={value} onChange={(v) => set(f.id, v)} />
+            <YesNo name={key} value={value} onChange={(v) => put(f.id, v)} />
           </div>
         );
       case 'select':
         return (
-          <Label key={f.id} label={label} hint={f.help}>
-            <Select value={value || ''} onChange={(e) => set(f.id, e.target.value || undefined)} required={f.required}>
+          <Label key={key} label={label} hint={f.help}>
+            <Select value={value || ''} onChange={(e) => put(f.id, e.target.value || undefined)} required={f.required}>
               <option value="">Choose…</option>
-              {optionsFor(f, answers).map((o) => <option key={o} value={o}>{o}</option>)}
+              {optionsFor(f, vals).map((o) => <option key={o} value={o}>{o}</option>)}
             </Select>
           </Label>
         );
       case 'multiselect':
         return (
-          <fieldset key={f.id} className="py-1">
+          <fieldset key={key} className="py-1">
             <legend className="text-sm text-white/90 mb-2">{label}</legend>
             <div className="grid sm:grid-cols-2 gap-2">
-              {optionsFor(f, answers).map((o) => {
+              {optionsFor(f, vals).map((o) => {
                 const checked = (value || []).includes(o);
                 return (
                   <label key={o} className="flex items-center gap-2 text-sm bg-black/25 rounded-lg px-3 py-2 border border-white/10">
-                    <input type="checkbox" checked={checked} onChange={() => set(f.id, checked ? value.filter((x) => x !== o) : [...(value || []), o])} />
+                    <input type="checkbox" checked={checked} onChange={() => put(f.id, checked ? value.filter((x) => x !== o) : [...(value || []), o])} />
                     {o}
                   </label>
                 );
@@ -202,35 +255,35 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
         );
       case 'textarea':
         return (
-          <Label key={f.id} label={label} hint={f.help}>
-            <Textarea value={value || ''} onChange={(e) => set(f.id, e.target.value)} required={f.required} maxLength={f.maxLength || 2000} />
+          <Label key={key} label={label} hint={f.help}>
+            <Textarea value={value || ''} onChange={(e) => put(f.id, e.target.value)} required={f.required} maxLength={f.maxLength || 2000} />
           </Label>
         );
       case 'date':
         return (
-          <Label key={f.id} label={label}>
-            <Input type="date" value={value || ''} onChange={(e) => set(f.id, e.target.value)} required={f.required} />
+          <Label key={key} label={label}>
+            <Input type="date" value={value || ''} onChange={(e) => put(f.id, e.target.value)} required={f.required} />
           </Label>
         );
       case 'number':
         return (
-          <Label key={f.id} label={label}>
-            <Input type="number" value={value ?? ''} onChange={(e) => set(f.id, e.target.value === '' ? undefined : Number(e.target.value))} required={f.required} />
+          <Label key={key} label={label}>
+            <Input type="number" value={value ?? ''} onChange={(e) => put(f.id, e.target.value === '' ? undefined : Number(e.target.value))} required={f.required} />
           </Label>
         );
       case 'image':
         return (
-          <Label key={f.id} label={label} hint={f.help || 'JPEG, PNG or WebP, up to 8 MB. iPhone photos are converted automatically.'}>
-            <Input type="file" accept="image/*,.heic,.heif" onChange={(e) => upload(f.id, e.target.files?.[0])} />
-            {uploading[f.id] && <span className="text-xs text-white/60">Uploading…</span>}
-            {previews[f.id] && <img src={previews[f.id]} alt="Uploaded" className="mt-2 max-h-48 rounded-lg" />}
+          <Label key={key} label={label} hint={f.help || 'JPEG, PNG or WebP, up to 8 MB. iPhone photos are converted automatically.'}>
+            <Input type="file" accept="image/*,.heic,.heif" onChange={(e) => upload(key, e.target.files?.[0], (k) => put(f.id, k))} />
+            {uploading[key] && <span className="text-xs text-white/60">Uploading…</span>}
+            {previews[key] && <img src={previews[key]} alt="Uploaded" className="mt-2 max-h-48 rounded-lg" />}
           </Label>
         );
       case 'product': {
         const list = products[f.productCategory || 'jewelry'];
         return (
-          <Label key={f.id} label={label} hint={f.help}>
-            <Select value={value ?? ''} onChange={(e) => set(f.id, e.target.value ? Number(e.target.value) : undefined)} required={f.required}>
+          <Label key={key} label={label} hint={f.help}>
+            <Select value={value ?? ''} onChange={(e) => put(f.id, e.target.value ? Number(e.target.value) : undefined)} required={f.required}>
               <option value="">{list ? (list.length ? 'Choose with your piercer…' : 'Nothing in stock right now') : 'Loading…'}</option>
               {(list || []).map((p) => (
                 <option key={p.id} value={p.id}>{p.name}{p.details?.gauge ? ` · ${p.details.gauge}` : ''}{p.details?.length ? ` · ${p.details.length}` : ''}</option>
@@ -241,8 +294,8 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
       }
       default:
         return (
-          <Label key={f.id} label={label} hint={f.help}>
-            <Input value={value || ''} onChange={(e) => set(f.id, e.target.value)} required={f.required} maxLength={f.maxLength || 200} />
+          <Label key={key} label={label} hint={f.help}>
+            <Input value={value || ''} onChange={(e) => put(f.id, e.target.value)} required={f.required} maxLength={f.maxLength || 200} />
           </Label>
         );
     }
@@ -299,7 +352,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
         <section key={s.id} className="space-y-3">
           <h2 className="text-xl font-semibold">{s.title}</h2>
           {s.description && <p className="text-sm text-white/70">{s.description}</p>}
-          <div className="space-y-3">{s.fields.map(renderField)}</div>
+          <div className="space-y-3">{s.fields.map((f) => renderField(f))}</div>
         </section>
       ))}
 

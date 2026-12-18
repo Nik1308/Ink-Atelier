@@ -204,7 +204,9 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
     if (w.type === 'tattoo' && !start.length) {
       const tattoos = catalog.filter((c) => c.kind === 'service' && c.category === 'tattoo');
       const item = tattoos.find((c) => /custom|per piece/i.test(c.name)) || tattoos[0];
-      if (item) start = [{ key: Date.now(), catalogItemId: item.id, name: item.name, description: w.summary ? `Tattoo: ${w.summary}` : '', unitPrice: '', needsPrice: true, quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct, employeeId: w.artistId ? String(w.artistId) : '' }];
+      // One line per tattoo on the form, each with its placement and its own agreed price.
+      const places = w.tattoos?.length ? w.tattoos : [w.summary || ''];
+      if (item) start = places.map((place, n) => ({ key: Date.now() + n, catalogItemId: item.id, name: item.name, description: place ? `Tattoo: ${place}` : '', unitPrice: '', needsPrice: true, quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct, employeeId: w.suggestion?.artist ? String(w.suggestion.artist.id) : '' }));
     }
     setLines(start);
     setPayments([{ method: 'upi', reference: '', amount: '' }]);
