@@ -1,5 +1,5 @@
 import React from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // Public pages
@@ -16,6 +16,14 @@ import CsvUploadPage from './features/admin/pages/CsvUploadPage';
 // Studio tablet and home consent links
 import KioskPage from './features/studio/pages/KioskPage';
 import ConsentLinkPage from './features/studio/pages/ConsentLinkPage';
+import ChatWidget from './features/studio/chat/ChatWidget';
+
+// The chat assistant appears on public pages only, not in the admin, the studio tablet or consent forms.
+const NO_CHAT = [/^\/admin/, /^\/login/, /^\/csv-upload/, /^\/kiosk/, /^\/consent\//, /-consent$/];
+function PublicChat() {
+  const { pathname } = useLocation();
+  return NO_CHAT.some((r) => r.test(pathname)) ? null : <ChatWidget />;
+}
 
 const queryClient = new QueryClient();
 
@@ -33,6 +41,7 @@ function AppContent() {
         <Route path="/kiosk" element={<KioskPage />} />
         <Route path="/consent/:token" element={<ConsentLinkPage />} />
       </Routes>
+      <PublicChat />
     </div>
   );
 }

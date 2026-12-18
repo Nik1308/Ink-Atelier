@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Drawer } from '../../../shared';
-import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase, FiClock, FiChevronDown } from 'react-icons/fi';
+import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase, FiClock, FiChevronDown, FiInbox } from 'react-icons/fi';
 
 // `more: true` tabs sit under the "More" menu on desktop so the bar fits a laptop screen.
 const NAV_LINKS = [
   { label: 'Dashboard', key: 'dashboard', icon: <FiHome /> },
+  { label: 'Inbox', key: 'inbox', icon: <FiInbox /> },
   { label: 'Appointments', key: 'appointments', icon: <FiClock /> },
   { label: 'Billing', key: 'billing', icon: <FiShoppingBag /> },
   { label: 'Forms', key: 'consent-forms', icon: <FiEdit3 /> },

@@ -17,12 +17,13 @@ import ConsentReviewTab from '../../studio/tabs/ConsentReviewTab';
 import StudioSettingsTab from '../../studio/tabs/StudioSettingsTab';
 import StaffTab from '../../studio/tabs/StaffTab';
 import AppointmentsTab from '../../studio/tabs/AppointmentsTab';
+import InboxTab from '../../studio/tabs/InboxTab';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
-  admin: ['dashboard', 'appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'settings'],
-  manager: ['appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'consents', 'payments', 'messages'],
-  front_desk: ['appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'consents', 'messages'],
+  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'settings'],
+  manager: ['inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'consents', 'payments', 'messages'],
+  front_desk: ['inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'consents', 'messages'],
   artist: ['appointments', 'consent-forms', 'inventory'],
 };
 const tabsForRole = (role) => ROLE_TAB_KEYS[role] || ['consent-forms'];
@@ -110,6 +111,7 @@ const AdminPage = () => {
           {/* {activeTab === 'ledger' && <LedgerTab />} */}
           {activeTab === 'bookings' && allowedTabs.includes('bookings') && <BookingsTab />}
           {activeTab === 'messages' && allowedTabs.includes('messages') && <MessagesTab />}
+          {activeTab === 'inbox' && allowedTabs.includes('inbox') && <InboxTab />}
           {activeTab === 'appointments' && allowedTabs.includes('appointments') && <AppointmentsTab role={userData?.role} />}
           {activeTab === 'billing' && allowedTabs.includes('billing') && <BillingTab role={userData?.role} />}
           {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}

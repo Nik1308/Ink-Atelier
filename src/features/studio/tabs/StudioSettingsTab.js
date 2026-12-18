@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, rupees } from '../api';
-import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
+import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
 
 /** Owner-only setup: studio details on invoices, tax rates, catalog, stock items, supplies per service, tablets. */
 export default function StudioSettingsTab() {
@@ -13,6 +13,7 @@ export default function StudioSettingsTab() {
       <Tablets />
       <LoyaltyRules />
       <WhatsAppSettings />
+      <AssistantSettings />
     </div>
   );
 }
@@ -412,6 +413,41 @@ function WhatsAppSettings() {
             </ul>
           </details>
         )}
+      </form>
+    </Panel>
+  );
+}
+
+function AssistantSettings() {
+  const [s, setS] = useState(null);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { api.get('/concierge/settings').then(setS).catch(setError); }, []);
+  if (!s) return <ErrorBox error={error} />;
+  const save = async (e) => {
+    e.preventDefault();
+    try {
+      setS(await api.put('/concierge/settings', { webEnabled: s.webEnabled, whatsappEnabled: s.whatsappEnabled, assistantName: s.assistantName, knowledge: s.knowledge, dailyTurnLimit: Number(s.dailyTurnLimit) }));
+      setSaved(true);
+    } catch (err) { setError(err); }
+  };
+  return (
+    <Panel title="Chat assistant">
+      <form onSubmit={save} className="space-y-3">
+        <ErrorBox error={error} />
+        {saved && <Notice>Saved. The assistant uses these from its next reply.</Notice>}
+        <div className="flex flex-wrap gap-6">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.webEnabled} onChange={(e) => setS({ ...s, webEnabled: e.target.checked })} /> Answer website chats</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.whatsappEnabled} onChange={(e) => setS({ ...s, whatsappEnabled: e.target.checked })} /> Answer WhatsApp messages</label>
+        </div>
+        <div className="grid md:grid-cols-3 gap-3">
+          <Label label="Assistant name"><Input value={s.assistantName} onChange={(e) => setS({ ...s, assistantName: e.target.value })} /></Label>
+          <Label label="Most replies per day" hint="A safety cap; beyond it chats go to the team"><Input type="number" min="0" value={s.dailyTurnLimit} onChange={(e) => setS({ ...s, dailyTurnLimit: e.target.value })} /></Label>
+        </div>
+        <Label label="What the assistant should know" hint="Policies, FAQs, parking, age rules, jewelry brands, healing times. Services, prices, hours and the address are added automatically.">
+          <Textarea rows={10} value={s.knowledge} onChange={(e) => setS({ ...s, knowledge: e.target.value })} placeholder={'e.g.\nParking: pay-and-park on 12th Main.\nWe use ASTM F136 implant-grade titanium for all initial piercings.\nTouch-ups for tattoos are free within 3 months.'} />
+        </Label>
+        <Button type="submit">Save assistant settings</Button>
       </form>
     </Panel>
   );
