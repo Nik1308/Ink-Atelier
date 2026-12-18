@@ -254,6 +254,7 @@ function BillReview({ bill, onClose, onDone }) {
               <tr>
                 {editable && <th className="p-2 w-8"><span className="sr-only">Add</span></th>}
                 <th className="p-2">#</th>
+                <th className="p-2"><span className="sr-only">Photo</span></th>
                 <th className="p-2 min-w-[18rem]">Item</th>
                 <th className="p-2 text-right">Qty</th>
                 <th className="p-2 text-right">Cost each</th>
@@ -269,6 +270,11 @@ function BillReview({ bill, onClose, onDone }) {
                   <tr key={r.index} className={`border-t border-white/10 align-top ${r.include ? '' : 'opacity-50'}`}>
                     {editable && <td className="p-2"><input type="checkbox" aria-label={`Add line ${r.lineNo ?? r.index + 1}`} checked={r.include} onChange={(e) => set(r.index, { include: e.target.checked })} /></td>}
                     <td className="p-2 text-white/60">{r.lineNo ?? r.index + 1}</td>
+                    <td className="p-2">
+                      {r.imageUrl
+                        ? <a href={r.imageUrl} target="_blank" rel="noopener noreferrer" title="Open the photo"><img src={r.imageUrl} alt={r.description} loading="lazy" className="w-14 h-14 object-contain rounded-lg bg-white" /></a>
+                        : <div className="w-14 h-14 rounded-lg bg-white/5" aria-hidden="true" />}
+                    </td>
                     <td className="p-2 space-y-1">
                       {r.match ? (
                         <>

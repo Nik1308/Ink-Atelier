@@ -63,7 +63,14 @@ export default function InventoryTab({ role }) {
           onRowClick={(r) => setSelected(r.id)}
           empty="No stock items yet. Upload a supplier bill above, or add items in Settings and record a delivery below."
           columns={[
-            { key: 'name', label: 'Item', render: (r) => <><div>{r.name}</div><div className="text-xs text-white/50 font-mono">{r.sku}</div></> },
+            {
+              key: 'name', label: 'Item', render: (r) => (
+                <div className="flex items-center gap-3">
+                  {r.imageUrl ? <img src={r.imageUrl} alt="" loading="lazy" className="w-10 h-10 object-contain rounded-md bg-white shrink-0" /> : <div className="w-10 h-10 rounded-md bg-white/5 shrink-0" aria-hidden="true" />}
+                  <div><div>{r.name}</div><div className="text-xs text-white/50 font-mono">{r.sku}</div></div>
+                </div>
+              ),
+            },
             { key: 'category', label: 'Type', render: (r) => CATEGORY[r.category] },
             { key: 'onHand', label: 'On hand', right: true, render: (r) => qty(r.onHand) },
             { key: 'reserved', label: 'Held', right: true, render: (r) => (Number(r.reserved) ? qty(r.reserved) : '') },
