@@ -510,8 +510,8 @@ function FollowUpSettings() {
   const save = async (e) => {
     e.preventDefault();
     try {
-      const { enabled, autoSend, lapsedDays, pmuRefreshMonths, birthday, birthdayAuto, callList, minGapDays } = s;
-      setS(await api.put('/retention/settings', { enabled, autoSend, birthday, birthdayAuto, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
+      const { enabled, autoSend, lapsedDays, pmuRefreshMonths, birthday, birthdayAuto, birthdayDaysBefore, birthdayOffer, callList, minGapDays } = s;
+      setS(await api.put('/retention/settings', { enabled, autoSend, birthday, birthdayAuto, birthdayDaysBefore: Number(birthdayDaysBefore), birthdayOffer: (birthdayOffer || '').trim() || null, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
       setNotice('Saved.');
     } catch (err) { setError(err); }
   };
@@ -527,7 +527,7 @@ function FollowUpSettings() {
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           {check('enabled', 'Check every morning')}
           {check('birthday', 'Birthday wishes')}
-          {s.birthday && check('birthdayAuto', 'Send birthday wishes by themselves on the day (WhatsApp)')}
+          {s.birthday && check('birthdayAuto', 'Send birthday wishes automatically (WhatsApp)')}
           {check('callList', 'Suggest calls')}
           {check('autoSend', 'Send messages without asking me')}
         </div>
@@ -536,6 +536,27 @@ function FollowUpSettings() {
           <Label label="PMU refresh after (months)"><Input className="!w-28" type="number" min="6" max="24" value={s.pmuRefreshMonths} onChange={(e) => setS({ ...s, pmuRefreshMonths: e.target.value })} /></Label>
           <Label label="Days between offers to one client"><Input className="!w-28" type="number" min="7" max="180" value={s.minGapDays} onChange={(e) => setS({ ...s, minGapDays: e.target.value })} /></Label>
         </div>
+        {s.birthday && s.birthdayAuto && (
+          <div className="rounded-xl border border-white/10 p-3 space-y-3">
+            <h3 className="font-semibold text-sm">Birthday message</h3>
+            <div className="flex flex-wrap gap-4 items-end">
+              <Label label="When to send">
+                <Select className="!w-56" value={s.birthdayDaysBefore ?? 0} onChange={(e) => setS({ ...s, birthdayDaysBefore: e.target.value })}>
+                  <option value={0}>On the birthday</option>
+                  {[1, 2, 3, 5, 7, 10, 14, 21, 30].map((d) => <option key={d} value={d}>{d} day{d === 1 ? '' : 's'} before</option>)}
+                </Select>
+              </Label>
+              <Label label="Birthday offer (optional)" className="flex-1 min-w-[16rem]" hint="Shown in the message. Apply the discount in Billing when they come in. Leave empty to mention the loyalty points bonus instead.">
+                <Input value={s.birthdayOffer || ''} maxLength={200} onChange={(e) => setS({ ...s, birthdayOffer: e.target.value.replace(/[\r\n]/g, ' ') })} placeholder="e.g. Enjoy 15% off any visit in your birthday month." />
+              </Label>
+            </div>
+            <p className="text-sm rounded-lg bg-white/5 px-3 py-2">
+              <span className="text-white/50 text-xs block">Preview</span>
+              {Number(s.birthdayDaysBefore) > 0 ? 'Hi Asha, your birthday is coming up! ' : 'Happy birthday Asha from all of us at Ink Atelier! '}
+              {(s.birthdayOffer || '').trim() || 'Visits in your birthday month earn bonus points.'} Reply here if you would like to book.
+            </p>
+          </div>
+        )}
         <Button type="submit">Save</Button>
       </form>
     </Panel>

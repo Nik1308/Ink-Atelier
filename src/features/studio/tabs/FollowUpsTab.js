@@ -66,7 +66,7 @@ export default function FollowUpsTab({ role }) {
           <ErrorBox error={error} />
           {notice && <Notice>{notice}</Notice>}
           <p className="text-sm text-white/60">
-            Checked every morning: clients not seen in a while, PMU refreshes due, missed or cancelled appointments not rebooked, and touch-ups not booked. Birthday wishes go out by themselves on the day (see Messaged).
+            Checked every morning: clients not seen in a while, PMU refreshes due, missed or cancelled appointments not rebooked, and touch-ups not booked. Birthday wishes go out by themselves, on the day or the number of days before set in Settings (see Messaged).
             Clients who haven't agreed to WhatsApp offers are listed as calls.
             {totals && totals.contacted > 0 && <> Last 90 days: {totals.contacted} contacted, {totals.booked} came back ({Math.round((100 * totals.booked) / totals.contacted)}%).</>}
           </p>
