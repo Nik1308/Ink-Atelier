@@ -245,7 +245,7 @@ function BillReview({ bill, onClose, onDone }) {
         {editable && totals.newItems > 0 && (
           <div className="rounded-xl border border-white/10 p-3 flex flex-wrap gap-3 items-end">
             <Label label="Client price = cost ×"><Input type="number" min="1" step="0.1" className="!w-24" value={rule.times} onChange={(e) => setRule({ ...rule, times: e.target.value })} /></Label>
-            <Label label="Rounded up to ₹" hint="0 = no rounding"><Input type="number" min="0" className="!w-24" value={rule.step} onChange={(e) => setRule({ ...rule, step: e.target.value })} /></Label>
+            <Label label="Round up to ₹ (0 = off)"><Input type="number" min="0" className="!w-24" value={rule.step} onChange={(e) => setRule({ ...rule, step: e.target.value })} /></Label>
             <Button variant="secondary" onClick={applyRule}>Apply to new items</Button>
             <span className="flex-1" />
             <Label label="GST for new items">
