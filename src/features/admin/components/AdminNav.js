@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Drawer } from '../../../shared';
-import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase, FiClock, FiChevronDown, FiInbox } from 'react-icons/fi';
+import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase, FiClock, FiChevronDown, FiInbox, FiPhoneCall } from 'react-icons/fi';
 
 // `more: true` tabs sit under the "More" menu on desktop so the bar fits a laptop screen.
 const NAV_LINKS = [
@@ -11,13 +11,14 @@ const NAV_LINKS = [
   { label: 'Billing', key: 'billing', icon: <FiShoppingBag /> },
   { label: 'Forms', key: 'consent-forms', icon: <FiEdit3 /> },
   { label: 'Stock', key: 'inventory', icon: <FiPackage /> },
+  { label: 'Follow-ups', key: 'follow-ups', icon: <FiPhoneCall /> },
   { label: 'Leads', key: 'leads', more: true, icon: <FiUserPlus /> },
   { label: 'Customers', key: 'customers', more: true, icon: <FiUsers /> },
   { label: 'Old consents', key: 'consents', more: true, icon: <FiFileText /> },
   { label: 'Payments', key: 'payments', more: true, icon: <FiCreditCard /> },
   { label: 'Advances', key: 'bookings', more: true, icon: <FiCalendar /> },
   { label: 'Messages', key: 'messages', more: true, icon: <FiMessageCircle /> },
-  { label: 'Staff', key: 'staff', icon: <FiBriefcase /> },
+  { label: 'Staff', key: 'staff', more: true, icon: <FiBriefcase /> },
   { label: 'Settings', key: 'settings', icon: <FiSettings /> },
 ];
 

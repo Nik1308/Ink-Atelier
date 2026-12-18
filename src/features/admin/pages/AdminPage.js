@@ -18,14 +18,15 @@ import StudioSettingsTab from '../../studio/tabs/StudioSettingsTab';
 import StaffTab from '../../studio/tabs/StaffTab';
 import AppointmentsTab from '../../studio/tabs/AppointmentsTab';
 import InboxTab from '../../studio/tabs/InboxTab';
+import FollowUpsTab from '../../studio/tabs/FollowUpsTab';
 import MorningSummary from '../../studio/components/MorningSummary';
 import BusinessOverview from '../../studio/components/BusinessOverview';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
-  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'settings'],
-  manager: ['inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'consents', 'payments', 'messages'],
-  front_desk: ['inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'consents', 'messages'],
+  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'follow-ups', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'settings'],
+  manager: ['inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'follow-ups', 'leads', 'consents', 'payments', 'messages'],
+  front_desk: ['inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'follow-ups', 'leads', 'consents', 'messages'],
   artist: ['appointments', 'consent-forms', 'inventory'],
 };
 const tabsForRole = (role) => ROLE_TAB_KEYS[role] || ['consent-forms'];
@@ -126,6 +127,7 @@ const AdminPage = () => {
           {activeTab === 'appointments' && allowedTabs.includes('appointments') && <AppointmentsTab role={userData?.role} />}
           {activeTab === 'billing' && allowedTabs.includes('billing') && <BillingTab role={userData?.role} />}
           {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}
+          {activeTab === 'follow-ups' && allowedTabs.includes('follow-ups') && <FollowUpsTab role={userData?.role} />}
           {activeTab === 'consent-forms' && allowedTabs.includes('consent-forms') && <ConsentReviewTab role={userData?.role} />}
           {activeTab === 'staff' && allowedTabs.includes('staff') && <StaffTab />}
           {activeTab === 'settings' && allowedTabs.includes('settings') && <StudioSettingsTab />}

@@ -15,6 +15,7 @@ export default function StudioSettingsTab() {
       <WhatsAppSettings />
       <AssistantSettings />
       <SummarySettings />
+      <FollowUpSettings />
     </div>
   );
 }
@@ -492,6 +493,46 @@ function SummarySettings() {
           <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.aiHighlights} onChange={(e) => setS({ ...s, aiHighlights: e.target.checked })} /> Add a short AI-written note</label>
         </div>
         <div className="flex gap-2"><Button type="submit">Save</Button><Button variant="secondary" onClick={sendNow}>Send today's summary now</Button></div>
+      </form>
+    </Panel>
+  );
+}
+
+function FollowUpSettings() {
+  const [s, setS] = useState(null);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  useEffect(() => { api.get('/retention/settings').then(setS).catch(setError); }, []);
+  if (!s) return <ErrorBox error={error} />;
+  const save = async (e) => {
+    e.preventDefault();
+    try {
+      const { enabled, autoSend, lapsedDays, pmuRefreshMonths, birthday, callList, minGapDays } = s;
+      setS(await api.put('/retention/settings', { enabled, autoSend, birthday, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
+      setNotice('Saved.');
+    } catch (err) { setError(err); }
+  };
+  const check = (key, label) => (
+    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!s[key]} onChange={(e) => setS({ ...s, [key]: e.target.checked })} /> {label}</label>
+  );
+  return (
+    <Panel title="Client follow-ups">
+      <form onSubmit={save} className="space-y-3">
+        <ErrorBox error={error} />
+        {notice && <Notice>{notice}</Notice>}
+        <p className="text-sm text-white/60">Every morning the Follow-ups tab lists clients worth getting back in touch with. Offer messages only go to clients who agreed to WhatsApp messages; everyone else is listed as a call.</p>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {check('enabled', 'Check every morning')}
+          {check('birthday', 'Birthday wishes')}
+          {check('callList', 'Suggest calls')}
+          {check('autoSend', 'Send messages without asking me')}
+        </div>
+        <div className="flex flex-wrap gap-4">
+          <Label label="Not seen for (days)"><Input className="!w-28" type="number" min="60" max="720" value={s.lapsedDays} onChange={(e) => setS({ ...s, lapsedDays: e.target.value })} /></Label>
+          <Label label="PMU refresh after (months)"><Input className="!w-28" type="number" min="6" max="24" value={s.pmuRefreshMonths} onChange={(e) => setS({ ...s, pmuRefreshMonths: e.target.value })} /></Label>
+          <Label label="Days between offers to one client"><Input className="!w-28" type="number" min="7" max="180" value={s.minGapDays} onChange={(e) => setS({ ...s, minGapDays: e.target.value })} /></Label>
+        </div>
+        <Button type="submit">Save</Button>
       </form>
     </Panel>
   );
