@@ -116,14 +116,17 @@ function LineRow({ line: l, priced, onChange, onRemove, performers, sub }) {
           <span className="text-white/40 text-xs"> · GST {l.rate != null ? Number(l.rate) : '?'}%</span>
           {!note && <button type="button" className="ml-2 text-xs underline text-white/40 hover:text-white" onClick={() => setNote(true)}>+ note</button>}
         </div>
-        {(note || (!sub && l.kind === 'service' && performers.length > 0)) && (
-          <div className={`mt-1 flex flex-wrap gap-2 ${sub ? 'pl-5' : ''}`}>
-            {!sub && l.kind === 'service' && performers.length > 0 && (
-              <Select className="!w-44 !py-1 text-sm" value={l.employeeId} onChange={(e) => onChange(l.key, { employeeId: e.target.value })} aria-label={`Who did the ${l.name}`}>
-                <option value="">Done by…</option>
-                {performers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </Select>
-            )}
+        {(note || (!sub && l.kind === 'service')) && (
+          <div className={`mt-1 flex flex-wrap items-center gap-2 ${sub ? 'pl-5' : ''}`}>
+            {/* Who did it: for commission and the artist's history. */}
+            {!sub && l.kind === 'service' && (performers.length > 0
+              ? (
+                <Select className="!w-48 !py-1 text-sm" value={l.employeeId} onChange={(e) => onChange(l.key, { employeeId: e.target.value })} aria-label={`Artist for the ${l.name}`}>
+                  <option value="">Artist…</option>
+                  {performers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              )
+              : <span className="text-xs text-amber-200">No artists to choose yet: add them in Staff (as artist, piercer or PMU artist).</span>)}
             {note && <Input className="flex-1 min-w-[10rem] !py-1 text-sm" placeholder="Note printed on the invoice" value={l.description === l.name ? '' : l.description} onChange={(e) => onChange(l.key, { description: e.target.value })} autoFocus={!l.description} />}
           </div>
         )}
