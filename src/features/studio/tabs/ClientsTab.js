@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, rupees } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Stat } from '../components/ui';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
 import PhoneInput, { formatPhone } from '../components/PhoneInput';
 import OldConsentView from '../components/OldConsentView';
 
@@ -11,15 +11,26 @@ const STATUS = { booked: 'Booked', confirmed: 'Confirmed', checked_in: 'Arrived'
 /** Every client: search, add, and one profile with their whole history (new and old system). */
 const HEARD = { 'social-media': 'Social media', 'google-search': 'Google search', 'friend-recommendation': 'Friend or family', 'walk-in': 'Walk-in', 'online-advertisement': 'Online advertisement', other: 'Other' };
 
+const SORTS = [
+  ['newest', 'Newest clients'], ['spent-high', 'Spent: highest first'], ['spent-low', 'Spent: lowest first'], ['visits', 'Most visits'],
+  ['last-visit', 'Visited most recently'], ['longest-away', 'Longest since last visit'], ['referrals', 'Most referrals'], ['name', 'Name A–Z'],
+];
+const SHOWS = [
+  ['all', 'All clients'], ['referrers', 'Referred someone'], ['referred', 'Came by referral'], ['whatsapp', 'WhatsApp agreed'],
+  ['no-whatsapp', 'No WhatsApp consent'], ['inactive', 'Not seen in 6 months'], ['never-billed', 'Never billed'], ['birthday', 'Birthday this month'],
+];
+
 export default function ClientsTab({ role }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState('newest');
+  const [show, setShow] = useState('all');
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState(null);
 
-  const load = useCallback(() => api.get(`/clients?q=${encodeURIComponent(q)}&page=${page}`).then(setData).catch(setError), [q, page]);
+  const load = useCallback(() => api.get(`/clients?q=${encodeURIComponent(q)}&page=${page}&sort=${sort}&show=${show}`).then(setData).catch(setError), [q, page, sort, show]);
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
   if (selected) return <ClientProfile key={selected} id={selected} role={role} onOpen={setSelected} onBack={() => { setSelected(null); load(); }} />;
@@ -30,18 +41,23 @@ export default function ClientsTab({ role }) {
         <div className="space-y-4">
           <ErrorBox error={error} />
           {adding && <NewClient onAdded={(c) => { setAdding(false); setSelected(c.id); }} />}
-          <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Search by name or phone…" aria-label="Search clients" />
+          <div className="grid md:grid-cols-4 gap-3">
+            <Input className="md:col-span-2" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Search by name or phone…" aria-label="Search clients" />
+            <Select value={show} onChange={(e) => { setShow(e.target.value); setPage(1); }} aria-label="Show">{SHOWS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
+            <Select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }} aria-label="Sort by">{SORTS.map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</Select>
+          </div>
           {data && (
             <>
               <DataTable
                 rows={data.clients}
-                empty={q ? 'No client matches that.' : 'No clients yet.'}
+                empty={q || show !== 'all' ? 'No client matches that.' : 'No clients yet.'}
                 onRowClick={(r) => setSelected(r.id)}
                 columns={[
-                  { key: 'name', label: 'Client', render: (r) => <div><div className="font-medium">{r.name}</div><div className="text-xs text-white/50">{formatPhone(r.phone)}{!r.phoneOk && <span className="ml-2"><Badge tone="warn">Check number</Badge></span>}</div></div> },
+                  { key: 'name', label: 'Client', render: (r) => <div><div className="font-medium">{r.name}{r.wasReferred && <span className="ml-2 text-xs text-white/50">via referral</span>}</div><div className="text-xs text-white/50">{formatPhone(r.phone)}{!r.phoneOk && <span className="ml-2"><Badge tone="warn">Check number</Badge></span>}</div></div> },
                   { key: 'visits', label: 'Visits', right: true },
                   { key: 'spent', label: 'Spent', right: true, render: (r) => rupees(r.spent) },
                   { key: 'lastVisit', label: 'Last visit', render: (r) => when(r.lastVisit) },
+                  { key: 'referred', label: 'Referred', right: true, render: (r) => (r.referred ? <span className="text-emerald-300">{r.referred}</span> : <span className="text-white/30">0</span>) },
                   { key: 'wa', label: 'WhatsApp', render: (r) => (r.whatsappOptIn ? <Badge tone="ok">Agreed</Badge> : r.whatsappOptIn === false ? <Badge tone="warn">Opted out</Badge> : <Badge>Not asked</Badge>) },
                 ]}
               />
