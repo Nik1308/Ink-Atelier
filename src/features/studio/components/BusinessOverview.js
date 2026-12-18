@@ -10,7 +10,6 @@ const GRID = 'rgba(255,255,255,0.08)';
 
 const shiftDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const monthStart = (iso) => `${iso.slice(0, 7)}-01`;
-const lastDayOfPrevMonth = (iso) => shiftDays(monthStart(iso), -1);
 const fyStart = (iso) => {
   const [y, m] = iso.split('-').map(Number);
   return `${m >= 4 ? y : y - 1}-04-01`;
@@ -18,16 +17,17 @@ const fyStart = (iso) => {
 
 const PRESETS = [
   { key: 'today', label: 'Today', range: (t) => [t, t] },
-  { key: '7d', label: 'Last 7 days', range: (t) => [shiftDays(t, -6), t] },
+  { key: 'yesterday', label: 'Yesterday', range: (t) => [shiftDays(t, -1), shiftDays(t, -1)] },
   { key: 'month', label: 'This month', range: (t) => [monthStart(t), t] },
-  { key: 'last-month', label: 'Last month', range: (t) => [monthStart(lastDayOfPrevMonth(t)), lastDayOfPrevMonth(t)] },
-  { key: '90d', label: 'Last 90 days', range: (t) => [shiftDays(t, -89), t] },
   { key: 'fy', label: 'This financial year', range: (t) => [fyStart(t), t] },
 ];
+const MAX_DAYS = 400; // the server's limit for one range (a little over a year)
+const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 
 const LABELS = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'Permanent makeup', jewelry: 'Jewellery', aftercare: 'Aftercare', other: 'Other', wages: 'Wages (not on payroll)', salary: 'Salaries (payroll)', professional_fees: 'Accountant and other fees', utilities: 'Electricity, water, internet', upi: 'UPI', card: 'Card', cash: 'Cash' };
 const nice = (k) => LABELS[k] || k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ');
 const shortRupees = (v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`);
+const dayLabelLong = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const whole = (v) => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
 function ChartTooltip({ active, payload, label, labelFor }) {
@@ -67,19 +67,34 @@ function Breakdown({ title, data, empty = 'No sales in this period.' }) {
 
 /** The owner's business numbers for a chosen period: new GST bills plus bills from the old system. */
 export default function BusinessOverview() {
+  // Opens on Today; a custom range is remembered for this browser.
   const [preset, setPreset] = useState(() => {
-    try { return localStorage.getItem('ia.overview.preset') || 'month'; } catch { return 'month'; }
+    try { const p = localStorage.getItem('ia.overview.preset2'); return p === 'custom' || PRESETS.some((x) => x.key === p) ? p : 'today'; } catch { return 'today'; }
+  });
+  const [custom, setCustom] = useState(() => {
+    try { const c = JSON.parse(localStorage.getItem('ia.overview.custom') || 'null'); if (c?.from && c?.to) return c; } catch { /* ignore */ }
+    const t = todayIndia();
+    return { from: shiftDays(t, -6), to: t };
   });
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [showTable, setShowTable] = useState(false);
-  const [from, to] = useMemo(() => (PRESETS.find((p) => p.key === preset) || PRESETS[2]).range(todayIndia()), [preset]);
+  const [from, to] = useMemo(
+    () => (preset === 'custom' ? [custom.from, custom.to] : (PRESETS.find((p) => p.key === preset) || PRESETS[0]).range(todayIndia())),
+    [preset, custom],
+  );
+  const rangeProblem = !from || !to ? 'Choose both dates.' : from > to ? 'The start date is after the end date.'
+    : to > todayIndia() ? 'The end date is in the future.' : daysBetween(from, to) > MAX_DAYS ? 'Choose a range of up to about a year.' : null;
 
   useEffect(() => {
-    try { localStorage.setItem('ia.overview.preset', preset); } catch { /* private mode */ }
+    try {
+      localStorage.setItem('ia.overview.preset2', preset);
+      if (preset === 'custom') localStorage.setItem('ia.overview.custom', JSON.stringify(custom));
+    } catch { /* private mode */ }
+    if (rangeProblem) return;
     setError(null);
     api.get(`/reports/overview?from=${from}&to=${to}`).then(setData).catch(setError);
-  }, [preset, from, to]);
+  }, [preset, custom, from, to, rangeProblem]);
 
   const daily = data?.daily ?? [];
   const dayLabel = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -89,7 +104,7 @@ export default function BusinessOverview() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold text-white">Business</h2>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Period">
-          {PRESETS.map((p) => (
+          {[...PRESETS, { key: 'custom', label: 'Custom' }].map((p) => (
             <button key={p.key} type="button" onClick={() => setPreset(p.key)} aria-pressed={preset === p.key}
               className={`px-3 py-1.5 rounded-lg text-sm border ${preset === p.key ? 'bg-white text-black border-white' : 'bg-white/5 text-white border-white/15 hover:bg-white/15'}`}>
               {p.label}
@@ -97,6 +112,22 @@ export default function BusinessOverview() {
           ))}
         </div>
       </div>
+      {preset === 'custom' && (
+        <div className="flex flex-wrap items-end gap-3 text-white">
+          <label className="text-sm">
+            <span className="block text-white/60 mb-1">From</span>
+            <input type="date" value={custom.from} max={custom.to || todayIndia()} onChange={(e) => setCustom({ ...custom, from: e.target.value })}
+              className="rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-white" />
+          </label>
+          <label className="text-sm">
+            <span className="block text-white/60 mb-1">To</span>
+            <input type="date" value={custom.to} min={custom.from} max={todayIndia()} onChange={(e) => setCustom({ ...custom, to: e.target.value })}
+              className="rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-white" />
+          </label>
+          {rangeProblem && <p className="text-sm text-amber-200 pb-2">{rangeProblem}</p>}
+        </div>
+      )}
+      {!rangeProblem && <p className="text-sm text-white/60 -mt-3">{from === to ? dayLabelLong(from) : `${dayLabelLong(from)} to ${dayLabelLong(to)}`}</p>}
       <ErrorBox error={error} />
       {data && (
         <>
