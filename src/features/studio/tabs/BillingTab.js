@@ -595,7 +595,9 @@ function spreadDiscount(lines, d) {
   return lines.map((l, i) => ({ ...l, discount: parts[i] > 0 ? String(parts[i]) : '' }));
 }
 
-const toLine = (l) => ({
+// map(toLine) passes the whole list: jewellery tied to a piercing says which line it belongs to (printed as one).
+const toLine = (l, _i, all = []) => ({
+  ...(l.forKey && all.findIndex((x) => x.key === l.forKey) >= 0 ? { withLine: all.findIndex((x) => x.key === l.forKey) } : {}),
   catalogItemId: l.catalogItemId,
   ...(l.description.trim() ? { description: l.description.trim() } : {}),
   ...(l.unitPrice !== '' ? { unitPrice: Number(l.unitPrice) } : l.needsPrice ? { unitPrice: 0 } : {}),
