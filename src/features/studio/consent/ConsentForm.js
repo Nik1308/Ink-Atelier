@@ -198,7 +198,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
       const r = await client.check(basePayload());
       setFlags(r.flags);
       if (r.flags.length && client.approve) {
-        setReviewers(await client.reviewers().catch(() => []));
+        setReviewers(await client.reviewers().catch(() => ({ pinSet: false, artists: [] })));
         setPick({ userId: '', pin: '' });
         setStage('check');
       } else setStage('sign');
@@ -210,7 +210,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
     setError(null);
     setBusy(true);
     try {
-      setApproval(await client.approve({ ...basePayload(), userId: pick.userId, pin: pick.pin }));
+      setApproval(await client.approve({ ...basePayload(), ...(pick.userId ? { userId: pick.userId } : {}), pin: pick.pin }));
       setStage('sign');
       top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) { setPick((p) => ({ ...p, pin: '' })); fail(err); } finally { setBusy(false); }
@@ -456,27 +456,29 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
           <ul className="list-disc pl-5 space-y-1">
             {flags.map((f) => <li key={f.field}>{f.label}{f.answer && f.field !== 'age' ? <span className="text-white/70">: {f.answer}</span> : ''}</li>)}
           </ul>
-          {reviewers && reviewers.length === 0 ? (
+          {reviewers && !reviewers.pinSet ? (
             <div className="space-y-3">
-              <p className="text-sm text-white/70">No artist has a tablet PIN yet (set in Staff), so your artist will go over these with you before you start.</p>
+              <p className="text-sm text-white/70">Your artist will go over these with you before you start.</p>
               <Button type="button" onClick={() => setStage('sign')}>Continue</Button>
             </div>
           ) : (
             <div className="space-y-3">
-              <p className="text-sm text-white/70">Artist: check these with the client, then choose your name and enter your PIN.</p>
+              <p className="text-sm text-white/70">Artist: check these with the client, then enter the studio PIN.</p>
               <div className="flex flex-wrap gap-3 items-end">
-                <Label label="Artist">
-                  <Select className="!w-56" value={pick.userId} onChange={(e) => setPick({ ...pick, userId: e.target.value })}>
-                    <option value="">Choose…</option>
-                    {(reviewers || []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                  </Select>
-                </Label>
-                <Label label="PIN">
+                {reviewers?.artists?.length > 0 && (
+                  <Label label="Your name (optional)">
+                    <Select className="!w-56" value={pick.userId} onChange={(e) => setPick({ ...pick, userId: e.target.value })}>
+                      <option value="">Choose…</option>
+                      {reviewers.artists.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    </Select>
+                  </Label>
+                )}
+                <Label label="Studio PIN">
                   <Input type="password" inputMode="numeric" autoComplete="off" maxLength={4} className="!w-28 tracking-widest" value={pick.pin} onChange={(e) => setPick({ ...pick, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
                 </Label>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="success" busy={busy} disabled={!pick.userId || pick.pin.length !== 4} onClick={approveCheck}>Approve and continue</Button>
+                <Button type="button" variant="success" busy={busy} disabled={pick.pin.length !== 4} onClick={approveCheck}>Approve and continue</Button>
                 <Button type="button" variant="secondary" onClick={() => setStage('declined')}>Not today</Button>
                 <Button type="button" variant="secondary" onClick={() => setStage('answers')}>Back to the answers</Button>
               </div>
@@ -494,7 +496,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
       )}
 
       {stage === 'sign' && (<>
-      {approval && <p className="rounded-lg bg-emerald-500/15 border border-emerald-400/30 px-4 py-3 text-sm">Checked by {approval.artist}. Please read the statements below and sign.</p>}
+      {approval && <p className="rounded-lg bg-emerald-500/15 border border-emerald-400/30 px-4 py-3 text-sm">{approval.artist === 'an artist' ? 'Checked by your artist' : `Checked by ${approval.artist}`}. Please read the statements below and sign.</p>}
       {!approval && flags.length > 0 && !client.approve && <p className="rounded-lg bg-white/5 border border-white/10 px-4 py-3 text-sm">Your artist will go over a couple of your answers with you at the studio.</p>}
       <button type="button" className="text-sm underline text-white/60" onClick={() => { setStage('answers'); setApproval(null); }}>← Back to my answers</button>
 

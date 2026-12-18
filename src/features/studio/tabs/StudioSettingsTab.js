@@ -14,6 +14,7 @@ export default function StudioSettingsTab() {
       <Catalog />
       <StockItems />
       <Tablets />
+      <StudioTabletPin />
       <LoyaltyRules />
       <WhatsAppSettings />
       <AssistantSettings />
@@ -251,6 +252,56 @@ function StockItems() {
           <Label label="Delivery takes (days)"><Input className="!w-24" type="number" min="1" max="90" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} /></Label>
           <Button type="submit" variant="secondary">Add supplier</Button>
         </form>
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * One PIN for the studio: artists enter it on the tablet to approve a client's health answers before they sign.
+ * Shown only as set / not set.
+ */
+function StudioTabletPin() {
+  const [state, setState] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.get('/consents/tablet-pin').then(setState).catch(setError); }, []);
+  const save = async () => {
+    setError(null);
+    try { setState(await api.put('/consents/tablet-pin', { pin })); setPin(''); setOpen(false); setMsg('Saved. Tell your artists the new PIN.'); } catch (e) { setError(e); }
+  };
+  const remove = async () => {
+    if (!window.confirm('Remove the tablet PIN? Health checks will then wait in Forms instead of being approved on the tablet.')) return;
+    try { setState(await api.del('/consents/tablet-pin')); setMsg('Removed.'); } catch (e) { setError(e); }
+  };
+  return (
+    <Panel title="Studio tablet PIN">
+      <div className="space-y-3">
+        <p className="text-sm text-white/70">
+          When a client's health answers need checking (medication, allergies, under 18…), the studio tablet asks for an artist before
+          the client signs. The artist enters this PIN to approve. Share it with your artists only.
+        </p>
+        <ErrorBox error={error} />
+        {state && (
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            {state.set ? <Badge tone="ok">PIN set</Badge> : <Badge tone="warn">Not set: health checks wait in Forms</Badge>}
+            {msg && <span className="text-white/70">{msg}</span>}
+          </div>
+        )}
+        {open ? (
+          <div className="flex flex-wrap items-end gap-2">
+            <Label label="New 4-digit PIN"><Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} className="!w-28 tracking-widest" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} autoFocus /></Label>
+            <Button disabled={pin.length !== 4} onClick={save}>Save PIN</Button>
+            <Button variant="secondary" onClick={() => { setOpen(false); setPin(''); }}>Cancel</Button>
+          </div>
+        ) : state && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => { setOpen(true); setMsg(null); }}>{state.set ? 'Change PIN' : 'Set PIN'}</Button>
+            {state.set && <Button variant="secondary" onClick={remove}>Remove</Button>}
+          </div>
+        )}
       </div>
     </Panel>
   );

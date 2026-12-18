@@ -34,7 +34,6 @@ export default function StaffTab() {
             { key: 'joined', label: 'Joined', render: (r) => day(r.joinedOn) },
             { key: 'pay', label: 'Fixed pay', right: true, render: (r) => (r.compensations?.[0] ? rupees(r.compensations[0].fixedMonthly) : '') },
             { key: 'bank', label: 'Bank', render: (r) => r.bankSummary || <Badge tone="warn">Missing</Badge> },
-            { key: 'pin', label: 'Tablet PIN', render: (r) => (APPROVERS.includes(r.role) && r.status !== 'left' ? (r.hasTabletPin ? <Badge tone="ok">Set</Badge> : <Badge tone="warn">Not set</Badge>) : null) },
           ]}
         />
       </Panel>
@@ -118,7 +117,6 @@ function Person({ id, onClose, onChanged }) {
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
         <Basics p={p} onSaved={() => done('Details saved.')} onError={setError} />
-        {APPROVERS.includes(p.role) && p.status !== 'left' && <TabletPin p={p} onSaved={done} onError={setError} />}
         <Bank p={p} onSaved={() => done('Bank details saved.')} onError={setError} />
         <Pay p={p} onSaved={() => done('New pay recorded.')} onError={setError} />
         <Leave p={p} policies={policies} onSaved={(w) => done(w || 'Leave recorded.')} onError={setError} />
@@ -126,49 +124,6 @@ function Person({ id, onClose, onChanged }) {
         <Documents p={p} onSaved={() => done('Document uploaded.')} onError={setError} />
       </div>
     </Panel>
-  );
-}
-
-/** Staff who approve health checks on the studio tablet. */
-const APPROVERS = ['artist', 'piercer', 'pmu_artist'];
-
-/**
- * The artist's PIN for approving health checks on the studio tablet. The owner opens this and hands the screen
- * to the artist, who types their own PIN; it is never shown again.
- */
-function TabletPin({ p, onSaved, onError }) {
-  const [open, setOpen] = useState(false);
-  const [pin, setPin] = useState('');
-  const save = async () => {
-    try { await api.put(`/staff/employees/${p.id}/tablet-pin`, { pin }); setPin(''); setOpen(false); onSaved(`${p.name}'s tablet PIN is set. They can now approve health checks on the studio tablet.`); } catch (e) { onError(e); }
-  };
-  const remove = async () => {
-    if (!window.confirm(`Remove ${p.name}'s tablet PIN? They won't be able to approve on the tablet until a new one is set.`)) return;
-    try { await api.del(`/staff/employees/${p.id}/tablet-pin`); onSaved('Tablet PIN removed.'); } catch (e) { onError(e); }
-  };
-  return (
-    <section className="rounded-xl border border-white/10 p-3 space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold">Tablet PIN</h3>
-        {p.hasTabletPin ? <Badge tone="ok">Set</Badge> : <Badge tone="warn">Not set</Badge>}
-        <span className="text-xs text-white/60">Used to approve clients' health answers on the studio tablet before they sign.</span>
-      </div>
-      {open ? (
-        <div className="space-y-2">
-          <p className="text-sm">Hand the screen to <strong>{p.name}</strong> to type their own 4-digit PIN.</p>
-          <div className="flex flex-wrap items-end gap-2">
-            <Label label="4-digit PIN"><Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} className="!w-28 tracking-widest" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} autoFocus /></Label>
-            <Button disabled={pin.length !== 4} onClick={save}>Save PIN</Button>
-            <Button variant="secondary" onClick={() => { setOpen(false); setPin(''); }}>Cancel</Button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => setOpen(true)}>{p.hasTabletPin ? 'Change tablet PIN' : 'Set tablet PIN'}</Button>
-          {p.hasTabletPin && <Button variant="secondary" onClick={remove}>Remove</Button>}
-        </div>
-      )}
-    </section>
   );
 }
 
