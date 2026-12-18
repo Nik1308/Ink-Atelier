@@ -264,9 +264,13 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   // Re-price whenever the lines change.
   // Paying in cash (no UPI or card): a discount worth the GST, so the client pays the price before GST.
   // GST is still shown and charged on the invoice (on the reduced amount); the studio gives up that much margin.
-  const payingCash = payments.some((p) => p.method === 'cash') && !payments.some((p) => ['upi', 'card'].includes(p.method));
+  // Split with UPI/card: only the cash part goes without GST, so the discount is that share of the full one.
+  const payingCash = payments.some((p) => p.method === 'cash');
+  const allCash = payingCash && !payments.some((p) => ['upi', 'card'].includes(p.method));
+  const cashPaid = payments.filter((p) => p.method === 'cash').reduce((t, p) => t + (Number(p.amount) || 0), 0);
   const manual = discountTotal(lines, billDiscount);
-  const cashPart = payingCash && cashOff && pti !== null ? cashDiscount(lines, manual, pti) : 0;
+  const full = payingCash && cashOff && pti !== null ? cashDiscount(lines, manual, pti) : { d: 0, pre: 0 };
+  const cashPart = allCash ? full.d : full.pre > 0 ? Math.round(full.d * Math.min(1, cashPaid / full.pre) * 100) / 100 : 0;
   const effDiscount = { value: String(Math.round((manual + cashPart) * 100) / 100), mode: 'rs' };
   useEffect(() => {
     if (!lines.length) { setPreview(null); return undefined; }
@@ -458,7 +462,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
               </div>
               {(manual > 0 || cashPart > 0) && <Row k="Items before discount" v={rupees(lines.reduce((t, l) => t + (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1), 0))} />}
               {manual > 0 && <Row k="Discount" v={`− ${rupees(manual)}`} />}
-              {cashPart > 0 && <Row k="Cash discount (worth the GST)" v={`− ${rupees(cashPart)}`} />}
+              {cashPart > 0 && <Row k={allCash ? 'Cash discount (worth the GST)' : 'Cash discount (GST on the cash part)'} v={`− ${rupees(cashPart)}`} />}
               {payingCash && (
                 <label className="flex items-center gap-2 text-xs text-white/60 py-1">
                   <input type="checkbox" checked={cashOff} onChange={(e) => setCashOff(e.target.checked)} /> Cash discount worth the GST
@@ -538,14 +542,15 @@ function PiercingJewellery({ piercing, items, lines, priced, onAdd, onChange, on
 function cashDiscount(lines, manual, pricesIncludeTax) {
   const rows = lines.map((l) => ({ g: (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1), r: (Number(l.rate) || 0) / 100 }));
   const G = rows.reduce((t, x) => t + x.g, 0);
-  if (!(G > 0)) return 0;
+  if (!(G > 0)) return { d: 0, pre: 0 };
   const left = (G - manual) / G; // share of each line left after the bill discount
   const net = rows.map((x) => ({ g: x.g * left, r: x.r }));
   const Gn = net.reduce((t, x) => t + x.g, 0);
-  let d;
-  if (pricesIncludeTax) d = Gn - net.reduce((t, x) => t + x.g / (1 + x.r), 0);
-  else { const withTax = net.reduce((t, x) => t + x.g * (1 + x.r), 0); d = withTax > 0 ? Gn * (1 - Gn / withTax) : 0; }
-  return Math.max(0, Math.round(d * 100) / 100);
+  // d: discount (in price terms) for an all-cash bill; pre: what the client then pays (the price before GST).
+  let d; let pre;
+  if (pricesIncludeTax) { pre = net.reduce((t, x) => t + x.g / (1 + x.r), 0); d = Gn - pre; }
+  else { const withTax = net.reduce((t, x) => t + x.g * (1 + x.r), 0); pre = Gn; d = withTax > 0 ? Gn * (1 - Gn / withTax) : 0; }
+  return { d: Math.max(0, Math.round(d * 100) / 100), pre };
 }
 
 /** The bill discount in rupees (a % is of the items' total), never more than the items cost. */
