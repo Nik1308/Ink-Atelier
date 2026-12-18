@@ -5,6 +5,7 @@ import { Button, DataTable, ErrorBox, Input, Label, Panel, Select } from './ui';
 const CATEGORIES = [['rent', 'Rent'], ['supplies', 'Supplies'], ['utilities', 'Electricity, water, internet'], ['marketing', 'Marketing and ads'], ['repairs', 'Repairs and maintenance'], ['professional_fees', 'Accountant and other fees'], ['other', 'Other']];
 const LABEL = Object.fromEntries([...CATEGORIES, ['salary', 'Salary (from payroll)']]);
 const METHODS = [['upi', 'UPI'], ['bank', 'Bank transfer'], ['card', 'Card'], ['cash', 'Cash']];
+const PER_PAGE = 5;
 const blank = () => ({ date: todayIndia(), amount: '', purpose: '', category: 'supplies', paymentMethod: 'upi', vendor: '', gstPaid: '' });
 
 /** Running costs (rent, supplies, bills). Salaries come from payroll. Feeds the dashboard's profit and the accountant's export. */
@@ -14,13 +15,14 @@ export default function Expenses({ isOwner }) {
   const [form, setForm] = useState(blank);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(1);
 
   const load = useCallback(() => {
     const [y, m] = month.split('-').map(Number);
     const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     api.get(`/expenses?from=${month}-01&to=${month}-${String(last).padStart(2, '0')}`).then(setRows).catch(setError);
   }, [month]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); setPage(1); }, [load]);
 
   const add = async (e) => {
     e.preventDefault();
@@ -28,11 +30,15 @@ export default function Expenses({ isOwner }) {
     try {
       await api.post('/expenses', { ...form, amount: Number(form.amount), gstPaid: form.gstPaid ? Number(form.gstPaid) : undefined, vendor: form.vendor || undefined });
       setForm({ ...blank(), date: form.date, category: form.category, paymentMethod: form.paymentMethod });
+      setPage(1); // newest first, so the new expense is on page 1
       load();
     } catch (err) { setError(err); } finally { setBusy(false); }
   };
   const remove = async (id) => { try { await api.del(`/expenses/${id}`); load(); } catch (err) { setError(err); } };
   const total = rows.reduce((s, r) => s + Number(r.amount), 0);
+  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
+  const current = Math.min(page, pages); // stays valid after deleting the last item on a page
+  const shown = rows.slice((current - 1) * PER_PAGE, current * PER_PAGE);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   return (
@@ -50,7 +56,7 @@ export default function Expenses({ isOwner }) {
           <div className="col-span-2 md:col-span-4"><Button type="submit" busy={busy}>Add expense</Button></div>
         </form>
         <DataTable
-          rows={rows}
+          rows={shown}
           empty="No expenses this month."
           columns={[
             { key: 'date', label: 'Date', render: (r) => day(new Date(r.expenseDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) },
@@ -60,7 +66,16 @@ export default function Expenses({ isOwner }) {
             { key: 'x', label: '', right: true, render: (r) => isOwner && r.category !== 'salary' ? <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => remove(r.id)}>Delete</Button> : null },
           ]}
         />
-        <p className="text-sm text-white/70">Total this month: <strong>{rupees(total)}</strong></p>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-white/70">
+          <span>Total this month ({rows.length} expense{rows.length === 1 ? '' : 's'}): <strong className="text-white">{rupees(total)}</strong></span>
+          {pages > 1 && (
+            <span className="flex items-center gap-2">
+              <Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)} aria-label="Previous page">‹</Button>
+              <span>Page {current} of {pages}</span>
+              <Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)} aria-label="Next page">›</Button>
+            </span>
+          )}
+        </div>
       </div>
     </Panel>
   );
