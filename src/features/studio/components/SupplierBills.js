@@ -112,6 +112,8 @@ function BillReview({ bill, onClose, onDone }) {
   const [show, setShow] = useState('all');
   const [page, setPage] = useState(1);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
+  // Discount on the whole bill; a discount printed on the bill is filled in.
+  const [discount, setDiscount] = useState(bill.discount ? { type: 'amount', value: bill.discount } : { type: 'percent', value: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [confirming, setConfirming] = useState(false);
@@ -128,6 +130,11 @@ function BillReview({ bill, onClose, onDone }) {
   const current = Math.min(page, pages);
   const set = (index, patch) => setRows((rs) => rs.map((r) => (r.index === index ? { ...r, ...patch } : r)));
 
+  const gross = rows.reduce((s, r) => s + Number(r.quantity || 0) * Number(r.unitCost || 0), 0); // whole bill
+  const dValue = Number(discount.value) || 0;
+  const rate = !dValue || !gross ? 0 : discount.type === 'percent' ? dValue / 100 : dValue / gross;
+  const discountProblem = rate >= 1 ? (discount.type === 'percent' ? 'Must be less than 100%.' : 'Must be less than the bill amount.') : null;
+  const net = (cost) => Math.round(Number(cost || 0) * (1 - rate) * 100) / 100;
   const chosen = rows.filter((r) => r.include);
   const totals = {
     lines: chosen.length,
@@ -135,6 +142,7 @@ function BillReview({ bill, onClose, onDone }) {
     cost: chosen.reduce((s, r) => s + Number(r.quantity || 0) * Number(r.unitCost || 0), 0),
     newItems: new Set(chosen.filter((r) => !r.match).map((r) => r.suggested.sku)).size,
   };
+  totals.net = chosen.reduce((s, r) => s + Number(r.quantity || 0) * net(r.unitCost), 0);
   const applyRule = () => setRows((rs) => rs.map((r) => (r.match ? r : { ...r, clientPrice: roundUp(Number(r.unitCost), Number(rule.times), Number(rule.step)) })));
 
   const add = async () => {
@@ -144,13 +152,14 @@ function BillReview({ bill, onClose, onDone }) {
       await api.put('/inventory/bill-settings', { priceMultiplier: Number(rule.times), roundTo: Number(rule.step), ...(tax.taxRateId ? { newItemTaxRateId: Number(tax.taxRateId) } : {}), newItemHsn: tax.hsn });
       const res = await api.post(`/inventory/bills/${bill.id}/add`, {
         supplierName: head.supplierName.trim(), billNo: head.billNo.trim() || null, billDate: head.billDate || null, allowDuplicate,
+        discount: dValue > 0 ? { type: discount.type, value: dValue } : null,
         taxRateId: tax.taxRateId ? Number(tax.taxRateId) : undefined, hsn: tax.hsn,
         lines: rows.map((r) => ({
           index: r.index, include: r.include, quantity: Number(r.quantity), unitCost: Number(r.unitCost),
           productId: r.match?.productId ?? null, name: r.match ? undefined : r.name, clientPrice: r.match ? undefined : Number(r.clientPrice),
         })),
       });
-      onDone(`Added to stock: ${n(res.units)} pieces over ${res.lines} lines (${rupees(res.cost)} at cost)${res.newItems ? `, ${res.newItems} new items now on sale in Billing` : ''}.`);
+      onDone(`Added to stock: ${n(res.units)} pieces over ${res.lines} lines (${rupees(res.cost)} at cost${res.discount ? `, after ${rupees(res.discount)} discount` : ''})${res.newItems ? `, ${res.newItems} new items now on sale in Billing` : ''}.`);
     } catch (e) { setError(e); setConfirming(false); } finally { setBusy(false); }
   };
 
@@ -171,7 +180,7 @@ function BillReview({ bill, onClose, onDone }) {
       <div className="space-y-4">
         <ErrorBox error={error} />
         {!editable && bill.result && (
-          <Notice>Added {day(bill.addedAt)}: {n(bill.result.units)} pieces over {bill.result.lines} lines, {rupees(bill.result.cost)} at cost{bill.result.newItems ? `, ${bill.result.newItems} new items` : ''}.</Notice>
+          <Notice>Added {day(bill.addedAt)}: {n(bill.result.units)} pieces over {bill.result.lines} lines, {rupees(bill.result.cost)} at cost{bill.result.discount ? ` (after ${rupees(bill.result.discount)} discount)` : ''}{bill.result.newItems ? `, ${bill.result.newItems} new items` : ''}.</Notice>
         )}
 
         <div className="flex flex-wrap gap-3 items-end">
@@ -196,6 +205,21 @@ function BillReview({ bill, onClose, onDone }) {
           <div className="rounded-xl border border-white/15 bg-white/5 p-3 text-sm space-y-1">
             {issuesGeneral.map((i) => <p key={i.message}>⚠ {i.message}</p>)}
             {bill.notes && <p className="text-white/60">Note from the scan: {bill.notes}</p>}
+          </div>
+        )}
+
+        {editable && (
+          <div className="rounded-xl border border-white/10 p-3 flex flex-wrap gap-3 items-end">
+            <Label label="Discount on the whole bill" hint={discountProblem || (rate > 0 ? `${(rate * 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}% off every piece: stock is valued at what you really paid. Client prices are still worked out from the bill price.` : (bill.discount ? 'Read from the bill.' : 'Leave empty if there is none.'))}>
+              <div className="flex gap-2">
+                <Select className="!w-20" aria-label="Discount type" value={discount.type} onChange={(e) => setDiscount({ ...discount, type: e.target.value })}>
+                  <option value="percent">%</option>
+                  <option value="amount">₹</option>
+                </Select>
+                <Input type="number" min="0" step="0.01" className="!w-32" aria-label="Discount" value={discount.value} onChange={(e) => setDiscount({ ...discount, value: e.target.value })} placeholder="0" />
+              </div>
+            </Label>
+            {rate > 0 && !discountProblem && <p className="text-sm text-white/70 pb-2">{rupees(gross)} − {rupees(gross * rate)} = <strong>{rupees(gross * (1 - rate))}</strong> for the whole bill</p>}
           </div>
         )}
 
@@ -267,6 +291,7 @@ function BillReview({ bill, onClose, onDone }) {
                     </td>
                     <td className="p-2 text-right">
                       {editable ? <Input type="number" min="0" step="0.01" aria-label="Cost each" className="!w-24 text-right" value={r.unitCost} onChange={(e) => set(r.index, { unitCost: e.target.value })} /> : rupees(r.unitCost)}
+                      {editable && rate > 0 && !discountProblem && <div className="text-xs text-emerald-300 mt-1 whitespace-nowrap">{rupees(net(r.unitCost))} after discount</div>}
                     </td>
                     <td className="p-2 text-right">
                       {r.match
@@ -292,7 +317,8 @@ function BillReview({ bill, onClose, onDone }) {
         {editable && (
           <div className="border-t border-white/10 pt-4 space-y-3">
             <p className="text-sm">
-              Adding <strong>{totals.lines}</strong> of {rows.length} lines: <strong>{n(totals.units)}</strong> pieces, <strong>{rupees(totals.cost)}</strong> at cost
+              Adding <strong>{totals.lines}</strong> of {rows.length} lines: <strong>{n(totals.units)}</strong> pieces, <strong>{rupees(rate > 0 && !discountProblem ? totals.net : totals.cost)}</strong> at cost
+              {rate > 0 && !discountProblem && <> ({rupees(totals.cost)} at bill price, less {rupees(totals.cost - totals.net)} discount)</>}
               {totals.newItems > 0 && <>; <strong>{totals.newItems}</strong> new items will be created and sold in Billing at the client price</>}.
             </p>
             {confirming ? (
@@ -303,7 +329,7 @@ function BillReview({ bill, onClose, onDone }) {
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <Button variant="success" disabled={!totals.lines || (bill.duplicateOf && !allowDuplicate)} onClick={() => setConfirming(true)}>Add to stock…</Button>
+                <Button variant="success" disabled={!totals.lines || Boolean(discountProblem) || (bill.duplicateOf && !allowDuplicate)} onClick={() => setConfirming(true)}>Add to stock…</Button>
                 <Button variant="secondary" onClick={discard}>Discard scan</Button>
               </div>
             )}
