@@ -73,55 +73,69 @@ const STEPS = {
 };
 
 /** The bill's steps for this kind of form: each shows what's been added, or a search limited to that step. */
-function BillSteps({ steps, items, lines, onAdd }) {
-  const [skipped, setSkipped] = useState({});
-  const [keys, setKeys] = useState({});
-  const [other, setOther] = useState(false);
+/** Under the items: one button per kind of thing to add (another piercing, aftercare, anything else). */
+function AddBar({ steps, items, onAdd }) {
+  const [open, setOpen] = useState(null); // step key, or 'other'
+  const kinds = [...steps.map((s) => ({ key: s.key, label: s.label, choices: items.filter(s.match) })), { key: 'other', label: 'something else', choices: items }]
+    .filter((k) => k.choices.length);
+  const current = kinds.find((k) => k.key === open);
   return (
-    <ol className="space-y-3">
-      {steps.map((s, n) => {
-        const added = lines.filter((l) => { const c = items.find((x) => x.id === l.catalogItemId); return c && s.match(c); });
-        const choices = items.filter(s.match);
-        const done = added.length > 0 || skipped[s.key];
-        return (
-          <li key={s.key} className="rounded-lg border border-white/10 p-3">
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className={`w-6 h-6 rounded-full grid place-items-center text-xs font-semibold ${done ? 'bg-emerald-500 text-black' : 'bg-white/10'}`}>{done ? '✓' : n + 1}</span>
-              <span className="font-medium">{s.label}{s.optional && <span className="text-white/50 text-sm"> (optional)</span>}</span>
-              {s.hint && <span className="text-xs text-white/50">{s.hint}</span>}
-              {added.length > 0 && <span className="text-sm text-white/70">· {added.map((l) => l.name).join(', ')}</span>}
-              {skipped[s.key] && <span className="text-sm text-white/70">· {s.skip} <button type="button" className="underline text-white/50" onClick={() => setSkipped({ ...skipped, [s.key]: false })}>undo</button></span>}
-            </div>
-            {!skipped[s.key] && (
-              choices.length === 0
-                ? <p className="text-xs text-amber-200">No {s.label.toLowerCase()} {s.key === 'service' ? 'services' : 'items'} are set up yet (Settings).</p>
-                : (
-                  <div className="flex flex-wrap items-start gap-2">
-                    <div className="flex-1 min-w-[16rem]">
-                      <ItemSearch
-                        key={keys[s.key] || 0}
-                        items={choices}
-                        value=""
-                        placeholder={added.length ? `Add another ${s.label.toLowerCase()}…` : `Search ${s.label.toLowerCase()}…`}
-                        searchText={(i) => `${i.name} ${i.sku || ''}`}
-                        subtitle={(i) => i.sku}
-                        meta={(i) => <>{s.key === 'service' && s.label === 'Tattoo' ? 'price agreed' : rupees(i.price)}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
-                        onChange={(id) => { if (id) { onAdd(id); setKeys({ ...keys, [s.key]: (keys[s.key] || 0) + 1 }); } }}
-                      />
-                    </div>
-                    {s.skip && !added.length && <Button variant="secondary" onClick={() => setSkipped({ ...skipped, [s.key]: true })}>{s.skip}</Button>}
-                  </div>
-                )
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {kinds.map((k) => (
+          <Button key={k.key} variant={open === k.key ? 'primary' : 'secondary'} className="!py-1.5 !px-3 text-sm" onClick={() => setOpen(open === k.key ? null : k.key)}>
+            + Add {k.label.toLowerCase()}
+          </Button>
+        ))}
+      </div>
+      {current && (
+        <ItemSearch
+          key={current.key}
+          items={current.choices}
+          value=""
+          autoFocus
+          placeholder={`Search ${current.label.toLowerCase()}…`}
+          searchText={(i) => `${i.name} ${i.sku || ''} ${i.category}`}
+          subtitle={(i) => [CATEGORY_LABEL[i.category], i.sku].filter(Boolean).join(' · ')}
+          meta={(i) => (Number(i.price) > 0 ? rupees(i.price) : 'price on bill')}
+          onChange={(id) => { if (id) { onAdd(id); setOpen(null); } }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** One bill line: name (with who did it and an optional printed note), price, qty, discount, amount, remove. */
+function LineRow({ line: l, priced, onChange, onRemove, performers, sub }) {
+  const [note, setNote] = useState(Boolean(l.description && l.description !== l.name));
+  return (
+    <div className="grid grid-cols-12 gap-2 items-center">
+      <div className="col-span-12 md:col-span-5 min-w-0">
+        <div className={`text-sm ${sub ? 'pl-5 text-white/85' : 'font-medium'}`}>
+          {sub && <span className="text-white/50">↳ Jewellery · </span>}{l.name}
+          <span className="text-white/40 text-xs"> · GST {l.rate != null ? Number(l.rate) : '?'}%</span>
+          {!note && <button type="button" className="ml-2 text-xs underline text-white/40 hover:text-white" onClick={() => setNote(true)}>+ note</button>}
+        </div>
+        {(note || (!sub && l.kind === 'service' && performers.length > 0)) && (
+          <div className={`mt-1 flex flex-wrap gap-2 ${sub ? 'pl-5' : ''}`}>
+            {!sub && l.kind === 'service' && performers.length > 0 && (
+              <Select className="!w-44 !py-1 text-sm" value={l.employeeId} onChange={(e) => onChange(l.key, { employeeId: e.target.value })} aria-label={`Who did the ${l.name}`}>
+                <option value="">Done by…</option>
+                {performers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
             )}
-          </li>
-        );
-      })}
-      <li className="text-sm">
-        {other
-          ? <ItemSearch items={items} value="" placeholder="Search anything else" searchText={(i) => `${i.name} ${i.sku || ''} ${i.category}`} subtitle={(i) => [CATEGORY_LABEL[i.category], i.sku].filter(Boolean).join(' · ')} meta={(i) => rupees(i.price)} onChange={(id) => { if (id) { onAdd(id); setOther(false); } }} autoFocus />
-          : <button type="button" className="underline text-white/60 hover:text-white" onClick={() => setOther(true)}>+ Add something else</button>}
-      </li>
-    </ol>
+            {note && <Input className="flex-1 min-w-[10rem] !py-1 text-sm" placeholder="Note printed on the invoice" value={l.description === l.name ? '' : l.description} onChange={(e) => onChange(l.key, { description: e.target.value })} autoFocus={!l.description} />}
+          </div>
+        )}
+      </div>
+      <Input className={`col-span-4 md:col-span-2 !py-1.5 ${l.needsPrice && !(Number(l.unitPrice) > 0) ? '!border-amber-400 ring-1 ring-amber-400/60' : ''}`} aria-label={`Price of ${l.name}`} type="number" min="0" step="0.01" value={l.unitPrice} placeholder={l.needsPrice ? 'Price agreed' : 'Price'} onChange={(e) => onChange(l.key, { unitPrice: e.target.value })} />
+      <Input className="col-span-2 md:col-span-1 !py-1.5" aria-label={`Quantity of ${l.name}`} type="number" min="1" step="1" value={l.quantity} onChange={(e) => onChange(l.key, { quantity: e.target.value })} />
+      <Input className="col-span-3 md:col-span-2 !py-1.5" aria-label={`Discount on ${l.name}`} type="number" min="0" step="0.01" placeholder="0" value={l.discount} onChange={(e) => onChange(l.key, { discount: e.target.value })} />
+      <div className="col-span-3 md:col-span-2 flex items-center justify-end gap-2">
+        <span className="tabular-nums text-sm">{priced ? rupees(priced.lineTotal) : '…'}</span>
+        <button type="button" className="w-8 h-8 rounded-lg text-white/50 hover:text-white hover:bg-white/10" onClick={() => onRemove(l.key)} aria-label={`Remove ${l.name}`} title="Remove">✕</button>
+      </div>
+    </div>
   );
 }
 
@@ -357,57 +371,42 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
           </Label>}
         </div>
 
-        {fromWaiting && STEPS[fromWaiting.type] && (
-          <BillSteps steps={STEPS[fromWaiting.type]} items={billable} lines={lines} onAdd={addItem} />
-        )}
-
         {lines.length > 0 && (
-          <div className="space-y-2">
-            {lines.map((l, i) => {
-              if (l.forKey && lines.some((x) => x.key === l.forKey)) return null; // shown inside its piercing
-              const priced = preview?.lines?.[i];
-              const isPiercing = l.kind === 'service' && l.category === 'piercing';
-              const jewellery = lines.map((x, j) => ({ x, j })).filter(({ x }) => x.forKey === l.key);
-              return (
-                <div key={l.key} className="bg-black/20 rounded-lg p-3 space-y-2">
-                <div className="grid grid-cols-12 gap-2 items-end">
-                  <div className="col-span-12 md:col-span-4">
-                    <div className="text-sm font-medium">{l.name} {l.rate != null && <span className="text-white/50 text-xs">· GST {Number(l.rate)}%</span>}</div>
-                    <Input className="mt-1" placeholder="Printed description (optional)" value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
-                    {l.kind === 'service' && performers.length > 0 && (
-                      <Select className="mt-1" value={l.employeeId} onChange={(e) => updateLine(l.key, { employeeId: e.target.value })} aria-label={`Who did the ${l.name}`}>
-                        <option value="">Done by…</option>
-                        {performers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                      </Select>
+          <div className="rounded-xl border border-white/10 overflow-hidden">
+            <div className="hidden md:grid grid-cols-12 gap-2 px-3 py-2 text-xs uppercase tracking-wide text-white/50 border-b border-white/10">
+              <span className="col-span-5">Item</span><span className="col-span-2">Price ₹</span><span className="col-span-1">Qty</span><span className="col-span-2">Discount ₹</span><span className="col-span-2 text-right pr-10">Amount</span>
+            </div>
+            <div className="divide-y divide-white/10">
+              {lines.map((l, i) => {
+                if (l.forKey && lines.some((x) => x.key === l.forKey)) return null; // shown inside its piercing
+                const isPiercing = l.kind === 'service' && l.category === 'piercing';
+                const jewellery = lines.map((x, j) => ({ x, j })).filter(({ x }) => x.forKey === l.key);
+                return (
+                  <div key={l.key} className="px-3 py-2.5 space-y-2">
+                    <LineRow line={l} priced={preview?.lines?.[i]} onChange={updateLine} onRemove={removeLine} performers={performers} />
+                    {isPiercing && (
+                      <PiercingJewellery
+                        piercing={l}
+                        items={billable.filter((c) => c.category === 'jewelry')}
+                        lines={jewellery}
+                        priced={preview?.lines}
+                        onAdd={(id) => addItem(id, l.key)}
+                        onChange={updateLine}
+                        onRemove={removeLine}
+                        own={Boolean(l.ownJewellery)}
+                        onOwn={(v) => updateLine(l.key, { ownJewellery: v })}
+                      />
                     )}
                   </div>
-                  <Label className="col-span-4 md:col-span-2" label={l.needsPrice ? 'Price agreed' : 'Price'}><Input type="number" min="0" step="0.01" value={l.unitPrice} placeholder={l.needsPrice ? 'Enter price' : ''} className={l.needsPrice && !(Number(l.unitPrice) > 0) ? '!border-amber-400 ring-1 ring-amber-400/60' : ''} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Label>
-                  <Label className="col-span-3 md:col-span-1" label="Qty"><Input type="number" min="1" step="1" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} /></Label>
-                  <Label className="col-span-5 md:col-span-2" label="Discount ₹"><Input type="number" min="0" step="0.01" value={l.discount} onChange={(e) => updateLine(l.key, { discount: e.target.value })} /></Label>
-                  <div className="col-span-8 md:col-span-2 text-right tabular-nums">{priced ? rupees(priced.lineTotal) : '…'}</div>
-                  <div className="col-span-4 md:col-span-1 text-right">
-                    <Button variant="secondary" onClick={() => removeLine(l.key)} aria-label={`Remove ${l.name}`}>Remove</Button>
-                  </div>
-                </div>
-                {isPiercing && (
-                  <PiercingJewellery
-                    piercing={l}
-                    items={billable.filter((c) => c.category === 'jewelry')}
-                    lines={jewellery}
-                    priced={preview?.lines}
-                    onAdd={(id) => addItem(id, l.key)}
-                    onChange={updateLine}
-                    onRemove={removeLine}
-                    own={Boolean(l.ownJewellery)}
-                    onOwn={(v) => updateLine(l.key, { ownJewellery: v })}
-                  />
-                )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
 
+        {fromWaiting && STEPS[fromWaiting.type] && (
+          <AddBar steps={STEPS[fromWaiting.type]} items={billable} onAdd={addItem} />
+        )}
         {preview && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="space-y-2">
@@ -463,37 +462,41 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
 /** Under a piercing on the bill: the jewellery put in for it (from our stock), or "client's own". */
 function PiercingJewellery({ piercing, items, lines, priced, onAdd, onChange, onRemove, own, onOwn }) {
   const [pick, setPick] = useState(0);
+  const [adding, setAdding] = useState(false);
   return (
-    <div className="ml-4 pl-3 border-l-2 border-white/15 space-y-2">
-      {lines.map(({ x, j }) => (
-        <div key={x.key} className="grid grid-cols-12 gap-2 items-center">
-          <div className="col-span-12 md:col-span-5 text-sm"><span className="text-white/50">Jewellery · </span>{x.name}</div>
-          <Input className="col-span-4 md:col-span-2" aria-label={`Price of ${x.name}`} type="number" min="0" step="0.01" value={x.unitPrice} onChange={(e) => onChange(x.key, { unitPrice: e.target.value })} />
-          <Input className="col-span-3 md:col-span-1" aria-label={`Quantity of ${x.name}`} type="number" min="1" step="1" value={x.quantity} onChange={(e) => onChange(x.key, { quantity: e.target.value })} />
-          <Input className="col-span-5 md:col-span-2" aria-label={`Discount on ${x.name}`} placeholder="Discount ₹" type="number" min="0" step="0.01" value={x.discount} onChange={(e) => onChange(x.key, { discount: e.target.value })} />
-          <div className="col-span-8 md:col-span-1 text-right tabular-nums text-sm">{priced?.[j] ? rupees(priced[j].lineTotal) : '…'}</div>
-          <div className="col-span-4 md:col-span-1 text-right"><Button variant="secondary" className="!px-3 !py-1.5 text-sm" onClick={() => onRemove(x.key)} aria-label={`Remove ${x.name}`}>Remove</Button></div>
-        </div>
-      ))}
-      {own && !lines.length
-        ? <p className="text-sm text-white/60">Client's own jewellery <button type="button" className="underline" onClick={() => onOwn(false)}>undo</button></p>
-        : (
-          <div className="flex flex-wrap items-start gap-2">
-            <div className="flex-1 min-w-[16rem]">
-              <ItemSearch
-                key={pick}
-                items={items}
-                value=""
-                placeholder={lines.length ? `Add more jewellery for the ${piercing.name.toLowerCase()}…` : `Jewellery for the ${piercing.name.toLowerCase()}…`}
-                searchText={(i) => `${i.name} ${i.sku || ''}`}
-                subtitle={(i) => i.sku}
-                meta={(i) => <>{rupees(i.price)}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
-                onChange={(id) => { if (id) { onAdd(id); setPick((k) => k + 1); } }}
-              />
-            </div>
-            {!lines.length && <Button variant="secondary" onClick={() => onOwn(true)}>Client's own</Button>}
+    <div className="space-y-2">
+      {lines.map(({ x, j }) => <LineRow key={x.key} line={x} priced={priced?.[j]} onChange={onChange} onRemove={onRemove} performers={[]} sub />)}
+      {own && !lines.length && (
+        <p className="pl-5 text-sm text-white/60">↳ Jewellery · Client's own <button type="button" className="ml-1 underline text-white/40 hover:text-white" onClick={() => onOwn(false)}>change</button></p>
+      )}
+      {!own && !lines.length && !adding && (
+        <p className="pl-5 text-sm text-white/60">↳ Jewellery:
+          <button type="button" className="ml-2 underline text-white hover:text-white/80" onClick={() => setAdding(true)}>choose from stock</button>
+          <span className="mx-1.5 text-white/30">or</span>
+          <button type="button" className="underline text-white hover:text-white/80" onClick={() => onOwn(true)}>client's own</button>
+        </p>
+      )}
+      {lines.length > 0 && !adding && (
+        <p className="pl-5"><button type="button" className="text-xs underline text-white/40 hover:text-white" onClick={() => setAdding(true)}>+ more jewellery for this piercing</button></p>
+      )}
+      {adding && (
+        <div className="pl-5 flex gap-2 items-start">
+          <div className="flex-1">
+            <ItemSearch
+              key={pick}
+              items={items}
+              value=""
+              autoFocus
+              placeholder={`Jewellery for the ${piercing.name.toLowerCase()}…`}
+              searchText={(i) => `${i.name} ${i.sku || ''}`}
+              subtitle={(i) => i.sku}
+              meta={(i) => <>{rupees(i.price)}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
+              onChange={(id) => { if (id) { onAdd(id); setPick((k) => k + 1); setAdding(false); } }}
+            />
           </div>
-        )}
+          <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => setAdding(false)}>Cancel</Button>
+        </div>
+      )}
     </div>
   );
 }
