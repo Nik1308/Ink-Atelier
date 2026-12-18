@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, todayIndia } from '../api';
 import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import { OldConsentList } from '../components/OldConsentView';
 
 const TYPE = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'PMU' };
 const CHANNEL = { kiosk: 'Studio tablet', remote: 'Home link', staff: 'Staff' };
@@ -15,6 +16,7 @@ export default function ConsentReviewTab({ role }) {
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
+    if (filter === 'old') return;
     const q = filter === 'review' ? '?needsReview=true' : filter === 'today' ? `?from=${todayIndia()}&to=${todayIndia()}` : '';
     api.get(`/consents${q}`).then(setRows).catch(setError);
   }, [filter]);
@@ -29,11 +31,12 @@ export default function ConsentReviewTab({ role }) {
             <option value="review">Waiting for an artist</option>
             <option value="today">Today's appointments</option>
             <option value="all">All recent</option>
+            <option value="old">Old system (before the switch)</option>
           </Select>
         }
       >
         <ErrorBox error={error} />
-        <DataTable
+        {filter === 'old' ? <OldConsentList /> : <DataTable
           rows={rows}
           onRowClick={(r) => setSelected(r.id)}
           empty={filter === 'review' ? 'Nothing waiting for review.' : 'No forms.'}
@@ -51,7 +54,7 @@ export default function ConsentReviewTab({ role }) {
                   : <Badge tone="ok">Ready</Badge>,
             },
           ]}
-        />
+        />}
       </Panel>
 
       {selected && <ConsentDetail id={selected} role={role} onClose={() => setSelected(null)} onChanged={load} />}

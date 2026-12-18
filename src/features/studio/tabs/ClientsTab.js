@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Stat } from '../components/ui';
+import OldConsentView from '../components/OldConsentView';
 
 const iso = (d) => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : null);
 const when = (d) => (d ? day(iso(d)) : '–');
@@ -86,6 +87,7 @@ function ClientProfile({ id, role, onBack }) {
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [oldForm, setOldForm] = useState(null);
   const canRefund = role === 'admin' || role === 'manager';
 
   const load = useCallback(() => {
@@ -108,7 +110,13 @@ function ClientProfile({ id, role, onBack }) {
   };
 
   if (!p) return <ErrorBox error={error} />;
+  if (oldForm) return <OldConsentView type={oldForm.type} id={oldForm.id} onBack={() => setOldForm(null)} backLabel={p.client.name} />;
   const c = p.client;
+  // New and old-system forms together, newest first.
+  const forms = [
+    ...p.consents.map((r) => ({ id: `new-${r.id}`, date: r.signedAt, type: r.type, artist: r.artistName, old: false, r })),
+    ...p.oldConsents.map((o) => ({ id: `old-${o.type}-${o.id}`, date: o.date, type: o.type, artist: o.artist, detail: o.detail, old: true, o })),
+  ].sort((a, b) => new Date(b.date) - new Date(a.date));
   return (
     <div className="space-y-6">
       <Button variant="secondary" onClick={onBack}>‹ All clients</Button>
@@ -170,15 +178,13 @@ function ClientProfile({ id, role, onBack }) {
           )}
         </Panel>
         <Panel title="Consent forms">
-          <DataTable rows={p.consents} empty="No forms in the new system." columns={[
-            { key: 'signedAt', label: 'Signed', render: (r) => when(r.signedAt) },
-            { key: 'type', label: 'Form', render: (r) => r.type.toUpperCase() },
-            { key: 'artistName', label: 'Artist', render: (r) => r.artistName || '–' },
-            { key: 'status', label: '', render: (r) => (r.needsReview && !r.reviewOutcome ? <Badge tone="warn">To check</Badge> : r.reviewOutcome === 'declined' ? <Badge tone="danger">Declined</Badge> : null) },
+          <DataTable rows={forms} empty="No consent forms." onRowClick={(f) => (f.old ? setOldForm({ type: f.o.type, id: f.o.id }) : null)} columns={[
+            { key: 'date', label: 'Date', render: (f) => when(f.date) },
+            { key: 'type', label: 'Form', render: (f) => <span className="capitalize">{f.type === 'pmu' ? 'PMU' : f.type}{f.detail ? <span className="text-white/50"> · {f.detail}</span> : null}</span> },
+            { key: 'artist', label: 'Artist', render: (f) => f.artist || '–' },
+            { key: 'state', label: '', render: (f) => (f.old ? <Badge>Old system</Badge> : f.r.needsReview && !f.r.reviewOutcome ? <Badge tone="warn">To check</Badge> : f.r.reviewOutcome === 'declined' ? <Badge tone="danger">Declined</Badge> : null) },
           ]} />
-          {p.oldConsents.length > 0 && (
-            <p className="text-sm text-white/70 mt-3">Old system: {p.oldConsents.map((o) => `${o.type} on ${when(o.date)} (${o.artist})`).join('; ')}. Full forms are in More → Old records.</p>
-          )}
+          {p.oldConsents.length > 0 && <p className="text-xs text-white/50 mt-2">Tap an old-system form to open it. New forms are reviewed in the Forms tab.</p>}
         </Panel>
         <Panel title="Advances">
           <DataTable rows={p.advances} empty="No advances. Record one from the appointment." columns={[

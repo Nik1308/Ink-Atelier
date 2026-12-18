@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Notice, Panel } from '../components/ui';
+import OldConsentView from '../components/OldConsentView';
 
 const when = (d) => (d ? day(new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) : '–');
 const SECTIONS = [['consents', 'Consent forms'], ['payments', 'Payments'], ['advances', 'Advances']];
-const yes = (v) => (v ? 'Yes' : 'No');
 
 /** Records from before the switch, read-only. Consent forms are legal records and include health answers. */
 export default function OldRecordsTab({ role }) {
@@ -12,7 +12,7 @@ export default function OldRecordsTab({ role }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState(null); // { type, id }
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
 
@@ -20,12 +20,12 @@ export default function OldRecordsTab({ role }) {
   const load = useCallback(() => api.get(`/records/${path}?q=${encodeURIComponent(q)}&page=${page}`).then(setData).catch(setError), [path, q, page]);
   useEffect(() => { setData(null); const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
-  const open = async (r) => { try { setForm(await api.get(`/records/old-consents/${r.type}/${r.recordId}`)); } catch (e) { setError(e); } };
+  const open = (r) => setForm({ type: r.type, id: r.recordId });
   const carry = async () => {
     try { const r = await api.post('/advances/carry-over-old'); setNotice(`${r.carried} unused advance(s) brought into the new system; they now show as "Use advance" when billing.`); load(); } catch (e) { setError(e); }
   };
 
-  if (form) return <OldConsent form={form} onBack={() => setForm(null)} />;
+  if (form) return <OldConsentView type={form.type} id={form.id} onBack={() => setForm(null)} backLabel="Old records" />;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <Panel title="Old records (before the new system)" actions={
@@ -86,33 +86,5 @@ export default function OldRecordsTab({ role }) {
         )}
       </div>
     </Panel>
-  );
-}
-
-function OldConsent({ form: f, onBack }) {
-  const tattoo = f.type === 'tattoo';
-  const rows = [
-    ['Client', `${f.customer.name} · ${f.customer.phone}`],
-    ['Date', when(tattoo ? f.tattooDate : f.piercingDate)],
-    ['Artist', tattoo ? f.tattooArtist : f.piercingArtist],
-    tattoo ? ['Placement', f.tattooLocation] : ['Piercing', [f.piercingType, f.piercingSubtype].filter(Boolean).join(' · ')],
-    ...(tattoo && f.tattooDesign ? [['Design', f.tattooDesign]] : []),
-    ['Medications', f.hasMedications ? f.medicationsList || 'Yes' : 'No'],
-    ['Allergies', f.hasAllergies ? f.allergiesList || 'Yes' : 'No'],
-    ['Medical conditions', f.hasMedicalConditions ? f.medicalConditionsList || 'Yes' : 'No'],
-    ['Alcohol or drugs in last 24 hours', yes(f.alcoholDrugs)],
-    ['Pregnant or nursing', yes(f.pregnantNursing)],
-    ['Agreed to the terms', yes(f.agree)],
-    ['Submitted', when(f.createdAt)],
-  ];
-  return (
-    <div className="space-y-4">
-      <Button variant="secondary" onClick={onBack}>‹ Old records</Button>
-      <Panel title={`Old ${f.type} consent form`}>
-        <dl className="grid md:grid-cols-2 gap-x-6 gap-y-2 text-sm">
-          {rows.map(([k, v]) => <div key={k}><dt className="text-white/50 text-xs">{k}</dt><dd>{v || '–'}</dd></div>)}
-        </dl>
-      </Panel>
-    </div>
   );
 }
