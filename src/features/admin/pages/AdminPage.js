@@ -19,6 +19,7 @@ import StaffTab from '../../studio/tabs/StaffTab';
 import AppointmentsTab from '../../studio/tabs/AppointmentsTab';
 import InboxTab from '../../studio/tabs/InboxTab';
 import MorningSummary from '../../studio/components/MorningSummary';
+import BusinessOverview from '../../studio/components/BusinessOverview';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
@@ -106,7 +107,14 @@ const AdminPage = () => {
       <div className="min-h-screen bg-gradient-to-br from-black via-gray-900 to-white pb-10">
         <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} />
         <div className="pt-20 max-w-7xl mx-auto px-2 sm:px-6">
-          {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <><MorningSummary /><DashboardTab /></>}
+          {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <>
+            <MorningSummary />
+            <BusinessOverview />
+            <details className="mt-8 text-white">
+              <summary className="cursor-pointer text-sm text-white/70">Old payment and expense lists (from before the new billing)</summary>
+              <div className="mt-4"><DashboardTab /></div>
+            </details>
+          </>}
           {activeTab === 'leads' && allowedTabs.includes('leads') && <LeadsTab />}
           {activeTab === 'customers' && allowedTabs.includes('customers') && <CustomersTab />}
           {activeTab === 'consents' && allowedTabs.includes('consents') && <ConsentsTab />}

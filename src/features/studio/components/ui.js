@@ -114,7 +114,7 @@ export const DataTable = ({ columns, rows, empty = 'Nothing here yet.', onRowCli
 );
 
 export const Stat = ({ label, value, tone: t }) => (
-  <div className="rounded-xl bg-black/30 border border-white/10 p-3">
+  <div className="rounded-xl bg-black/30 border border-white/10 p-3 text-white">
     <div className="text-xs text-white/60">{label}</div>
     <div className={`text-xl font-semibold tabular-nums ${t === 'warn' ? 'text-amber-200' : t === 'danger' ? 'text-rose-200' : ''}`}>{value}</div>
   </div>
