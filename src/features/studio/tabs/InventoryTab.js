@@ -138,7 +138,7 @@ export default function InventoryTab({ role }) {
 
       <ReceiveDelivery products={products} orders={orders} onDone={load} canManage={canManage} isOwner={role === 'admin'} />
 
-      {canManage && <PurchaseOrders orders={orders} isOwner={role === 'admin'} onChanged={load} />}
+      {canManage && <PurchaseOrders orders={orders} products={products} isOwner={role === 'admin'} onChanged={load} />}
     </div>
   );
 }
@@ -435,9 +435,10 @@ const PO_STATUS = { draft: 'Draft: waiting for approval', approved: 'Approved', 
 const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 /** One purchase order in full: supplier, who raised and approved it, each item with stock now; drafts can be edited. */
-function PurchaseOrderDetail({ id, onClose, onChanged }) {
+function PurchaseOrderDetail({ id, onClose, onChanged, products }) {
   const [po, setPo] = useState(null);
   const [edit, setEdit] = useState(null); // draft lines being changed
+  const [pickKey, setPickKey] = useState(0);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api.get(`/inventory/purchase-orders/${id}`).then((p) => { setPo(p); setEdit(null); }).catch(setError), [id]);
@@ -446,6 +447,22 @@ function PurchaseOrderDetail({ id, onClose, onChanged }) {
   const draft = po.status === 'draft';
   const rows = edit ?? po.lines.map((l) => ({ productId: l.productId, quantity: Number(l.quantity), unitCost: l.unitCost != null ? Number(l.unitCost) : '' }));
   const setRow = (i, patch) => setEdit(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // Adding an item already on the order adds to its quantity (an order lists each item once).
+  const addItem = (productId) => {
+    const p = products.find((x) => String(x.id) === String(productId));
+    if (!p) return;
+    const at = rows.findIndex((r) => r.productId === p.id);
+    if (at >= 0) setEdit(rows.map((r, j) => (j === at ? { ...r, quantity: Number(r.quantity || 0) + 1 } : r)));
+    else setEdit([...rows, { productId: p.id, quantity: Math.max(1, Number(p.reorderQty) || 1), unitCost: p.unitCost != null ? Number(p.unitCost) : '' }]);
+    setPickKey((k) => k + 1);
+  };
+  const lineOf = (productId) => po.lines.find((l) => l.productId === productId);
+  const infoOf = (productId) => {
+    const l = lineOf(productId);
+    if (l) return { ...l.product, available: l.available };
+    const p = products.find((x) => x.id === productId) || {};
+    return { name: p.name, sku: p.sku, imageUrl: p.imageUrl, unit: p.unit, reorderPoint: p.reorderPoint, available: p.available };
+  };
   const total = rows.reduce((s, r) => s + Number(r.quantity || 0) * Number(r.unitCost || 0), 0);
   const save = async () => {
     setBusy(true); setError(null);
@@ -480,21 +497,25 @@ function PurchaseOrderDetail({ id, onClose, onChanged }) {
             </tr>
           </thead>
           <tbody>
-            {po.lines.map((l, i) => (
-              <tr key={l.id} className="border-t border-white/10">
-                <td className="p-2 w-12">{l.product.imageUrl ? <img src={l.product.imageUrl} alt="" className="w-10 h-10 object-contain rounded bg-white" /> : <div className="w-10 h-10 rounded bg-white/5" />}</td>
-                <td className="p-2"><div>{l.product.name}</div><div className="text-xs text-white/50 font-mono">{l.product.sku}</div></td>
-                <td className="p-2 text-right tabular-nums">{qty(l.available)}{Number(l.product.reorderPoint) > 0 && <div className="text-xs text-white/50">low at {qty(l.product.reorderPoint)}</div>}</td>
-                <td className="p-2 text-right tabular-nums">
-                  {draft ? <Input type="number" min="0" step="1" className="!w-20 text-right" aria-label="Quantity to order" value={rows[i].quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} /> : `${qty(l.quantity)} ${l.product.unit || ''}`}
-                </td>
-                <td className="p-2 text-right tabular-nums">{qty(l.receivedQty)}</td>
-                <td className="p-2 text-right tabular-nums">
-                  {draft ? <Input type="number" min="0" step="0.01" className="!w-24 text-right" aria-label="Cost each" value={rows[i].unitCost} placeholder="–" onChange={(e) => setRow(i, { unitCost: e.target.value })} /> : l.unitCost != null ? rupees(l.unitCost) : '–'}
-                </td>
-                <td className="p-2 text-right tabular-nums">{rows[i].unitCost !== '' ? rupees(Number(rows[i].quantity || 0) * Number(rows[i].unitCost || 0)) : '–'}</td>
-              </tr>
-            ))}
+            {rows.map((r, i) => {
+              const info = infoOf(r.productId);
+              const l = lineOf(r.productId);
+              return (
+                <tr key={r.productId} className={`border-t border-white/10 ${Number(r.quantity) === 0 && draft ? 'opacity-50' : ''}`}>
+                  <td className="p-2 w-12">{info.imageUrl ? <img src={info.imageUrl} alt="" className="w-10 h-10 object-contain rounded bg-white" /> : <div className="w-10 h-10 rounded bg-white/5" />}</td>
+                  <td className="p-2"><div>{info.name}{!l && <span className="ml-2"><Badge tone="info">Added</Badge></span>}</div><div className="text-xs text-white/50 font-mono">{info.sku}</div></td>
+                  <td className="p-2 text-right tabular-nums">{qty(info.available ?? 0)}{Number(info.reorderPoint) > 0 && <div className="text-xs text-white/50">low at {qty(info.reorderPoint)}</div>}</td>
+                  <td className="p-2 text-right tabular-nums">
+                    {draft ? <Input type="number" min="0" step="1" className="!w-20 text-right" aria-label="Quantity to order" value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} /> : `${qty(r.quantity)} ${info.unit || ''}`}
+                  </td>
+                  <td className="p-2 text-right tabular-nums">{qty(l?.receivedQty ?? 0)}</td>
+                  <td className="p-2 text-right tabular-nums">
+                    {draft ? <Input type="number" min="0" step="0.01" className="!w-24 text-right" aria-label="Cost each" value={r.unitCost} placeholder="–" onChange={(e) => setRow(i, { unitCost: e.target.value })} /> : r.unitCost !== '' ? rupees(r.unitCost) : '–'}
+                  </td>
+                  <td className="p-2 text-right tabular-nums">{r.unitCost !== '' ? rupees(Number(r.quantity || 0) * Number(r.unitCost || 0)) : '–'}</td>
+                </tr>
+              );
+            })}
           </tbody>
           <tfoot>
             <tr className="border-t border-white/15">
@@ -504,6 +525,13 @@ function PurchaseOrderDetail({ id, onClose, onChanged }) {
           </tfoot>
         </table>
       </div>
+      {draft && (
+        <div className="max-w-md">
+          <Label label="+ Add an item to this order">
+            <ItemSearch key={pickKey} items={products} value="" onChange={(pid) => pid && addItem(pid)} placeholder="Search name or code" />
+          </Label>
+        </div>
+      )}
       {draft && (
         <div className="flex flex-wrap items-center gap-2">
           <Button busy={busy} disabled={!edit} onClick={save}>Save changes</Button>
@@ -518,18 +546,122 @@ function PurchaseOrderDetail({ id, onClose, onChanged }) {
   );
 }
 
-function PurchaseOrders({ orders, isOwner, onChanged }) {
+/** A new purchase order: supplier, items (search; cost from the item's last cost), note. Saved as a draft. */
+function NewPurchaseOrder({ products, onCreated, onCancel }) {
+  const [suppliers, setSuppliers] = useState([]);
+  const [supplierId, setSupplierId] = useState('');
+  const [newSupplier, setNewSupplier] = useState({ name: '', phone: '' });
+  const [rows, setRows] = useState([]);
+  const [notes, setNotes] = useState('');
+  const [pickKey, setPickKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.get('/inventory/suppliers').then((s) => setSuppliers(s.filter((x) => x.active !== false))).catch(setError); }, []);
+  const add = (p, quantity) => setRows((rs) => {
+    const at = rs.findIndex((r) => r.productId === p.id);
+    if (at >= 0) return rs.map((r, j) => (j === at ? { ...r, quantity: Number(r.quantity || 0) + (quantity || 1) } : r));
+    return [...rs, { productId: p.id, quantity: quantity || Math.max(1, Number(p.reorderQty) || 1), unitCost: p.unitCost != null ? Number(p.unitCost) : '' }];
+  });
+  const lowFromSupplier = products.filter((p) => p.low && supplierId && supplierId !== 'new' && String(p.supplierId) === String(supplierId) && !rows.some((r) => r.productId === p.id));
+  const set = (i, patch) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const total = rows.reduce((s, r) => s + Number(r.quantity || 0) * Number(r.unitCost || 0), 0);
+  const save = async () => {
+    setBusy(true); setError(null);
+    try {
+      let sid = Number(supplierId);
+      if (supplierId === 'new') sid = (await api.post('/inventory/suppliers', { name: newSupplier.name.trim(), ...(newSupplier.phone.trim() ? { phone: newSupplier.phone.trim() } : {}) })).id;
+      await api.post('/inventory/purchase-orders', {
+        supplierId: sid, notes: notes.trim() || undefined,
+        lines: rows.filter((r) => Number(r.quantity) > 0).map((r) => ({ productId: r.productId, quantity: Number(r.quantity), ...(r.unitCost !== '' ? { unitCost: Number(r.unitCost) } : {}) })),
+      });
+      onCreated();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const problems = [];
+  if (!supplierId) problems.push('Choose the supplier.');
+  if (supplierId === 'new' && newSupplier.name.trim().length < 2) problems.push('Enter the new supplier\'s name.');
+  if (!rows.some((r) => Number(r.quantity) > 0)) problems.push('Add at least one item.');
+  return (
+    <div className="rounded-xl border border-white/15 bg-black/30 p-4 space-y-4 mb-4">
+      <h3 className="font-semibold">New purchase order</h3>
+      <ErrorBox error={error} />
+      <div className="flex flex-wrap gap-3 items-end">
+        <Label label="Supplier">
+          <Select className="!w-64" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <option value="">Choose…</option>
+            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <option value="new">+ New supplier…</option>
+          </Select>
+        </Label>
+        {supplierId === 'new' && (
+          <>
+            <Label label="Supplier name"><Input value={newSupplier.name} onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })} /></Label>
+            <Label label="Phone (optional)"><Input value={newSupplier.phone} onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })} /></Label>
+          </>
+        )}
+      </div>
+      {lowFromSupplier.length > 0 && (
+        <div className="text-sm flex flex-wrap items-center gap-2">
+          <span className="text-white/70">{lowFromSupplier.length} low-stock item{lowFromSupplier.length > 1 ? 's' : ''} from this supplier.</span>
+          <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => lowFromSupplier.forEach((p) => add(p))}>Add them</Button>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-white/60 text-left">
+              <tr><th className="p-2" colSpan={2}>Item</th><th className="p-2 text-right">In stock now</th><th className="p-2 text-right">Quantity</th><th className="p-2 text-right">Cost each</th><th className="p-2 text-right">Amount</th><th className="p-2" /></tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => {
+                const p = products.find((x) => x.id === r.productId) || {};
+                return (
+                  <tr key={r.productId} className="border-t border-white/10">
+                    <td className="p-2 w-12">{p.imageUrl ? <img src={p.imageUrl} alt="" className="w-10 h-10 object-contain rounded bg-white" /> : <div className="w-10 h-10 rounded bg-white/5" />}</td>
+                    <td className="p-2"><div>{p.name}</div><div className="text-xs text-white/50 font-mono">{p.sku}</div></td>
+                    <td className="p-2 text-right tabular-nums">{qty(p.available ?? 0)}</td>
+                    <td className="p-2 text-right"><Input type="number" min="1" step="1" className="!w-20 text-right" aria-label="Quantity" value={r.quantity} onChange={(e) => set(i, { quantity: e.target.value })} /></td>
+                    <td className="p-2 text-right"><Input type="number" min="0" step="0.01" className="!w-24 text-right" aria-label="Cost each" placeholder="–" value={r.unitCost} onChange={(e) => set(i, { unitCost: e.target.value })} /></td>
+                    <td className="p-2 text-right tabular-nums">{r.unitCost !== '' ? rupees(Number(r.quantity || 0) * Number(r.unitCost || 0)) : '–'}</td>
+                    <td className="p-2 text-right"><button type="button" className="text-xs underline text-white/60 hover:text-white" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot><tr className="border-t border-white/15"><td className="p-2 text-white/60" colSpan={5}>Total</td><td className="p-2 text-right font-semibold tabular-nums">{rupees(total)}</td><td /></tr></tfoot>
+          </table>
+        </div>
+      )}
+      <div className="max-w-md">
+        <Label label={rows.length ? '+ Add another item' : 'Add an item'}>
+          <ItemSearch key={pickKey} items={products} value="" onChange={(pid) => { const p = products.find((x) => String(x.id) === String(pid)); if (p) { add(p); setPickKey((k) => k + 1); } }} />
+        </Label>
+      </div>
+      <Label label="Note for this order (optional)"><Input value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Need before the Diwali rush" /></Label>
+      {problems.length > 0 && rows.length > 0 && <ul className="text-sm text-amber-200 list-disc pl-5">{problems.map((x) => <li key={x}>{x}</li>)}</ul>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button busy={busy} disabled={busy || problems.length > 0} onClick={save}>Save as draft</Button>
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+        <span className="text-xs text-white/60">Drafts wait for the owner's approval before they're sent.</span>
+      </div>
+    </div>
+  );
+}
+
+function PurchaseOrders({ orders, products, isOwner, onChanged }) {
   const [error, setError] = useState(null);
   const [openId, setOpenId] = useState(null);
+  const [creating, setCreating] = useState(false);
   const act = (id, action) => api.post(`/inventory/purchase-orders/${id}/${action}`).then(onChanged).catch(setError);
   return (
-    <Panel title="Purchase orders">
+    <Panel title="Purchase orders" actions={!creating && <Button onClick={() => setCreating(true)}>New purchase order</Button>}>
       <ErrorBox error={error} />
+      {creating && <NewPurchaseOrder products={products} onCancel={() => setCreating(false)} onCreated={() => { setCreating(false); onChanged(); }} />}
       <DataTable
         rows={orders}
         onRowClick={(r) => setOpenId(openId === r.id ? null : r.id)}
         expandedId={openId}
-        renderExpanded={(r) => <PurchaseOrderDetail key={r.id} id={r.id} onClose={() => setOpenId(null)} onChanged={onChanged} />}
+        renderExpanded={(r) => <PurchaseOrderDetail key={r.id} id={r.id} products={products} onClose={() => setOpenId(null)} onChanged={onChanged} />}
         empty="No purchase orders. Low stock creates a draft here automatically."
         columns={[
           { key: 'number', label: 'Order', render: (r) => <span className="font-mono">{r.number}</span> },
