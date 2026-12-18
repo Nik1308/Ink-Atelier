@@ -59,8 +59,7 @@ export default function BillingTab({ role }) {
 /** What a bill from each consent form is made of, step by step. */
 const STEPS = {
   piercing: [
-    { key: 'service', label: 'Piercing', hint: 'The piercing done', match: (c) => c.kind === 'service' && c.category === 'piercing' },
-    { key: 'jewelry', label: 'Jewellery', hint: 'If they bought the jewellery from us', match: (c) => c.category === 'jewelry', skip: 'Client\'s own jewellery' },
+    { key: 'service', label: 'Piercing', hint: 'The piercing done; pick its jewellery on each piercing below', match: (c) => c.kind === 'service' && c.category === 'piercing' },
     { key: 'aftercare', label: 'Aftercare', optional: true, match: (c) => c.category === 'aftercare' },
   ],
   tattoo: [
@@ -198,7 +197,13 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
     setFromForm(w);
     let start = w.suggestion.lines.map((l, i) => {
       const item = catalog.find((c) => c.id === l.catalogItemId);
-      return { key: Date.now() + i, catalogItemId: l.catalogItemId, name: l.name, description: l.description || '', unitPrice: String(l.price), quantity: '1', discount: '', kind: l.kind, rate: item?.currentTaxRate?.ratePct, employeeId: l.employeeId ? String(l.employeeId) : '' };
+      return { key: Date.now() + i, catalogItemId: l.catalogItemId, name: l.name, description: l.description || '', unitPrice: String(l.price), quantity: '1', discount: '', kind: l.kind, category: item?.category, rate: item?.currentTaxRate?.ratePct, employeeId: l.employeeId ? String(l.employeeId) : '' };
+    });
+    // Jewellery chosen on the form comes right after its piercing: tie it to that piercing.
+    let lastPiercing = null;
+    start = start.map((l) => {
+      if (l.kind === 'service' && l.category === 'piercing') { lastPiercing = l.key; return l; }
+      return l.category === 'jewelry' && lastPiercing ? { ...l, forKey: lastPiercing } : l;
     });
     // Tattoos are priced per piece: add the tattoo service with no price, to fill in with the price agreed.
     if (w.type === 'tattoo' && !start.length) {
@@ -253,13 +258,22 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   const paid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const remaining = Math.round((total - paid) * 100) / 100;
 
-  const addItem = (id) => {
+  const addItem = (id, forKey) => {
     const item = catalog.find((c) => String(c.id) === String(id));
     if (!item) return;
     // A service without a set price (e.g. tattoo) is priced on the bill: it must be typed before issuing.
     const quoted = item.kind === 'service' && !(Number(item.price) > 0);
-    setLines((l) => [...l, { key: Date.now(), catalogItemId: item.id, name: item.name, description: '', unitPrice: quoted ? '' : String(Number(item.price)), needsPrice: quoted, quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct, employeeId: '' }]);
+    const line = { key: Date.now(), catalogItemId: item.id, name: item.name, description: '', unitPrice: quoted ? '' : String(Number(item.price)), needsPrice: quoted, quantity: '1', discount: '', kind: item.kind, category: item.category, rate: item.currentTaxRate?.ratePct, employeeId: '', ...(forKey ? { forKey } : {}) };
+    setLines((l) => {
+      if (!forKey) return [...l, line];
+      // Right after the piercing (and any jewellery already on it).
+      let at = l.findIndex((x) => x.key === forKey);
+      while (at + 1 < l.length && l[at + 1].forKey === forKey) at += 1;
+      return [...l.slice(0, at + 1), line, ...l.slice(at + 1)];
+    });
   };
+  // Removing a piercing removes the jewellery tied to it.
+  const removeLine = (key) => setLines((x) => x.filter((y) => y.key !== key && y.forKey !== key));
   const updateLine = (key, patch) => setLines((l) => l.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   const issue = async () => {
@@ -350,9 +364,13 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
         {lines.length > 0 && (
           <div className="space-y-2">
             {lines.map((l, i) => {
+              if (l.forKey && lines.some((x) => x.key === l.forKey)) return null; // shown inside its piercing
               const priced = preview?.lines?.[i];
+              const isPiercing = l.kind === 'service' && l.category === 'piercing';
+              const jewellery = lines.map((x, j) => ({ x, j })).filter(({ x }) => x.forKey === l.key);
               return (
-                <div key={l.key} className="grid grid-cols-12 gap-2 items-end bg-black/20 rounded-lg p-3">
+                <div key={l.key} className="bg-black/20 rounded-lg p-3 space-y-2">
+                <div className="grid grid-cols-12 gap-2 items-end">
                   <div className="col-span-12 md:col-span-4">
                     <div className="text-sm font-medium">{l.name} {l.rate != null && <span className="text-white/50 text-xs">· GST {Number(l.rate)}%</span>}</div>
                     <Input className="mt-1" placeholder="Printed description (optional)" value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
@@ -368,8 +386,22 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                   <Label className="col-span-5 md:col-span-2" label="Discount ₹"><Input type="number" min="0" step="0.01" value={l.discount} onChange={(e) => updateLine(l.key, { discount: e.target.value })} /></Label>
                   <div className="col-span-8 md:col-span-2 text-right tabular-nums">{priced ? rupees(priced.lineTotal) : '…'}</div>
                   <div className="col-span-4 md:col-span-1 text-right">
-                    <Button variant="secondary" onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))} aria-label={`Remove ${l.name}`}>Remove</Button>
+                    <Button variant="secondary" onClick={() => removeLine(l.key)} aria-label={`Remove ${l.name}`}>Remove</Button>
                   </div>
+                </div>
+                {isPiercing && (
+                  <PiercingJewellery
+                    piercing={l}
+                    items={billable.filter((c) => c.category === 'jewelry')}
+                    lines={jewellery}
+                    priced={preview?.lines}
+                    onAdd={(id) => addItem(id, l.key)}
+                    onChange={updateLine}
+                    onRemove={removeLine}
+                    own={Boolean(l.ownJewellery)}
+                    onOwn={(v) => updateLine(l.key, { ownJewellery: v })}
+                  />
+                )}
                 </div>
               );
             })}
@@ -381,12 +413,12 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
             <div className="space-y-2">
               <h3 className="font-semibold">Payment</h3>
               {payments.map((p, i) => (
-                <div key={i} className="grid grid-cols-12 gap-2">
-                  <Select className="col-span-3" value={p.method} disabled={p.method === 'advance'} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}>
+                <div key={i} className="grid grid-cols-12 gap-2 items-center">
+                  <Select className="col-span-5" value={p.method} disabled={p.method === 'advance'} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}>
                     {p.method === 'advance' ? <option value="advance">Advance</option> : METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </Select>
-                  <Input className="col-span-5" disabled={p.method === 'points' || p.method === 'advance'} placeholder={p.method === 'advance' ? `Advance #${p.advanceId}` : p.method === 'points' ? `1 point = ₹${redeemable?.pointValueRupees ?? 1}` : p.method === 'cash' ? 'Reference (optional)' : p.method === 'upi' ? 'UPI reference' : 'Card slip no.'} value={p.reference} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, reference: e.target.value } : x)))} />
                   <Input className="col-span-4" type="number" min="0" step="0.01" placeholder="Amount" value={p.amount} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                  <span className="col-span-3 text-xs text-white/50">{p.method === 'advance' ? `Advance #${p.advanceId}` : p.method === 'points' ? `1 point = ₹${redeemable?.pointValueRupees ?? 1}` : ''}{payments.length > 1 && <button type="button" className="ml-2 underline" onClick={() => setPayments(payments.filter((_, j) => j !== i))}>remove</button>}</span>
                 </div>
               ))}
               <div className="flex gap-2">
@@ -425,6 +457,44 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
         )}
       </div>
     </Wrap>
+  );
+}
+
+/** Under a piercing on the bill: the jewellery put in for it (from our stock), or "client's own". */
+function PiercingJewellery({ piercing, items, lines, priced, onAdd, onChange, onRemove, own, onOwn }) {
+  const [pick, setPick] = useState(0);
+  return (
+    <div className="ml-4 pl-3 border-l-2 border-white/15 space-y-2">
+      {lines.map(({ x, j }) => (
+        <div key={x.key} className="grid grid-cols-12 gap-2 items-center">
+          <div className="col-span-12 md:col-span-5 text-sm"><span className="text-white/50">Jewellery · </span>{x.name}</div>
+          <Input className="col-span-4 md:col-span-2" aria-label={`Price of ${x.name}`} type="number" min="0" step="0.01" value={x.unitPrice} onChange={(e) => onChange(x.key, { unitPrice: e.target.value })} />
+          <Input className="col-span-3 md:col-span-1" aria-label={`Quantity of ${x.name}`} type="number" min="1" step="1" value={x.quantity} onChange={(e) => onChange(x.key, { quantity: e.target.value })} />
+          <Input className="col-span-5 md:col-span-2" aria-label={`Discount on ${x.name}`} placeholder="Discount ₹" type="number" min="0" step="0.01" value={x.discount} onChange={(e) => onChange(x.key, { discount: e.target.value })} />
+          <div className="col-span-8 md:col-span-1 text-right tabular-nums text-sm">{priced?.[j] ? rupees(priced[j].lineTotal) : '…'}</div>
+          <div className="col-span-4 md:col-span-1 text-right"><Button variant="secondary" className="!px-3 !py-1.5 text-sm" onClick={() => onRemove(x.key)} aria-label={`Remove ${x.name}`}>Remove</Button></div>
+        </div>
+      ))}
+      {own && !lines.length
+        ? <p className="text-sm text-white/60">Client's own jewellery <button type="button" className="underline" onClick={() => onOwn(false)}>undo</button></p>
+        : (
+          <div className="flex flex-wrap items-start gap-2">
+            <div className="flex-1 min-w-[16rem]">
+              <ItemSearch
+                key={pick}
+                items={items}
+                value=""
+                placeholder={lines.length ? `Add more jewellery for the ${piercing.name.toLowerCase()}…` : `Jewellery for the ${piercing.name.toLowerCase()}…`}
+                searchText={(i) => `${i.name} ${i.sku || ''}`}
+                subtitle={(i) => i.sku}
+                meta={(i) => <>{rupees(i.price)}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
+                onChange={(id) => { if (id) { onAdd(id); setPick((k) => k + 1); } }}
+              />
+            </div>
+            {!lines.length && <Button variant="secondary" onClick={() => onOwn(true)}>Client's own</Button>}
+          </div>
+        )}
+    </div>
   );
 }
 
