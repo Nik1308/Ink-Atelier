@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { useAdminTheme } from '../../studio/theme';
 import { FiHome, FiUsers, FiLogOut, FiMenu, FiX, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiBriefcase, FiClock, FiInbox, FiPhoneCall, FiTrendingUp, FiSearch, FiArchive } from 'react-icons/fi';
 
 /** Tabs grouped by what people do; each role only sees the tabs it is allowed. */
@@ -83,7 +84,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
         </div>
       </header>
 
-      {overlay && <div className="fixed inset-0 top-16 z-40 bg-black/60" onClick={() => setOpen(false)} aria-hidden="true" />}
+      {overlay && <div className="fixed inset-0 top-16 z-40" style={{ background: 'rgba(0, 0, 0, 0.45)' }} onClick={() => setOpen(false)} aria-hidden="true" />}
 
       <nav
         id="admin-drawer"
@@ -113,11 +114,30 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
               </ul>
             </div>
           ))}
+          <ThemeSwitch />
           {userName && <p className="px-3 pt-2 border-t border-white/10 text-xs text-white/40">Signed in as {userName}</p>}
         </div>
       </nav>
     </>
   );
 };
+
+export const THEME_OPTIONS = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Device']];
+
+/** Light / dark / match the device, for whoever is using this browser. */
+export function ThemeSwitch() {
+  const { pref, setPref } = useAdminTheme();
+  return (
+    <div className="px-3 pt-3 border-t border-white/10">
+      <p className="text-[11px] uppercase tracking-wider text-white/40 pb-1">Appearance</p>
+      <div className="flex rounded-lg border border-white/15 p-0.5" role="group" aria-label="Appearance">
+        {THEME_OPTIONS.map(([v, label]) => (
+          <button key={v} type="button" onClick={() => setPref(v)} aria-pressed={pref === v}
+            className={`flex-1 px-2 py-1 rounded-md text-xs font-medium ${pref === v ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10'}`}>{label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default AdminNav;

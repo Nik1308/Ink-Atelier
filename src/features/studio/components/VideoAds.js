@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ErrorBox, Panel, Stat } from './ui';
+import { chartColors, useAdminTheme } from '../theme';
 
-// One series, one hue: the blue validated for this dark surface (>= 3:1).
-const BAR = '#3987e5';
 const n = (v) => Math.round(v || 0).toLocaleString('en-IN');
 const pct = (v) => `${Math.round((v || 0) * 100)}%`;
 const secs = (v) => (v === null || v === undefined ? '' : `${Number(v) % 1 ? Number(v).toFixed(1) : v} s`);
 
 /** The viewing journey as bars: each bar is the share of people who started the video still watching. */
 function Journey({ funnel, drop }) {
+  const { bar } = chartColors(useAdminTheme().effective);
   const started = funnel.find((s) => s.key === 'played')?.count || 1;
   const steps = funnel.filter((s) => s.key !== 'shown');
   return (
@@ -23,7 +23,7 @@ function Journey({ funnel, drop }) {
               <span>{s.label}{s.atSec !== null && s.key !== 'played' ? <span className="text-white/50"> · {secs(s.atSec)}</span> : null}</span>
               <span className="tabular-nums text-white/80">{n(s.count)} <span className="text-white/50">· {pct(share)}</span></span>
             </div>
-            <div className="h-2.5 rounded bg-white/5"><div className="h-2.5 rounded" style={{ width: `${Math.max(1, share * 100)}%`, background: BAR }} /></div>
+            <div className="h-2.5 rounded bg-white/5"><div className="h-2.5 rounded" style={{ width: `${Math.max(1, share * 100)}%`, background: bar }} /></div>
             {isDrop && <div className="text-xs text-amber-200 mt-1">▲ Most people leave just before this point ({n(drop.lost)} viewers, {pct(drop.lostShare)}).</div>}
           </li>
         );

@@ -17,6 +17,8 @@ import ClientsTab from '../../studio/tabs/ClientsTab';
 import OldRecordsTab from '../../studio/tabs/OldRecordsTab';
 import MorningSummary from '../../studio/components/MorningSummary';
 import BusinessOverview from '../../studio/components/BusinessOverview';
+import { useAdminTheme } from '../../studio/theme';
+import '../../studio/theme-light.css';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
@@ -50,6 +52,7 @@ function useDrawer() {
 
 const AdminPage = () => {
   const drawer = useDrawer();
+  const theme = useAdminTheme();
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -111,7 +114,7 @@ const AdminPage = () => {
         url="https://inkatelier.in/admin"
         type="website"
       />
-      <div className="min-h-screen bg-gradient-to-br from-black via-gray-900 to-white pb-10">
+      <div data-admin-theme={theme.effective} className={`min-h-screen pb-10 ${theme.effective === 'dark' ? 'bg-gradient-to-br from-black via-gray-900 to-white' : ''}`}>
         <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} userName={userData?.name}
           open={drawer.open} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} />
         <div className={`transition-[padding] duration-200 ${drawer.isDesktop && drawer.open ? 'pl-64' : ''}`}>

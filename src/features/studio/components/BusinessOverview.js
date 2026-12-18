@@ -2,11 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, rupees, todayIndia } from '../api';
 import { ErrorBox, Panel, Stat } from './ui';
+import { chartColors, useAdminTheme } from '../theme';
 
-// One series per chart, so one hue: the reference blue stepped for a dark surface (validated >= 3:1).
-const BAR = '#3987e5';
-const INK_MUTED = 'rgba(255,255,255,0.6)';
-const GRID = 'rgba(255,255,255,0.08)';
 
 const shiftDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const monthStart = (iso) => `${iso.slice(0, 7)}-01`;
@@ -42,6 +39,8 @@ function ChartTooltip({ active, payload, label, labelFor }) {
 
 /** Horizontal bars for a breakdown; values labelled at the bar end so nothing depends on colour. */
 function Breakdown({ title, data, empty = 'No sales in this period.' }) {
+  // One series per chart, so one hue: the reference blue, stepped for light or dark (both checked >= 3:1).
+  const { bar } = chartColors(useAdminTheme().effective);
   const rows = Object.entries(data || {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: nice(k), value: v }));
   const total = rows.reduce((s, r) => s + r.value, 0);
   return (
@@ -55,7 +54,7 @@ function Breakdown({ title, data, empty = 'No sales in this period.' }) {
                 <span className="tabular-nums text-white/80">{whole(r.value)} <span className="text-white/50">· {Math.round((100 * r.value) / total)}%</span></span>
               </div>
               <div className="h-2 rounded bg-white/5">
-                <div className="h-2 rounded" style={{ width: `${Math.max(2, (100 * r.value) / rows[0].value)}%`, background: BAR }} />
+                <div className="h-2 rounded" style={{ width: `${Math.max(2, (100 * r.value) / rows[0].value)}%`, background: bar }} />
               </div>
             </li>
           ))}
@@ -67,6 +66,7 @@ function Breakdown({ title, data, empty = 'No sales in this period.' }) {
 
 /** The owner's business numbers for a chosen period: new GST bills plus bills from the old system. */
 export default function BusinessOverview() {
+  const C = chartColors(useAdminTheme().effective);
   // Opens on Today; a custom range is remembered for this browser.
   const [preset, setPreset] = useState(() => {
     try { const p = localStorage.getItem('ia.overview.preset2'); return p === 'custom' || PRESETS.some((x) => x.key === p) ? p : 'today'; } catch { return 'today'; }
@@ -162,11 +162,11 @@ export default function BusinessOverview() {
                 <div className="h-64" aria-label={`Takings by day from ${from} to ${to}`}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={daily} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap={daily.length > 40 ? 1 : 2}>
-                      <CartesianGrid vertical={false} stroke={GRID} />
-                      <XAxis dataKey="date" tickFormatter={dayLabel} tick={{ fill: INK_MUTED, fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={24} />
-                      <YAxis tickFormatter={shortRupees} tick={{ fill: INK_MUTED, fontSize: 12 }} axisLine={false} tickLine={false} width={52} />
-                      <Tooltip cursor={{ fill: 'rgba(255,255,255,0.06)' }} content={<ChartTooltip labelFor={dayLabel} />} />
-                      <Bar dataKey="amount" fill={BAR} radius={[4, 4, 0, 0]} maxBarSize={28} />
+                      <CartesianGrid vertical={false} stroke={C.grid} />
+                      <XAxis dataKey="date" tickFormatter={dayLabel} tick={{ fill: C.ink, fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={24} />
+                      <YAxis tickFormatter={shortRupees} tick={{ fill: C.ink, fontSize: 12 }} axisLine={false} tickLine={false} width={52} />
+                      <Tooltip cursor={{ fill: C.cursor }} content={<ChartTooltip labelFor={dayLabel} />} />
+                      <Bar dataKey="amount" fill={C.bar} radius={[4, 4, 0, 0]} maxBarSize={28} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
