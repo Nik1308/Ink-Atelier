@@ -250,7 +250,7 @@ function LoyaltyHistory({ loyalty: l, onError }) {
         { key: 'createdAt', label: 'Date', render: (r) => when(r.createdAt) },
         { key: 'kind', label: 'What', render: (r) => (
           <span>
-            {POINT_KIND[r.kind] || r.kind}
+            {r.kind === 'reversal' && r.points > 0 ? 'Given back' : POINT_KIND[r.kind] || r.kind}
             {r.note && <span className="text-white/50"> · {r.note}</span>}
           </span>
         ) },
@@ -261,6 +261,7 @@ function LoyaltyHistory({ loyalty: l, onError }) {
         { key: 'status', label: 'Usable', render: (r) => {
           if (r.points <= 0) return null;
           if (new Date(r.availableAt).getTime() > now) return <Badge tone="info">From {day(String(r.availableAt).slice(0, 10))}</Badge>;
+          if (r.kind !== 'reversal' && r.invoice?.status === 'cancelled') return <span className="text-xs text-white/50">Taken back (bill cancelled)</span>;
           if (r.remaining <= 0) return <span className="text-xs text-white/50">All used</span>;
           return <span className="text-xs text-white/70">{r.remaining} left{r.expiresAt ? `, expire ${day(String(r.expiresAt).slice(0, 10))}` : ''}</span>;
         } },
