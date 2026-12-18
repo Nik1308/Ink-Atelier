@@ -22,7 +22,7 @@ export default function ClientsTab({ role }) {
   const load = useCallback(() => api.get(`/clients?q=${encodeURIComponent(q)}&page=${page}`).then(setData).catch(setError), [q, page]);
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
-  if (selected) return <ClientProfile id={selected} role={role} onBack={() => { setSelected(null); load(); }} />;
+  if (selected) return <ClientProfile key={selected} id={selected} role={role} onOpen={setSelected} onBack={() => { setSelected(null); load(); }} />;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <div className="space-y-6">
@@ -84,7 +84,7 @@ function NewClient({ onAdded }) {
   );
 }
 
-function ClientProfile({ id, role, onBack }) {
+function ClientProfile({ id, role, onBack, onOpen }) {
   const [p, setP] = useState(null);
   const [loyalty, setLoyalty] = useState(null);
   const [edit, setEdit] = useState(null);
@@ -196,6 +196,25 @@ function ClientProfile({ id, role, onBack }) {
             { key: 'state', label: '', render: (f) => (f.old ? <Badge>Old system</Badge> : f.r.needsReview && !f.r.reviewOutcome ? <Badge tone="warn">To check</Badge> : f.r.reviewOutcome === 'declined' ? <Badge tone="danger">Declined</Badge> : null) },
           ]} />
           {p.oldConsents.length > 0 && <p className="text-xs text-white/50 mt-2">Tap an old-system form to open it. New forms are reviewed in the Forms tab.</p>}
+        </Panel>
+        <Panel title={`Referrals${p.referrals?.length ? ` (${p.referrals.length})` : ''}`}>
+          <div className="space-y-3">
+            <p className="text-sm text-white/70">
+              {c.referredBy
+                ? <>Referred by <button type="button" className="underline text-white" onClick={() => onOpen?.(c.referredBy.id)}>{c.referredBy.name}</button></>
+                : c.referralNote ? <>Said their friend is “{c.referralNote}” (not matched to a client)</>
+                : c.heardAboutUs ? <>Found us through: {HEARD[c.heardAboutUs] || c.heardAboutUs}</>
+                : 'How they found us: not recorded'}
+            </p>
+            <DataTable rows={p.referrals || []} empty="Hasn't referred anyone yet." onRowClick={onOpen ? (r) => onOpen(r.id) : undefined} columns={[
+              { key: 'name', label: 'Referred', render: (r) => <span className="underline decoration-white/30">{r.name}</span> },
+              { key: 'joined', label: 'Joined', render: (r) => when(r.joined) },
+              { key: 'bills', label: 'Bills', right: true, render: (r) => r.bills },
+              { key: 'reward', label: 'Reward', render: (r) => (r.reward
+                ? (r.reward.cancelled ? <Badge tone="warn">Taken back</Badge> : <span className="text-emerald-300 text-sm">+{r.reward.points} pts</span>)
+                : <span className="text-xs text-white/50">{r.bills ? 'First bill below the minimum, or yearly limit reached' : 'After their first bill'}</span>) },
+            ]} />
+          </div>
         </Panel>
         {loyalty && <div className="xl:col-span-2"><LoyaltyHistory customerId={id} loyalty={loyalty} onError={setError} /></div>}
         <Panel title="Advances">
