@@ -212,7 +212,7 @@ function ProductDetail({ id, canManage, onClose, onChanged, inline }) {
                     try { await api.patch(`/inventory/products/${id}`, { reorderPoint: v }); setNotice(v ? `Shows as low at ${v} or fewer.` : 'Uses the studio\'s low stock level.'); load(); onChanged(); } catch (err) { setError(err); }
                   }}
                   onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-                <span className="text-xs">or fewer (empty = studio level). When set, a reorder is drafted for you to approve when it runs low.</span>
+                <span className="text-xs">or fewer (empty = studio level). The morning stock review also uses it when suggesting what to reorder.</span>
               </label>
             )}
           </div>
