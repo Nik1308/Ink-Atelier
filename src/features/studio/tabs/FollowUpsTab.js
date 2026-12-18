@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { Badge, Button, ErrorBox, Notice, Panel, Select } from '../components/ui';
 import { formatPhone, telHref } from '../components/PhoneInput';
+import MessageLog from '../components/MessageLog';
 
 const KIND = {
   lapsed: 'Not seen in a while',
@@ -107,6 +108,7 @@ export default function FollowUpsTab({ role }) {
           </ul>
         </div>
       </Panel>
+      <MessageLog />
     </div>
   );
 }

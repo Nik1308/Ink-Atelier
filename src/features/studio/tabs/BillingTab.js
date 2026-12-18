@@ -30,39 +30,9 @@ export default function BillingTab({ role }) {
         <ErrorBox error={error} />
         <InvoiceList invoices={invoices} isOwner={isOwner} onChanged={load} />
       </Panel>
-      <MessageLog />
       {(isOwner || role === 'manager') && <Expenses isOwner={isOwner} />}
       {isOwner && <AccountantExports />}
     </div>
-  );
-}
-
-const MSG_TONE = { scheduled: 'neutral', sending: 'info', sent: 'info', delivered: 'ok', read: 'ok', failed: 'danger', skipped: 'warn', cancelled: 'neutral' };
-const MSG_LABEL = {
-  invoice_receipt: 'Invoice', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
-  healing_checkin: 'Healing check-in', review_request: 'Review request', pmu_touchup_reminder: 'Touch-up reminder',
-  piercing_downsize_reminder: 'Downsize reminder', points_expiring: 'Points expiring',
-};
-
-function MessageLog() {
-  const [rows, setRows] = useState([]);
-  const [error, setError] = useState(null);
-  useEffect(() => { api.get('/messaging/log').then(setRows).catch(setError); }, []);
-  return (
-    <Panel title="WhatsApp messages to clients">
-      <ErrorBox error={error} />
-      <DataTable
-        rows={rows.slice(0, 40)}
-        empty="No messages yet. They are planned automatically when a bill is issued."
-        columns={[
-          { key: 'when', label: 'When', render: (r) => new Date(r.sentAt || r.scheduledFor).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) },
-          { key: 'client', label: 'Client', render: (r) => r.customer?.name },
-          { key: 'template', label: 'Message', render: (r) => MSG_LABEL[r.template] || r.template },
-          { key: 'status', label: 'Status', render: (r) => <><Badge tone={MSG_TONE[r.status]}>{r.status}</Badge>{r.dryRun && <span className="ml-1"><Badge tone="warn">test</Badge></span>}</> },
-          { key: 'error', label: '', render: (r) => <span className="text-xs text-white/60">{r.error}</span> },
-        ]}
-      />
-    </Panel>
   );
 }
 
