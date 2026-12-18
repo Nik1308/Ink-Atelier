@@ -16,6 +16,9 @@ export default function InventoryTab({ role }) {
   const [alerts, setAlerts] = useState(null);
   const [orders, setOrders] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [find, setFind] = useState('');
+  const [page, setPage] = useState(1);
+  const PER_PAGE = 10;
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
@@ -29,6 +32,11 @@ export default function InventoryTab({ role }) {
     }
   }, [canManage]);
   useEffect(() => { load(); }, [load]);
+
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const shownStock = products.filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
+  const stockPages = Math.max(1, Math.ceil(shownStock.length / PER_PAGE));
+  const stockPage = Math.min(page, stockPages);
 
   return (
     <div className="space-y-6">
@@ -58,11 +66,13 @@ export default function InventoryTab({ role }) {
 
       {canManage && <SupplierBills onAdded={load} />}
 
-      <Panel title="Stock">
+      <Panel title="Stock" actions={
+        <Input className="!w-64" value={find} onChange={(e) => { setFind(e.target.value); setPage(1); }} placeholder="Search name or code" aria-label="Search stock" />
+      }>
         <DataTable
-          rows={products}
+          rows={shownStock.slice((stockPage - 1) * PER_PAGE, stockPage * PER_PAGE)}
           onRowClick={(r) => setSelected(r.id)}
-          empty="No stock items yet. Upload a supplier bill above, or add items in Settings and record a delivery below."
+          empty={find ? "No items match." : "No stock items yet. Upload a supplier bill above, or add items in Settings and record a delivery below."}
           columns={[
             {
               key: 'name', label: 'Item', render: (r) => (
@@ -82,6 +92,14 @@ export default function InventoryTab({ role }) {
             },
           ]}
         />
+        {shownStock.length > PER_PAGE && (
+          <div className="flex items-center gap-2 text-sm text-white/70 mt-3">
+            <span>{shownStock.length} items</span>
+            <Button variant="secondary" disabled={stockPage <= 1} onClick={() => setPage(stockPage - 1)} aria-label="Previous page">‹</Button>
+            <span>Page {stockPage} of {stockPages}</span>
+            <Button variant="secondary" disabled={stockPage >= stockPages} onClick={() => setPage(stockPage + 1)} aria-label="Next page">›</Button>
+          </div>
+        )}
       </Panel>
 
       {canManage && <StockReview onRan={load} />}
