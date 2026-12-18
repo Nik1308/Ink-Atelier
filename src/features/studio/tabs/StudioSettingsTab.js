@@ -2,13 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, rupees } from '../api';
 import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
-import { useAdminTheme } from '../theme';
 
 /** Owner-only setup: studio details on invoices, tax rates, catalog, stock items, supplies per service, tablets. */
 export default function StudioSettingsTab() {
   return (
     <div className="space-y-6">
-      <Appearance />
       <StudioDetails />
       <TaxRates />
       <Catalog />
@@ -614,21 +612,3 @@ function FollowUpSettings() {
   );
 }
 
-/** How the admin looks on this browser (each person and device can choose). */
-function Appearance() {
-  const { pref, setPref, effective } = useAdminTheme();
-  return (
-    <Panel title="Appearance">
-      <div className="space-y-3">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Appearance">
-          {[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match this device']].map(([v, label]) => (
-            <Button key={v} variant={pref === v ? 'primary' : 'secondary'} onClick={() => setPref(v)} aria-pressed={pref === v}>{label}</Button>
-          ))}
-        </div>
-        <p className="text-sm text-white/60">
-          Applies to this browser only, so each person can choose. {pref === 'system' ? `This device is set to ${effective} right now.` : ''} Also in the side menu. The tablet consent form isn't affected.
-        </p>
-      </div>
-    </Panel>
-  );
-}
