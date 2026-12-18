@@ -1,25 +1,37 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Drawer } from '../../../shared';
-import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase } from 'react-icons/fi';
+import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase, FiClock, FiChevronDown } from 'react-icons/fi';
 
+// `more: true` tabs sit under the "More" menu on desktop so the bar fits a laptop screen.
 const NAV_LINKS = [
   { label: 'Dashboard', key: 'dashboard', icon: <FiHome /> },
+  { label: 'Appointments', key: 'appointments', icon: <FiClock /> },
   { label: 'Billing', key: 'billing', icon: <FiShoppingBag /> },
   { label: 'Forms', key: 'consent-forms', icon: <FiEdit3 /> },
   { label: 'Stock', key: 'inventory', icon: <FiPackage /> },
-  { label: 'Leads', key: 'leads', icon: <FiUserPlus /> },
-  { label: 'Customers', key: 'customers', icon: <FiUsers /> },
-  { label: 'Old consents', key: 'consents', icon: <FiFileText /> },
-  { label: 'Payments', key: 'payments', icon: <FiCreditCard /> },
-  { label: 'Bookings', key: 'bookings', icon: <FiCalendar /> },
-  { label: 'Messages', key: 'messages', icon: <FiMessageCircle /> },
+  { label: 'Leads', key: 'leads', more: true, icon: <FiUserPlus /> },
+  { label: 'Customers', key: 'customers', more: true, icon: <FiUsers /> },
+  { label: 'Old consents', key: 'consents', more: true, icon: <FiFileText /> },
+  { label: 'Payments', key: 'payments', more: true, icon: <FiCreditCard /> },
+  { label: 'Advances', key: 'bookings', more: true, icon: <FiCalendar /> },
+  { label: 'Messages', key: 'messages', more: true, icon: <FiMessageCircle /> },
   { label: 'Staff', key: 'staff', icon: <FiBriefcase /> },
   { label: 'Settings', key: 'settings', icon: <FiSettings /> },
 ];
 
 const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const close = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setMoreOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [moreOpen]);
   const openDrawer = () => setDrawerOpen(true);
   const closeDrawer = () => setDrawerOpen(false);
   const handleLinkClick = (key) => {
@@ -28,6 +40,9 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs }) => {
   };
   // Only show links from allowedTabs if provided
   const filteredLinks = allowedTabs ? NAV_LINKS.filter(l => allowedTabs.includes(l.key)) : NAV_LINKS;
+  const mainLinks = filteredLinks.filter(l => !l.more);
+  const moreLinks = filteredLinks.filter(l => l.more);
+  const activeMore = moreLinks.find(l => l.key === activeTab);
   return (
     <header className="fixed top-0 left-0 w-full z-50 bg-black/60 bg-blur-xl drop-shadow-lg border-b border-white/10 dark:border-white/30 backdrop-blur-lg select-none">
       {/* ROW LAYOUT */}
@@ -58,8 +73,8 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs }) => {
           </Link>
         </div>
         {/* Nav Tabs - always centered on desktop (flex-1) */}
-        <nav className="hidden md:flex flex-1 justify-start xl:justify-center gap-1 overflow-x-auto whitespace-nowrap">
-          {filteredLinks.map(link => (
+        <nav className="hidden md:flex flex-1 justify-center gap-1 whitespace-nowrap">
+          {mainLinks.map(link => (
             <button
               type="button"
               key={link.key}
@@ -72,6 +87,36 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs }) => {
               <span>{link.label}</span>
             </button>
           ))}
+                  {moreLinks.length > 0 && (
+            <div className="relative" ref={moreRef}>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(o => !o)}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                className={`flex shrink-0 items-center gap-2 px-3 py-2 rounded-lg text-white/80 font-semibold transition hover:bg-white/10 hover:text-white ${activeMore ? 'bg-white/20 text-white' : ''}`}
+              >
+                <span>{activeMore ? activeMore.label : 'More'}</span>
+                <FiChevronDown className={`transition ${moreOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {moreOpen && (
+                <div role="menu" className="absolute right-0 mt-2 w-56 rounded-xl bg-neutral-900 border border-white/15 shadow-xl py-1 z-50">
+                  {moreLinks.map(link => (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      key={link.key}
+                      onClick={() => { onTabChange(link.key); setMoreOpen(false); }}
+                      className={`w-full flex items-center gap-3 px-4 py-2 text-left text-white/85 hover:bg-white/10 ${activeTab === link.key ? 'bg-white/10 text-white font-semibold' : ''}`}
+                    >
+                      <span className="text-lg">{link.icon}</span>
+                      <span>{link.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </nav>
         {/* Desktop logout - right side always */}
         <div className="hidden md:flex items-center h-full ml-4">

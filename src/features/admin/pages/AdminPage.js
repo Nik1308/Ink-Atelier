@@ -16,13 +16,14 @@ import InventoryTab from '../../studio/tabs/InventoryTab';
 import ConsentReviewTab from '../../studio/tabs/ConsentReviewTab';
 import StudioSettingsTab from '../../studio/tabs/StudioSettingsTab';
 import StaffTab from '../../studio/tabs/StaffTab';
+import AppointmentsTab from '../../studio/tabs/AppointmentsTab';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
-  admin: ['dashboard', 'billing', 'consent-forms', 'inventory', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'settings'],
-  manager: ['billing', 'consent-forms', 'inventory', 'leads', 'consents', 'payments', 'messages'],
-  front_desk: ['billing', 'consent-forms', 'inventory', 'leads', 'consents', 'messages'],
-  artist: ['consent-forms', 'inventory'],
+  admin: ['dashboard', 'appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'settings'],
+  manager: ['appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'consents', 'payments', 'messages'],
+  front_desk: ['appointments', 'billing', 'consent-forms', 'inventory', 'leads', 'consents', 'messages'],
+  artist: ['appointments', 'consent-forms', 'inventory'],
 };
 const tabsForRole = (role) => ROLE_TAB_KEYS[role] || ['consent-forms'];
 
@@ -109,6 +110,7 @@ const AdminPage = () => {
           {/* {activeTab === 'ledger' && <LedgerTab />} */}
           {activeTab === 'bookings' && allowedTabs.includes('bookings') && <BookingsTab />}
           {activeTab === 'messages' && allowedTabs.includes('messages') && <MessagesTab />}
+          {activeTab === 'appointments' && allowedTabs.includes('appointments') && <AppointmentsTab role={userData?.role} />}
           {activeTab === 'billing' && allowedTabs.includes('billing') && <BillingTab role={userData?.role} />}
           {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}
           {activeTab === 'consent-forms' && allowedTabs.includes('consent-forms') && <ConsentReviewTab role={userData?.role} />}

@@ -13,6 +13,7 @@ export const api = {
   post: (path, body) => fetchApi(`${API_BASE_URL}${path}`, json('POST', body ?? {})),
   put: (path, body) => fetchApi(`${API_BASE_URL}${path}`, json('PUT', body)),
   patch: (path, body) => fetchApi(`${API_BASE_URL}${path}`, json('PATCH', body)),
+  del: (path) => fetchApi(`${API_BASE_URL}${path}`, { method: 'DELETE' }),
 };
 
 /** Opens a short-lived signed link (PDFs) in a new tab. */

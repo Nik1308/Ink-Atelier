@@ -7,7 +7,7 @@ export const Panel = ({ title, actions, children, className = '' }) => (
     {(title || actions) && (
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         {title && <h2 className="text-lg font-semibold">{title}</h2>}
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
     )}
     {children}
