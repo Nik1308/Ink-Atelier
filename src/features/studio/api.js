@@ -45,6 +45,7 @@ export function clientApi(auth) {
     template: (type) => call(auth.kioskToken ? `/templates/${type}` : ''),
     products: (category) => call(`/products?category=${encodeURIComponent(category)}`),
     lookup: (phone) => call('/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) }),
+    verifyDetails: (phone, dateOfBirth) => call('/verify-details', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, dateOfBirth }) }),
     upload: (file) => {
       const form = new FormData();
       form.append('file', file);

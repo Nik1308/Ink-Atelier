@@ -65,6 +65,26 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
   const [busy, setBusy] = useState(false);
   // Returning clients keep the details on file unless they choose to update them.
   const [editing, setEditing] = useState(!returning);
+  const [prefilled, setPrefilled] = useState(false);
+  const [checking, setChecking] = useState(false); // asking for date of birth before showing saved details
+  const [checkDob, setCheckDob] = useState('');
+  const [checkError, setCheckError] = useState(null);
+
+  // Show the saved details to check and change: straight away on a private link, after a date-of-birth
+  // check on the shared studio tablet, and empty if we have no date of birth to check against.
+  const startUpdate = () => {
+    if (returning?.details) { setPerson({ ...person, ...returning.details }); setPrefilled(true); setEditing(true); }
+    else if (returning?.needsDateOfBirth || !client.verifyDetails) setEditing(true);
+    else setChecking(true);
+  };
+  const showSaved = async () => {
+    setCheckError(null);
+    try {
+      const d = await client.verifyDetails(person.phone, checkDob);
+      setPerson({ ...person, ...d });
+      setPrefilled(true); setChecking(false); setEditing(true);
+    } catch (err) { setCheckError(err); }
+  };
   const signature = useRef(null);
   const guardianSignature = useRef(null);
   const top = useRef(null);
@@ -240,17 +260,30 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
               <Input type="date" value={person.dateOfBirth} onChange={(e) => setPerson({ ...person, dateOfBirth: e.target.value })} required />
             </Label>
           )}
+          {checking ? (
+            <div className="space-y-2">
+              <ErrorBox error={checkError} />
+              <Label label="To see your saved details, enter your date of birth">
+                <div className="flex flex-wrap gap-2">
+                  <Input type="date" className="!w-auto" value={checkDob} onChange={(e) => setCheckDob(e.target.value)} />
+                  <Button type="button" onClick={showSaved} disabled={!checkDob}>Show my details</Button>
+                  <Button type="button" variant="secondary" onClick={() => { setChecking(false); setEditing(true); }}>Type them in instead</Button>
+                </div>
+              </Label>
+            </div>
+          ) : (
           <div className="flex flex-wrap gap-3 text-sm">
-            <button type="button" className="underline text-white/80" onClick={() => setEditing(true)}>Update my details</button>
+            <button type="button" className="underline text-white/80" onClick={startUpdate}>Update my details</button>
             {onNotMe && <button type="button" className="underline text-white/60" onClick={onNotMe}>Not you? Start again</button>}
           </div>
+          )}
         </section>
       )}
 
       {editing && (
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">{returning ? 'Update your details' : 'About you'}</h2>
-        {returning && <p className="text-sm text-white/60">Fill in only what has changed; anything left empty stays as it is.</p>}
+        {returning && <p className="text-sm text-white/60">{prefilled ? 'These are the details we have. Change anything that is out of date.' : 'Fill in only what has changed; anything left empty stays as it is.'}</p>}
         <div className="grid sm:grid-cols-2 gap-3">
           <Label label="Full name"><Input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required={!returning} autoComplete="name" /></Label>
           <Label label="Mobile number"><PhoneInput value={person.phone} onChange={(v) => setPerson({ ...person, phone: v })} required /></Label>
