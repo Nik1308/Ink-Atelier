@@ -323,7 +323,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   return (
     <Wrap inline={Boolean(fromWaiting)} onClose={onClose}>
       <div className="space-y-5">
-        {fromForm && (
+        {fromForm && !fromWaiting && (
           <p className="text-sm rounded-lg bg-white/5 border border-white/10 px-3 py-2">
             Billing {fromForm.customer.name}'s {fromForm.type === 'pmu' ? 'PMU' : fromForm.type} form{fromForm.summary ? ` (${fromForm.summary})` : ''}. Check the items and prices, then take payment.
             {!fromWaiting && <>{' '}<button type="button" className="underline text-white/70" onClick={() => { setFromForm(null); setLines([]); }}>Clear</button></>}
@@ -331,7 +331,9 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
         )}
         <ErrorBox error={error} />
 
-        <div className="grid md:grid-cols-2 gap-4">
+        {/* Under a waiting client the client and form are already shown above: only their points. */}
+        {fromWaiting && loyalty && <p className="text-sm text-white/60">{loyalty.tier.name} tier · {loyalty.available} points{loyalty.pending ? ` (+${loyalty.pending} pending)` : ''}</p>}
+        {!fromWaiting && <div className="grid md:grid-cols-2 gap-4">
           <Label label="Client" hint={customer ? `${customer.name} · ${formatPhone(customer.phone)}${loyalty ? ` · ${loyalty.tier.name} tier · ${loyalty.available} points${loyalty.pending ? ` (+${loyalty.pending} pending)` : ''}` : ''}` : 'Search by name or phone'}>
             <Input value={search} onChange={(e) => { setSearch(e.target.value); setCustomerId(''); setCustomer(null); }} placeholder="Search clients…" />
             {!customerId && search.trim().length >= 2 && (
@@ -369,7 +371,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
               onChange={(id) => { if (id) { addItem(id); setPickKey((k) => k + 1); } }}
             />
           </Label>}
-        </div>
+        </div>}
 
         {lines.length > 0 && (
           <div className="rounded-xl border border-white/10 overflow-hidden">
