@@ -172,6 +172,8 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   const [customerId, setCustomerId] = useState('');
   const [lines, setLines] = useState([]);
   const [billDiscount, setBillDiscount] = useState({ value: '', mode: 'rs' }); // rs | pct
+  const [cashOff, setCashOff] = useState(true); // cash discount worth the GST, when paying in cash
+  const [pti, setPti] = useState(null); // prices include tax (from the preview)
   const [payments, setPayments] = useState([{ method: 'upi', reference: '', amount: '' }]);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
@@ -260,13 +262,19 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
 
 
   // Re-price whenever the lines change.
+  // Paying in cash (no UPI or card): a discount worth the GST, so the client pays the price before GST.
+  // GST is still shown and charged on the invoice (on the reduced amount); the studio gives up that much margin.
+  const payingCash = payments.some((p) => p.method === 'cash') && !payments.some((p) => ['upi', 'card'].includes(p.method));
+  const manual = discountTotal(lines, billDiscount);
+  const cashPart = payingCash && cashOff && pti !== null ? cashDiscount(lines, manual, pti) : 0;
+  const effDiscount = { value: String(Math.round((manual + cashPart) * 100) / 100), mode: 'rs' };
   useEffect(() => {
     if (!lines.length) { setPreview(null); return undefined; }
     const t = setTimeout(() => {
-      api.post('/billing/invoices/preview', { lines: spreadDiscount(lines, billDiscount).map(toLine) }).then((p) => { setPreview(p); setError(null); }).catch(setError);
+      api.post('/billing/invoices/preview', { lines: spreadDiscount(lines, effDiscount).map(toLine) }).then((p) => { setPreview(p); setPti(Boolean(p.pricesIncludeTax)); setError(null); }).catch(setError);
     }, 250);
     return () => clearTimeout(t);
-  }, [lines, billDiscount]);
+  }, [lines, effDiscount.value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = preview ? Number(preview.totals.grandTotal) : 0;
   const paid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -298,11 +306,11 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
       if (optIn && customer && customer.whatsappOptIn !== true) await api.patch(`/clients/${customerId}`, { whatsappOptIn: true });
       const inv = await api.post('/billing/invoices', {
         customerId: Number(customerId),
-        lines: spreadDiscount(lines, billDiscount).map(toLine),
+        lines: spreadDiscount(lines, effDiscount).map(toLine),
         ...(fromForm && fromForm.customer.id === Number(customerId) ? { consentSubmissionId: fromForm.id } : {}),
         payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.method === 'advance' ? { advanceId: p.advanceId } : {}), ...(p.reference && !['points', 'advance'].includes(p.method) ? { reference: p.reference } : {}) })),
       });
-      setLines([]); setBillDiscount({ value: '', mode: 'rs' }); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setCustomer(null); setSearch(''); setLoyalty(null); setAdvances([]);
+      setLines([]); setBillDiscount({ value: '', mode: 'rs' }); setCashOff(true); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setCustomer(null); setSearch(''); setLoyalty(null); setAdvances([]);
       setFromForm(null);
       onIssued(inv);
     } catch (e) {
@@ -448,8 +456,14 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                   </div>
                 </div>
               </div>
-              {discountTotal(lines, billDiscount) > 0 && <Row k="Items before discount" v={rupees(lines.reduce((t, l) => t + (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1), 0))} />}
-              {discountTotal(lines, billDiscount) > 0 && <Row k="Discount" v={`− ${rupees(discountTotal(lines, billDiscount))}`} />}
+              {(manual > 0 || cashPart > 0) && <Row k="Items before discount" v={rupees(lines.reduce((t, l) => t + (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1), 0))} />}
+              {manual > 0 && <Row k="Discount" v={`− ${rupees(manual)}`} />}
+              {cashPart > 0 && <Row k="Cash discount (worth the GST)" v={`− ${rupees(cashPart)}`} />}
+              {payingCash && (
+                <label className="flex items-center gap-2 text-xs text-white/60 py-1">
+                  <input type="checkbox" checked={cashOff} onChange={(e) => setCashOff(e.target.checked)} /> Cash discount worth the GST
+                </label>
+              )}
               <Row k="Taxable value" v={rupees(preview.totals.taxableTotal)} />
               <Row k="CGST" v={rupees(preview.totals.cgstTotal)} />
               <Row k="SGST" v={rupees(preview.totals.sgstTotal)} />
@@ -514,6 +528,24 @@ function PiercingJewellery({ piercing, items, lines, priced, onAdd, onChange, on
       )}
     </div>
   );
+}
+
+/**
+ * Extra discount (after any bill discount) that brings the total down to the items' price before GST.
+ * Prices exclude GST: total = sum of g x (1 + r); the discount is scaled so the total equals sum of g.
+ * Prices include GST: the price before GST is sum of g / (1 + r); the discount is the difference.
+ */
+function cashDiscount(lines, manual, pricesIncludeTax) {
+  const rows = lines.map((l) => ({ g: (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1), r: (Number(l.rate) || 0) / 100 }));
+  const G = rows.reduce((t, x) => t + x.g, 0);
+  if (!(G > 0)) return 0;
+  const left = (G - manual) / G; // share of each line left after the bill discount
+  const net = rows.map((x) => ({ g: x.g * left, r: x.r }));
+  const Gn = net.reduce((t, x) => t + x.g, 0);
+  let d;
+  if (pricesIncludeTax) d = Gn - net.reduce((t, x) => t + x.g / (1 + x.r), 0);
+  else { const withTax = net.reduce((t, x) => t + x.g * (1 + x.r), 0); d = withTax > 0 ? Gn * (1 - Gn / withTax) : 0; }
+  return Math.max(0, Math.round(d * 100) / 100);
 }
 
 /** The bill discount in rupees (a % is of the items' total), never more than the items cost. */
