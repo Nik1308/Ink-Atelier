@@ -57,7 +57,14 @@ export default function ItemSearch({
   const results = useMemo(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     const typing = !chosen || text !== chosen.name;
-    return items.filter((x) => !typing || words.every((w) => searchText(x).toLowerCase().includes(w))).slice(0, limit);
+    if (!typing) return items.slice(0, limit);
+    const exact = items.filter((x) => words.every((w) => searchText(x).toLowerCase().includes(w)));
+    if (exact.length) return exact.slice(0, limit);
+    // Nothing exact: allow a small typo per word (e.g. "septum" finds "Spetum" as spelt on a supplier's bill).
+    return items.filter((x) => {
+      const its = searchText(x).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      return words.every((w) => its.some((t) => t.includes(w) || (w.length >= 4 && closeTo(w, t))));
+    }).slice(0, limit);
   }, [items, text, chosen, limit, searchText]);
 
   const pick = (x) => { onChange(String(x.id)); setText(x.name); setOpen(false); };
@@ -118,4 +125,25 @@ export default function ItemSearch({
       )}
     </div>
   );
+}
+
+/** True when `w` is within one edit (or one swap of neighbours) of `t`, or of the start of `t`. */
+function closeTo(w, t) {
+  const allowed = w.length >= 7 ? 2 : 1;
+  const cand = [t, t.slice(0, w.length), t.slice(0, w.length + 1)];
+  return cand.some((c) => editDistance(w, c) <= allowed);
+}
+
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 99;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j += 1) d[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
 }
