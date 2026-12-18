@@ -42,7 +42,13 @@ export default function InventoryTab({ role }) {
   useEffect(() => { load(); }, [load]);
 
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const SHOW = { all: ['All', () => true], low: ['Low stock', (p) => p.low], out: ['Out of stock', (p) => Number(p.available) <= 0] };
+  // Each item's soonest-expiring lot (expiring within 60 days or already expired, with stock left).
+  const expiringBy = new Map();
+  for (const l of alerts?.expiring ?? []) {
+    const had = expiringBy.get(l.productId ?? l.product?.id);
+    if (!had || l.expiry < had.expiry) expiringBy.set(l.productId ?? l.product?.id, l);
+  }
+  const SHOW = { all: ['All', () => true], low: ['Low stock', (p) => p.low], out: ['Out of stock', (p) => Number(p.available) <= 0], expiring: ['Expiring soon', (p) => expiringBy.has(p.id)] };
   const ofType = products.filter((p) => !type || p.category === type);
   const shownStock = ofType.filter((p) => SHOW[show][1](p) && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
   const stockPages = Math.max(1, Math.ceil(shownStock.length / PER_PAGE));
@@ -119,7 +125,12 @@ export default function InventoryTab({ role }) {
             { key: 'available', label: 'Available', right: true, render: (r) => qty(r.available) },
             {
               key: 'status', label: '', render: (r) =>
-                Number(r.onHand) < 0 ? <Badge tone="danger">Recount</Badge> : Number(r.available) <= 0 ? <Badge tone="danger">Out</Badge> : r.low ? <Badge tone="warn">Low</Badge> : null,
+                <div className="flex flex-wrap gap-1 justify-end">
+                  {Number(r.onHand) < 0 ? <Badge tone="danger">Recount</Badge> : Number(r.available) <= 0 ? <Badge tone="danger">Out</Badge> : r.low ? <Badge tone="warn">Low</Badge> : null}
+                  {expiringBy.has(r.id) && (expiringBy.get(r.id).expired
+                    ? <Badge tone="danger">Expired lot</Badge>
+                    : <Badge tone="warn">Expires {day(expiringBy.get(r.id).expiry).replace(/ \d{4}$/, '')}</Badge>)}
+                </div>,
             },
           ]}
         />
