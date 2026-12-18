@@ -27,7 +27,29 @@ const ROLE_TAB_KEYS = {
 };
 const tabsForRole = (role) => ROLE_TAB_KEYS[role] || ['consent-forms'];
 
+const DESKTOP = '(min-width: 1024px)';
+const PIN_KEY = 'ia.admin.drawerPinned';
+const readPinned = () => { try { return localStorage.getItem(PIN_KEY) !== 'false'; } catch { return true; } };
+
+/** Desktop: drawer pinned open unless hidden (remembered). Smaller screens: closed until the menu button. */
+function useDrawer() {
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP).matches);
+  const [open, setOpenState] = useState(() => window.matchMedia(DESKTOP).matches && readPinned());
+  useEffect(() => {
+    const mq = window.matchMedia(DESKTOP);
+    const change = () => { setIsDesktop(mq.matches); setOpenState(mq.matches && readPinned()); };
+    mq.addEventListener('change', change);
+    return () => mq.removeEventListener('change', change);
+  }, []);
+  const setOpen = (v) => {
+    setOpenState(v);
+    if (isDesktop) { try { localStorage.setItem(PIN_KEY, String(v)); } catch { /* private mode */ } }
+  };
+  return { open, setOpen, isDesktop };
+}
+
 const AdminPage = () => {
+  const drawer = useDrawer();
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -90,7 +112,9 @@ const AdminPage = () => {
         type="website"
       />
       <div className="min-h-screen bg-gradient-to-br from-black via-gray-900 to-white pb-10">
-        <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} />
+        <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} userName={userData?.name}
+          open={drawer.open} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} />
+        <div className={`transition-[padding] duration-200 ${drawer.isDesktop && drawer.open ? 'pl-64' : ''}`}>
         <div className="pt-20 max-w-7xl mx-auto px-2 sm:px-6">
           {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <><MorningSummary /><BusinessOverview /></>}
           {activeTab === 'clients' && allowedTabs.includes('clients') && <ClientsTab role={userData?.role} />}
@@ -105,6 +129,7 @@ const AdminPage = () => {
           {activeTab === 'consent-forms' && allowedTabs.includes('consent-forms') && <ConsentReviewTab role={userData?.role} />}
           {activeTab === 'staff' && allowedTabs.includes('staff') && <StaffTab />}
           {activeTab === 'settings' && allowedTabs.includes('settings') && <StudioSettingsTab />}
+        </div>
         </div>
       </div>
     </>
