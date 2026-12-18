@@ -18,6 +18,7 @@ export default function InventoryTab({ role }) {
   const [selected, setSelected] = useState(null);
   const [find, setFind] = useState('');
   const [show, setShow] = useState('all'); // all | low | out
+  const [newItem, setNewItem] = useState(false);
   const [type, setType] = useState('');
   const [lowAt, setLowAt] = useState(null); // studio's "low at N or fewer" (owner/manager can change)
   useEffect(() => { if (canManage) api.get('/inventory/bill-settings').then((s) => setLowAt(s.lowStockAt)).catch(() => {}); }, [canManage]);
@@ -81,8 +82,16 @@ export default function InventoryTab({ role }) {
       )}
 
       <Panel title="Stock" actions={
-        <Input className="!w-64" value={find} onChange={(e) => { setFind(e.target.value); setPage(1); }} placeholder="Search name or code" aria-label="Search stock" />
+        <div className="flex flex-wrap gap-2">
+          <Input className="!w-64" value={find} onChange={(e) => { setFind(e.target.value); setPage(1); }} placeholder="Search name or code" aria-label="Search stock" />
+          {canManage && !newItem && <Button variant="secondary" onClick={() => setNewItem(true)}>+ New item</Button>}
+        </div>
       }>
+        {newItem && (
+          <div className="mb-3">
+            <NewItemForm name={find} isOwner={role === 'admin'} onCancel={() => setNewItem(false)} onCreated={(item) => { setNewItem(false); setFind(item.name); setPage(1); load(); }} />
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
             {Object.entries(SHOW).map(([k, [label, fn]]) => (

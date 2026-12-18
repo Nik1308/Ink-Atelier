@@ -10,7 +10,6 @@ export default function StudioSettingsTab() {
       <StudioDetails />
       <TaxRates />
       <Catalog />
-      <StockItems />
       <Tablets />
       <StudioTabletPin />
       <LoyaltyRules />
@@ -367,61 +366,6 @@ function Supplies({ item, products, onClose }) {
         <Button onClick={save}>Save supplies</Button>
       </div>
     </div>
-  );
-}
-
-function StockItems() {
-  const [suppliers, setSuppliers] = useState([]);
-  const blank = { sku: '', name: '', category: 'jewelry', unit: 'pcs', trackLots: false, reorderPoint: '', reorderQty: '', supplierId: '' };
-  const [form, setForm] = useState(blank);
-  const [supplier, setSupplier] = useState('');
-  const [leadTime, setLeadTime] = useState('7');
-  const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
-  const load = useCallback(() => api.get('/inventory/suppliers').then(setSuppliers).catch(setError), []);
-  useEffect(() => { load(); }, [load]);
-  const add = async (e) => {
-    e.preventDefault();
-    setError(null);
-    try {
-      await api.post('/inventory/products', {
-        sku: form.sku.toUpperCase(), name: form.name, category: form.category, unit: form.unit, trackLots: form.trackLots,
-        ...(form.reorderPoint ? { reorderPoint: Number(form.reorderPoint) } : {}),
-        ...(form.reorderQty ? { reorderQty: Number(form.reorderQty) } : {}),
-        ...(form.supplierId ? { supplierId: Number(form.supplierId) } : {}),
-      });
-      setNotice(`${form.name} added. Record a delivery in Inventory to give it stock.`);
-      setForm(blank);
-    } catch (err) { setError(err); }
-  };
-  const addSupplier = async (e) => {
-    e.preventDefault();
-    try { await api.post('/inventory/suppliers', { name: supplier, leadTimeDays: Number(leadTime) || 7 }); setSupplier(''); setLeadTime('7'); load(); } catch (err) { setError(err); }
-  };
-  return (
-    <Panel title="Stock items and suppliers">
-      <div className="space-y-3">
-        <ErrorBox error={error} />
-        {notice && <Notice>{notice}</Notice>}
-        <form onSubmit={add} className="grid md:grid-cols-4 gap-3 items-end">
-          <Label label="SKU" hint="Capitals, digits, dashes"><Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} required /></Label>
-          <Label label="Name" className="md:col-span-2"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Label>
-          <Label label="Type"><Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, trackLots: ['needle', 'ink', 'pmu_pigment'].includes(e.target.value) })}>
-            <option value="jewelry">Jewelry</option><option value="needle">Needle</option><option value="ink">Ink</option><option value="pmu_pigment">PMU pigment</option><option value="consumable">Consumable</option><option value="aftercare">Aftercare</option>
-          </Select></Label>
-          <Label label="Reorder when available is at"><Input type="number" min="0" value={form.reorderPoint} onChange={(e) => setForm({ ...form, reorderPoint: e.target.value })} /></Label>
-          <Label label="Reorder quantity"><Input type="number" min="0" value={form.reorderQty} onChange={(e) => setForm({ ...form, reorderQty: e.target.value })} /></Label>
-          <Label label="Supplier"><Select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}><option value="">None</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.trackLots} onChange={(e) => setForm({ ...form, trackLots: e.target.checked })} /> Track lot and expiry</label>
-          <Button type="submit">Add stock item</Button>
-        </form>
-        <form onSubmit={addSupplier} className="flex gap-2 items-end">
-          <Label label="New supplier"><Input value={supplier} onChange={(e) => setSupplier(e.target.value)} required /></Label>
-          <Label label="Delivery takes (days)"><Input className="!w-24" type="number" min="1" max="90" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} /></Label>
-          <Button type="submit" variant="secondary">Add supplier</Button>
-        </form>
-      </div>
-    </Panel>
   );
 }
 

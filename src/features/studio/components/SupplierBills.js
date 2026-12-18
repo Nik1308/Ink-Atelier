@@ -481,3 +481,82 @@ function ItemPicker({ line, items, onPick, onCancel }) {
     </div>
   );
 }
+
+const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+/** Your suppliers: contact details, GSTIN and how long deliveries take (used for bills and purchase orders). */
+export function Suppliers() {
+  const [rows, setRows] = useState([]);
+  const [editing, setEditing] = useState(null); // supplier id, or 'new'
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const load = useCallback(() => api.get('/inventory/suppliers').then(setRows).catch(setError), []);
+  useEffect(() => { load(); }, [load]);
+  const done = (msg) => { setEditing(null); setNotice(msg); setError(null); load(); };
+  return (
+    <Panel title="Suppliers" actions={editing !== 'new' && <Button onClick={() => { setEditing('new'); setNotice(null); }}>+ New supplier</Button>}>
+      <div className="space-y-3">
+        <ErrorBox error={error} />
+        {notice && <Notice>{notice}</Notice>}
+        {editing === 'new' && <SupplierForm onDone={done} onCancel={() => setEditing(null)} onError={setError} />}
+        <DataTable
+          rows={rows}
+          onRowClick={(r) => setEditing(editing === r.id ? null : r.id)}
+          expandedId={typeof editing === 'number' ? editing : null}
+          renderExpanded={(r) => <SupplierForm key={r.id} supplier={r} onDone={done} onCancel={() => setEditing(null)} onError={setError} />}
+          empty="No suppliers yet. They're added when you upload a bill, or here."
+          columns={[
+            { key: 'name', label: 'Supplier', render: (r) => <>{r.name}{!r.active && <span className="ml-2"><Badge>Not used</Badge></span>}</> },
+            { key: 'phone', label: 'Phone', render: (r) => r.phone || '' },
+            { key: 'email', label: 'Email', render: (r) => r.email || '' },
+            { key: 'gstin', label: 'GSTIN', render: (r) => <span className="font-mono text-xs">{r.gstin || ''}</span> },
+            { key: 'lead', label: 'Delivery', right: true, render: (r) => `${r.leadTimeDays} days` },
+          ]}
+        />
+      </div>
+    </Panel>
+  );
+}
+
+function SupplierForm({ supplier, onDone, onCancel, onError }) {
+  const [f, setF] = useState({
+    name: supplier?.name || '', phone: supplier?.phone || '', email: supplier?.email || '', gstin: supplier?.gstin || '',
+    leadTimeDays: supplier?.leadTimeDays ?? 7, notes: supplier?.notes || '',
+  });
+  const problem = f.name.trim().length < 2 ? 'Enter the supplier name.' : f.gstin && !GSTIN.test(f.gstin) ? 'GSTIN should look like 29ABCDE1234F1Z5.' : null;
+  const save = async (e) => {
+    e.preventDefault();
+    const body = {
+      name: f.name.trim(), leadTimeDays: Math.min(90, Math.max(1, Number(f.leadTimeDays) || 7)),
+      ...(f.phone.trim() ? { phone: f.phone.trim() } : {}), ...(f.email.trim() ? { email: f.email.trim() } : {}),
+      ...(f.gstin ? { gstin: f.gstin } : {}), ...(f.notes.trim() ? { notes: f.notes.trim() } : {}),
+    };
+    try {
+      if (supplier) await api.patch(`/inventory/suppliers/${supplier.id}`, body);
+      else await api.post('/inventory/suppliers', body);
+      onDone(supplier ? `${body.name} saved.` : `${body.name} added.`);
+    } catch (err) { onError(err); }
+  };
+  const toggle = async () => {
+    try { await api.patch(`/inventory/suppliers/${supplier.id}`, { active: !supplier.active }); onDone(supplier.active ? `${supplier.name} marked as not used.` : `${supplier.name} is in use again.`); } catch (err) { onError(err); }
+  };
+  return (
+    <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="rounded-xl border border-white/15 bg-black/30 p-3 space-y-3 cursor-default">
+      {!supplier && <h3 className="font-semibold">New supplier</h3>}
+      <div className="grid md:grid-cols-3 gap-3">
+        <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus={!supplier} /></Label>
+        <Label label="Phone (optional)"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Label>
+        <Label label="Email (optional)"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Label>
+        <Label label="GSTIN (optional)"><Input className="font-mono" value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 15) })} /></Label>
+        <Label label="Delivery takes (days)" hint="Used to plan reorders"><Input type="number" min="1" max="90" value={f.leadTimeDays} onChange={(e) => setF({ ...f, leadTimeDays: e.target.value })} /></Label>
+        <Label label="Notes (optional)"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. Contact: Ravi; pays by UPI" /></Label>
+      </div>
+      {problem && f.name && <p className="text-sm text-amber-200">{problem}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={Boolean(problem)}>{supplier ? 'Save' : 'Add supplier'}</Button>
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+        {supplier && <Button variant="secondary" onClick={toggle}>{supplier.active ? 'Mark as not used' : 'Use again'}</Button>}
+      </div>
+    </form>
+  );
+}

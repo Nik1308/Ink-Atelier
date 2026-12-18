@@ -5,7 +5,7 @@ import { SEO } from '../../../shared/components/ui';
 import AdminNav from '../components/AdminNav';
 import BillingTab from '../../studio/tabs/BillingTab';
 import InventoryTab from '../../studio/tabs/InventoryTab';
-import SupplierBills from '../../studio/components/SupplierBills';
+import SupplierBills, { Suppliers } from '../../studio/components/SupplierBills';
 import ConsentReviewTab from '../../studio/tabs/ConsentReviewTab';
 import StudioSettingsTab from '../../studio/tabs/StudioSettingsTab';
 import StaffTab from '../../studio/tabs/StaffTab';
@@ -127,7 +127,7 @@ const AdminPage = () => {
           {activeTab === 'appointments' && allowedTabs.includes('appointments') && <AppointmentsTab role={userData?.role} />}
           {activeTab === 'billing' && allowedTabs.includes('billing') && <BillingTab role={userData?.role} />}
           {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}
-          {activeTab === 'supplier-bills' && allowedTabs.includes('supplier-bills') && <SupplierBills />}
+          {activeTab === 'supplier-bills' && allowedTabs.includes('supplier-bills') && <div className="space-y-6"><SupplierBills /><Suppliers /></div>}
           {activeTab === 'follow-ups' && allowedTabs.includes('follow-ups') && <FollowUpsTab role={userData?.role} />}
           {activeTab === 'ads' && allowedTabs.includes('ads') && <AdsTab />}
           {activeTab === 'search' && allowedTabs.includes('search') && <SearchTab />}
