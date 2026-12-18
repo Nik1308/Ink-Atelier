@@ -7,7 +7,7 @@ import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select
 import PhoneInput, { formatPhone, phoneLooksValid } from '../components/PhoneInput';
 import Expenses from '../components/Expenses';
 
-const METHODS = [['upi', 'UPI'], ['card', 'Card'], ['cash', 'Cash'], ['points', 'Loyalty points']];
+const METHODS = [['upi', 'UPI'], ['card', 'Card'], ['cash', 'Cash']];
 const REPORTS = [
   ['sales-register', 'Sales register'],
   ['gstr1-b2cs', 'GSTR-1 B2C'],
@@ -253,9 +253,15 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
     }
   }, [customerId, preview]);
 
+  // Redeeming points: kept as a 'points' payment (as the invoice records it), shown by the totals, not as a method.
+  const [pointsToUse, setPointsToUse] = useState('');
+  const pointValue = redeemable?.pointValueRupees ?? 1;
+  const redeemedRow = payments.find((p) => p.method === 'points');
+  const undoPoints = () => setPayments((ps) => { const rest = ps.filter((p) => p.method !== 'points'); return rest.length ? rest : [{ method: 'upi', reference: '', amount: '' }]; });
   const applyPoints = () => {
     const others = payments.filter((p) => p.method !== 'points');
-    const rupees = redeemable.maxRupees ?? redeemable.max;
+    const n = Math.min(redeemable.max, Math.max(redeemable.minimum, Math.floor(Number(pointsToUse) || redeemable.max)));
+    const rupees = Math.round(n * pointValue * 100) / 100;
     const rest = Math.max(0, Math.round((total - rupees) * 100) / 100);
     setPayments([{ method: 'points', reference: '', amount: String(rupees) }, ...(others.length ? others : [{ method: 'upi', reference: '', amount: '' }]).map((p, i) => (i === 0 ? { ...p, amount: String(rest) } : p))]);
   };
@@ -425,13 +431,13 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
           <div className="grid md:grid-cols-2 gap-6">
             <div className="space-y-2">
               <h3 className="font-semibold">Payment</h3>
-              {payments.map((p, i) => (
+              {payments.map((p, i) => p.method === 'points' ? null : (
                 <div key={i} className="grid grid-cols-12 gap-2 items-center">
                   <Select className="col-span-5" value={p.method} disabled={p.method === 'advance'} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}>
                     {p.method === 'advance' ? <option value="advance">Advance</option> : METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </Select>
                   <Input className="col-span-4" type="number" min="0" step="0.01" placeholder="Amount" value={p.amount} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-                  <span className="col-span-3 text-xs text-white/50">{p.method === 'advance' ? `Advance #${p.advanceId}` : p.method === 'points' ? `1 point = ₹${redeemable?.pointValueRupees ?? 1}` : ''}{payments.length > 1 && <button type="button" className="ml-2 underline" onClick={() => setPayments(payments.filter((_, j) => j !== i))}>remove</button>}</span>
+                  <span className="col-span-3 text-xs text-white/50">{p.method === 'advance' ? `Advance #${p.advanceId}` : p.method === 'points' ? `1 point = ₹${redeemable?.pointValueRupees ?? 1}` : ''}{payments.filter((x) => x.method !== 'points').length > 1 && <button type="button" className="ml-2 underline" onClick={() => setPayments(payments.filter((_, j) => j !== i))}>remove</button>}</span>
                 </div>
               ))}
               <div className="flex gap-2">
@@ -440,13 +446,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                 {advances.filter((a) => !payments.some((p) => p.method === 'advance' && p.advanceId === a.id)).map((a) => (
                   <Button key={a.id} variant="secondary" onClick={() => applyAdvance(a)}>Use advance {rupees(a.left)}</Button>
                 ))}
-                {redeemable?.max > 0 && !payments.some((p) => p.method === 'points') && (
-                  <Button variant="secondary" onClick={applyPoints}>Use {redeemable.max} points (₹{redeemable.maxRupees ?? redeemable.max})</Button>
-                )}
               </div>
-              {redeemable && redeemable.available > 0 && redeemable.max === 0 && (
-                <p className="text-xs text-white/50">Points can be used once at least {redeemable.minimum} fit within this bill's limit.</p>
-              )}
             </div>
             <div className="space-y-1 text-sm tabular-nums">
               <div className="flex items-center justify-between gap-2 pb-2">
@@ -473,6 +473,24 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
               <Row k="SGST" v={rupees(preview.totals.sgstTotal)} />
               {Number(preview.totals.roundOff) !== 0 && <Row k="Round off" v={rupees(preview.totals.roundOff)} />}
               <Row k={<strong>Total</strong>} v={<strong className="text-lg">{rupees(total)}</strong>} />
+              {redeemable && redeemable.available > 0 && (
+                <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 my-2 text-sm">
+                  {redeemedRow ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Loyalty points redeemed · {Math.round(Number(redeemedRow.amount) / pointValue)} points <button type="button" className="ml-1 underline text-white/50 hover:text-white" onClick={undoPoints}>undo</button></span>
+                      <span className="tabular-nums">− {rupees(redeemedRow.amount)}</span>
+                    </div>
+                  ) : redeemable.max > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="flex-1 min-w-[10rem]">{redeemable.available} points available <span className="text-white/50">(up to {redeemable.max} on this bill, 1 point = ₹{pointValue})</span></span>
+                      <Input className="!w-24 !py-1 text-right" type="number" min={redeemable.minimum} max={redeemable.max} step="1" aria-label="Points to redeem" placeholder={String(redeemable.max)} value={pointsToUse} onChange={(e) => setPointsToUse(e.target.value)} />
+                      <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={applyPoints}>Redeem</Button>
+                    </div>
+                  ) : (
+                    <span className="text-white/60">{redeemable.available} points available. They can be redeemed once at least {redeemable.minimum} fit within this bill's limit.</span>
+                  )}
+                </div>
+              )}
               <Row k="Paid" v={rupees(paid)} />
               {remaining !== 0 && <Row k={remaining > 0 ? 'Still to collect' : 'Overpaid by'} v={<span className="text-amber-200">{rupees(Math.abs(remaining))}</span>} />}
               {customer && customer.whatsappOptIn !== true && (
