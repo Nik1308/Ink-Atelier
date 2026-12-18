@@ -24,9 +24,28 @@ export default function BillingTab({ role }) {
   const load = useCallback(() => api.get('/billing/invoices').then(setInvoices).catch(setError), []);
   useEffect(() => { load(); }, [load]);
 
+  const [issued, setIssued] = useState(null);
+  const [billing, setBilling] = useState(null); // the waiting form open for billing
+  const [waitingKey, setWaitingKey] = useState(0);
+  const done = (inv) => { setIssued(inv); setBilling(null); setWaitingKey((k) => k + 1); load(); };
+
   return (
     <div className="space-y-6">
-      <NewBill onIssued={load} />
+      {issued && (
+        <Notice>
+          Invoice <strong>{issued.number}</strong> issued for {rupees(issued.grandTotal)}.{' '}
+          <button type="button" className="underline" onClick={() => openSignedLink(`/billing/invoices/${issued.id}/pdf-link`).catch(setError)}>Open PDF</button>
+          <span className="text-white/70"> (ready a few seconds after issuing)</span>
+          {' '}<button type="button" className="underline text-white/60" onClick={() => setIssued(null)}>Dismiss</button>
+        </Notice>
+      )}
+      <WaitingToBill
+        reloadKey={waitingKey}
+        activeId={billing?.id}
+        onBill={(w) => { setIssued(null); setBilling(billing?.id === w.id ? null : w); }}
+        renderBill={(w) => <NewBill key={w.id} fromWaiting={w} onIssued={done} onClose={() => setBilling(null)} />}
+      />
+      <NewBill onIssued={done} />
       <Panel title="Recent invoices">
         <ErrorBox error={error} />
         <InvoiceList invoices={invoices} isOwner={isOwner} onChanged={load} />
@@ -39,14 +58,31 @@ export default function BillingTab({ role }) {
 
 const CATEGORY_LABEL = { piercing: 'Piercing', tattoo: 'Tattoo', pmu: 'PMU', jewelry: 'Jewellery', aftercare: 'Aftercare', other: 'Other' };
 
-function NewBill({ onIssued }) {
+/** The New bill panel, or (inline) a box under the waiting client with a Close button. */
+function Wrap({ inline, onClose, children }) {
+  if (!inline) return <Panel title="New bill" actions={<span className="text-xs text-white/50">For sales without a consent form, e.g. jewellery only</span>}>{children}</Panel>;
+  return (
+    <div className="rounded-xl border border-white/15 bg-black/30 p-4 mt-3">
+      <div className="flex justify-between items-center mb-3">
+        <h3 className="font-semibold">Bill</h3>
+        <Button variant="secondary" onClick={onClose}>Close</Button>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The bill form. Opened under a client in "Waiting to be billed" (fromWaiting: filled from their consent form),
+ * or blank in the New bill panel for sales without a form (e.g. jewellery only).
+ */
+function NewBill({ onIssued, fromWaiting, onClose }) {
   const [matches, setMatches] = useState([]);
   const [customer, setCustomer] = useState(null);
   const [advances, setAdvances] = useState([]);
   const [adding, setAdding] = useState(null);
   const [optIn, setOptIn] = useState(false);
   const [fromForm, setFromForm] = useState(null); // the consent form this bill is for
-  const [waitingKey, setWaitingKey] = useState(0);
   const [catalog, setCatalog] = useState([]);
   const [stockItems, setStockItems] = useState([]); // photos and stock counts for products
   const [pickKey, setPickKey] = useState(0);
@@ -56,7 +92,6 @@ function NewBill({ onIssued }) {
   const [payments, setPayments] = useState([{ method: 'upi', reference: '', amount: '' }]);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
-  const [issued, setIssued] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loyalty, setLoyalty] = useState(null);
   const [performers, setPerformers] = useState([]);
@@ -96,8 +131,11 @@ function NewBill({ onIssued }) {
       return { key: Date.now() + i, catalogItemId: l.catalogItemId, name: l.name, description: l.description || '', unitPrice: String(l.price), quantity: '1', discount: '', kind: l.kind, rate: item?.currentTaxRate?.ratePct, employeeId: l.employeeId ? String(l.employeeId) : '' };
     }));
     setPayments([{ method: 'upi', reference: '', amount: '' }]);
-    setIssued(null);
   };
+  const [filled, setFilled] = useState(false);
+  useEffect(() => {
+    if (fromWaiting && !filled && catalog.length) { billFromForm(fromWaiting); setFilled(true); }
+  }, [fromWaiting, filled, catalog]); // eslint-disable-line react-hooks/exhaustive-deps
   const addClient = async () => {
     try { choose(await api.post('/clients', { name: adding.name, phone: adding.phone })); } catch (e) { setError(e); }
   };
@@ -154,10 +192,9 @@ function NewBill({ onIssued }) {
         ...(fromForm && fromForm.customer.id === Number(customerId) ? { consentSubmissionId: fromForm.id } : {}),
         payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.method === 'advance' ? { advanceId: p.advanceId } : {}), ...(p.reference && !['points', 'advance'].includes(p.method) ? { reference: p.reference } : {}) })),
       });
-      setIssued(inv);
       setLines([]); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setCustomer(null); setSearch(''); setLoyalty(null); setAdvances([]);
-      setFromForm(null); setWaitingKey((k) => k + 1);
-      onIssued();
+      setFromForm(null);
+      onIssued(inv);
     } catch (e) {
       setError(e);
     } finally {
@@ -173,22 +210,13 @@ function NewBill({ onIssued }) {
     .sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category) || a.name.localeCompare(b.name));
 
   return (
-    <>
-    <WaitingToBill onBill={billFromForm} reloadKey={waitingKey} activeId={fromForm?.id} />
-    <Panel title="New bill">
+    <Wrap inline={Boolean(fromWaiting)} onClose={onClose}>
       <div className="space-y-5">
         {fromForm && (
           <p className="text-sm rounded-lg bg-white/5 border border-white/10 px-3 py-2">
             Billing {fromForm.customer.name}'s {fromForm.type === 'pmu' ? 'PMU' : fromForm.type} form{fromForm.summary ? ` (${fromForm.summary})` : ''}. Check the items and prices, then take payment.
-            {' '}<button type="button" className="underline text-white/70" onClick={() => { setFromForm(null); setLines([]); }}>Clear</button>
+            {!fromWaiting && <>{' '}<button type="button" className="underline text-white/70" onClick={() => { setFromForm(null); setLines([]); }}>Clear</button></>}
           </p>
-        )}
-        {issued && (
-          <Notice>
-            Invoice <strong>{issued.number}</strong> issued for {rupees(issued.grandTotal)}.{' '}
-            <button type="button" className="underline" onClick={() => openSignedLink(`/billing/invoices/${issued.id}/pdf-link`).catch(setError)}>Open PDF</button>
-            <span className="text-white/70"> (ready a few seconds after issuing)</span>
-          </Notice>
         )}
         <ErrorBox error={error} />
 
@@ -309,8 +337,7 @@ function NewBill({ onIssued }) {
           </div>
         )}
       </div>
-    </Panel>
-    </>
+    </Wrap>
   );
 }
 
@@ -410,7 +437,7 @@ function AccountantExports() {
 const TYPE_NAME = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'PMU' };
 
 /** Clients who signed a consent form and haven't been billed: start their bill in one tap. */
-function WaitingToBill({ onBill, reloadKey, activeId }) {
+function WaitingToBill({ onBill, reloadKey, activeId, renderBill }) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState(null);
   const load = useCallback(() => api.get('/billing/waiting').then(setRows).catch(setError), []);
@@ -427,7 +454,8 @@ function WaitingToBill({ onBill, reloadKey, activeId }) {
       <p className="text-sm text-white/60 mb-3">Clients who signed a consent form in the last 14 days and haven't been billed since.</p>
       <ul className="divide-y divide-white/10">
         {rows.map((w) => (
-          <li key={w.id} className={`py-3 flex flex-wrap items-center gap-3 ${activeId === w.id ? 'opacity-60' : ''}`}>
+          <li key={w.id} className="py-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
               <div className="font-medium">{w.customer.name} <span className="text-white/50 text-sm">· {formatPhone(w.customer.phone)}</span></div>
               <div className="text-sm text-white/70">
@@ -439,9 +467,11 @@ function WaitingToBill({ onBill, reloadKey, activeId }) {
             </div>
             {w.needsReview && <Badge tone="warn">Artist check pending</Badge>}
             <div className="flex gap-2">
-              <Button onClick={() => onBill(w)}>{activeId === w.id ? 'Billing…' : 'Bill'}</Button>
+              <Button variant={activeId === w.id ? 'secondary' : 'primary'} onClick={() => onBill(w)}>{activeId === w.id ? 'Hide bill' : 'Bill'}</Button>
               <Button variant="secondary" onClick={() => dismiss(w)}>Not billing</Button>
             </div>
+          </div>
+          {activeId === w.id && renderBill(w)}
           </li>
         ))}
       </ul>
