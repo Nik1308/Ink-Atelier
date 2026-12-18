@@ -10,6 +10,42 @@ const MEDICAL_ROLES = ['admin', 'artist'];
 
 const fmt = (v) => (v === true ? 'Yes' : v === false ? 'No' : Array.isArray(v) ? (v.length ? v.join(', ') : 'None') : v ?? '');
 
+/** Your PIN for approving health checks on the studio tablet, so clients are checked before they sign. */
+function TabletPin() {
+  const [state, setState] = useState(null); // { set }
+  const [pin, setPin] = useState('');
+  const [open, setOpen] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.get('/consents/my-pin').then(setState).catch(() => setState(null)); }, []);
+  if (!state) return null;
+  const save = async () => {
+    setError(null);
+    try { setState(await api.put('/consents/my-pin', { pin })); setPin(''); setOpen(false); setMsg('PIN saved. Use it on the studio tablet to approve health checks.'); } catch (e) { setError(e); }
+  };
+  if (state.set && !open) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 text-sm text-white/70">
+        <Badge tone="ok">Tablet PIN set</Badge>{msg && <span>{msg}</span>}
+        <button type="button" className="underline" onClick={() => { setOpen(true); setMsg(null); }}>Change PIN</button>
+      </div>
+    );
+  }
+  return (
+    <Panel title="Your tablet PIN">
+      <div className="space-y-3">
+        <p className="text-sm text-white/70">When a client's health answers need checking, the studio tablet asks for an artist before they sign. Set a 4-digit PIN to approve on the tablet.</p>
+        <ErrorBox error={error} />
+        <div className="flex flex-wrap items-end gap-2">
+          <Label label="4-digit PIN"><Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} className="!w-28 tracking-widest" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} /></Label>
+          <Button disabled={pin.length !== 4} onClick={save}>Save PIN</Button>
+          {state.set && <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 export default function ConsentReviewTab({ role }) {
   const [filter, setFilter] = useState('review');
   const [rows, setRows] = useState([]);
@@ -25,6 +61,7 @@ export default function ConsentReviewTab({ role }) {
 
   return (
     <div className="space-y-6">
+      {(role === 'admin' || role === 'artist') && <TabletPin />}
       <Panel
         title="Consent forms"
         actions={

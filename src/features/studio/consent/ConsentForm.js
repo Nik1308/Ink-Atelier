@@ -83,6 +83,12 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
   const [previews, setPreviews] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  // 1 answers → (artist check on the tablet, if anything needs it) → 2 statements and signature.
+  const [stage, setStage] = useState('answers'); // answers | check | sign | declined
+  const [flags, setFlags] = useState([]);
+  const [reviewers, setReviewers] = useState(null);
+  const [approval, setApproval] = useState(null); // { approval, artist }
+  const [pick, setPick] = useState({ userId: '', pin: '' });
   // Returning clients keep the details on file unless they choose to update them.
   const [editing, setEditing] = useState(!returning);
   const [prefilled, setPrefilled] = useState(false);
@@ -174,8 +180,46 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
     return { values, set: setEntry, prefix: `${group.id}.${index}.` };
   };
 
+  const basePayload = () => ({
+    templateId: template.id,
+    // On file and not updating: send just the phone (and a date of birth if we didn't have one).
+    client: Object.fromEntries(Object.entries(editing ? person : { phone: person.phone, dateOfBirth: person.dateOfBirth }).filter(([, v]) => v !== '')),
+    answers,
+    ...(serviceDate ? { serviceDate } : {}),
+  });
+
+  /** Step 1 done: check the answers, and on the tablet ask the artist to check anything flagged. */
+  const continueToSign = async () => {
+    setError(null);
+    setApproval(null);
+    if (!client.check) { setStage('sign'); return; }
+    setBusy(true);
+    try {
+      const r = await client.check(basePayload());
+      setFlags(r.flags);
+      if (r.flags.length && client.approve) {
+        setReviewers(await client.reviewers().catch(() => []));
+        setPick({ userId: '', pin: '' });
+        setStage('check');
+      } else setStage('sign');
+      top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  };
+
+  const approveCheck = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      setApproval(await client.approve({ ...basePayload(), userId: pick.userId, pin: pick.pin }));
+      setStage('sign');
+      top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) { setPick((p) => ({ ...p, pin: '' })); fail(err); } finally { setBusy(false); }
+  };
+
   const submit = async (e) => {
     e.preventDefault();
+    if (stage === 'answers') { continueToSign(); return; } // Enter in step 1 means Continue
+    if (stage !== 'sign') return;
     setError(null);
     if (!signature.current || signature.current.isEmpty()) return fail('Please sign at the bottom of the form.');
     if (isMinor && (!guardianSignature.current || guardianSignature.current.isEmpty())) return fail('A parent or guardian needs to sign.');
@@ -186,6 +230,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
         // On file and not updating: send just the phone (and a date of birth if we didn't have one).
         client: Object.fromEntries(Object.entries(editing ? person : { phone: person.phone, dateOfBirth: person.dateOfBirth }).filter(([, v]) => v !== '')),
         answers,
+        ...(approval ? { approval: approval.approval } : {}),
         acknowledgements: acks,
         optIns,
         signature: signature.current.toDataURL(),
@@ -324,6 +369,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
     <form onSubmit={submit} className="space-y-6" ref={top}>
       <ErrorBox error={error} />
 
+      {stage === 'answers' && (<>
       {!editing && (
         <section className="space-y-3 rounded-xl border border-white/15 bg-white/5 p-4">
           <h2 className="text-xl font-semibold">Welcome back, {returning.firstName}</h2>
@@ -400,6 +446,58 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
         </section>
       ))}
 
+      <Button type="button" busy={busy} className="w-full py-3 text-base" onClick={continueToSign}>Continue</Button>
+      </>)}
+
+      {stage === 'check' && (
+        <section className="space-y-4 rounded-2xl border border-amber-300/40 bg-amber-400/10 p-5">
+          <h2 className="text-2xl font-semibold">Please hand the tablet to your artist</h2>
+          <p className="text-white/80">A few answers need a quick check before you continue:</p>
+          <ul className="list-disc pl-5 space-y-1">
+            {flags.map((f) => <li key={f.field}>{f.label}{f.answer && f.field !== 'age' ? <span className="text-white/70">: {f.answer}</span> : ''}</li>)}
+          </ul>
+          {reviewers && reviewers.length === 0 ? (
+            <div className="space-y-3">
+              <p className="text-sm text-white/70">No artist has set a tablet PIN yet, so your artist will go over these with you before you start.</p>
+              <Button type="button" onClick={() => setStage('sign')}>Continue</Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-white/70">Artist: check these with the client, then choose your name and enter your PIN.</p>
+              <div className="flex flex-wrap gap-3 items-end">
+                <Label label="Artist">
+                  <Select className="!w-56" value={pick.userId} onChange={(e) => setPick({ ...pick, userId: e.target.value })}>
+                    <option value="">Choose…</option>
+                    {(reviewers || []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  </Select>
+                </Label>
+                <Label label="PIN">
+                  <Input type="password" inputMode="numeric" autoComplete="off" maxLength={4} className="!w-28 tracking-widest" value={pick.pin} onChange={(e) => setPick({ ...pick, pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
+                </Label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="success" busy={busy} disabled={!pick.userId || pick.pin.length !== 4} onClick={approveCheck}>Approve and continue</Button>
+                <Button type="button" variant="secondary" onClick={() => setStage('declined')}>Not today</Button>
+                <Button type="button" variant="secondary" onClick={() => setStage('answers')}>Back to the answers</Button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {stage === 'declined' && (
+        <section className="space-y-3 text-center py-6">
+          <h2 className="text-2xl font-semibold">Your artist will talk to you about this</h2>
+          <p className="text-white/70">This form hasn't been signed. Please hand the tablet back to the front desk.</p>
+          {onNotMe && <Button type="button" onClick={onNotMe}>Start over</Button>}
+        </section>
+      )}
+
+      {stage === 'sign' && (<>
+      {approval && <p className="rounded-lg bg-emerald-500/15 border border-emerald-400/30 px-4 py-3 text-sm">Checked by {approval.artist}. Please read the statements below and sign.</p>}
+      {!approval && flags.length > 0 && !client.approve && <p className="rounded-lg bg-white/5 border border-white/10 px-4 py-3 text-sm">Your artist will go over a couple of your answers with you at the studio.</p>}
+      <button type="button" className="text-sm underline text-white/60" onClick={() => { setStage('answers'); setApproval(null); }}>← Back to my answers</button>
+
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">Please read and accept</h2>
         <div className="space-y-2">
@@ -446,6 +544,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
       </section>
 
       <Button type="submit" busy={busy} className="w-full py-3 text-base">Sign and submit</Button>
+      </>)}
     </form>
   );
 }

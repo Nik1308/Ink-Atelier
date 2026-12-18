@@ -45,6 +45,12 @@ export function clientApi(auth) {
     template: (type) => call(auth.kioskToken ? `/templates/${type}` : ''),
     products: (category) => call(`/products?category=${encodeURIComponent(category)}`),
     lookup: (phone) => call('/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) }),
+    check: (payload) => call('/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+    // Studio tablet only: the artist checks flagged answers with their PIN before the client signs.
+    ...(auth.kioskToken ? {
+      reviewers: () => call('/reviewers'),
+      approve: (payload) => call('/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+    } : {}),
     referrer: (phone) => call('/referrer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) }),
     verifyDetails: (phone, dateOfBirth) => call('/verify-details', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, dateOfBirth }) }),
     upload: (file) => {
