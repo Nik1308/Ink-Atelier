@@ -26,7 +26,7 @@ export async function guideMetadata(category, slug) {
   const f = await find(category, slug);
   if (!f) return {};
   const c = CATEGORIES[category];
-  const title = `${f.service.name} in HSR Layout, Bengaluru: ${inr(f.service.price)} | Ink Atelier`;
+  const title = `${f.service.name} in HSR Layout, Bengaluru${f.service.price > 0 ? `: ${inr(f.service.price)}` : ''} | Ink Atelier`;
   return { title, description: f.guide.answer, alternates: { canonical: `${c.path}/${slug}` }, openGraph: { title, description: f.guide.answer } };
 }
 
@@ -36,7 +36,7 @@ export default async function ServiceGuidePage({ category, slug }) {
   const { guide, service } = f;
   const c = CATEGORIES[category];
   const faqs = [
-    [`How much does a ${service.name.toLowerCase()} cost at Ink Atelier?`, `${inr(service.price)} including GST, paid at the studio by UPI, card or cash.${category === 'piercing' ? ' Decorative or gold jewellery is extra.' : ''}`],
+    [`How much does a ${service.name.toLowerCase()} cost at Ink Atelier?`, `${service.price > 0 ? `${inr(service.price)} including GST` : 'It depends on the design, size and placement; your artist quotes before you start'}, paid at the studio by UPI, card or cash.${category === 'piercing' ? ' Decorative or gold jewellery is extra.' : ''}`],
     [`How long does a ${service.name.toLowerCase()} take to heal?`, `Usually ${guide.healing}, though it varies from person to person. Follow the aftercare guide.`],
     ...c.faqs.filter(([q]) => /under 18|hurt|painful|gun/i.test(q)).slice(0, 2),
   ];
@@ -49,7 +49,7 @@ export default async function ServiceGuidePage({ category, slug }) {
         <p className="answer" style={{ fontSize: '1.12rem', color: 'var(--ink-2)', maxWidth: '62ch' }}>{guide.answer}</p>
         <table className="prices" style={{ maxWidth: 520, margin: '24px 0' }}>
           <tbody>
-            <tr><th scope="row">Price</th><td className="num">{inr(service.price)}</td></tr>
+            <tr><th scope="row">Price</th><td className="num">{service.price > 0 ? inr(service.price) : 'On consultation'}</td></tr>
             {service.durationMinutes && <tr><th scope="row">Appointment</th><td className="num">about {service.durationMinutes} min</td></tr>}
             <tr><th scope="row">Healing</th><td className="num">{guide.healing}</td></tr>
           </tbody>

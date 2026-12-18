@@ -18,7 +18,7 @@ export default function PriceTable({ services, linkGuides = true }) {
                 {guide ? <Link href={`${CATEGORIES[guide.category].path}/${slug}`}>{s.name}</Link> : s.name}
                 {s.durationMinutes ? <span className="muted small"> · about {s.durationMinutes} min</span> : null}
               </td>
-              <td className="num">{custom ? `from ${inr(s.price)}` : inr(s.price)}</td>
+              <td className="num">{!(s.price > 0) ? 'Price on consultation' : custom ? `from ${inr(s.price)}` : inr(s.price)}</td>
             </tr>
           );
         })}

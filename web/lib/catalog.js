@@ -28,6 +28,7 @@ export async function servicesIn(category) {
 
 /** Lowest price in a category, for "from ₹..." lines. */
 export async function fromPrice(category, kind = 'service') {
-  const list = (await getServices()).filter((s) => s.category === category && s.kind === kind);
+  // Services without a set price (quoted per design) aren't a starting price.
+  const list = (await getServices()).filter((s) => s.category === category && s.kind === kind && s.price > 0);
   return list.length ? Math.min(...list.map((s) => s.price)) : null;
 }

@@ -255,7 +255,9 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   const addItem = (id) => {
     const item = catalog.find((c) => String(c.id) === String(id));
     if (!item) return;
-    setLines((l) => [...l, { key: Date.now(), catalogItemId: item.id, name: item.name, description: '', unitPrice: String(Number(item.price)), quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct, employeeId: '' }]);
+    // A service without a set price (e.g. tattoo) is priced on the bill: it must be typed before issuing.
+    const quoted = item.kind === 'service' && !(Number(item.price) > 0);
+    setLines((l) => [...l, { key: Date.now(), catalogItemId: item.id, name: item.name, description: '', unitPrice: quoted ? '' : String(Number(item.price)), needsPrice: quoted, quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct, employeeId: '' }]);
   };
   const updateLine = (key, patch) => setLines((l) => l.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
@@ -334,7 +336,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
               placeholder="Search services and products"
               searchText={(i) => `${i.name} ${CATEGORY_LABEL[i.category] || i.category} ${i.sku || ''}`}
               subtitle={(i) => [CATEGORY_LABEL[i.category] || i.category, i.sku].filter(Boolean).join(' · ')}
-              meta={(i) => <>{rupees(i.price)}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
+              meta={(i) => <>{Number(i.price) > 0 ? rupees(i.price) : 'price on bill'}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
               onChange={(id) => { if (id) { addItem(id); setPickKey((k) => k + 1); } }}
             />
           </Label>}

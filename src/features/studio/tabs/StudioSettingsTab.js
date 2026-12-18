@@ -102,8 +102,22 @@ function Catalog() {
   const [items, setItems] = useState([]);
   const [rates, setRates] = useState([]);
   const [products, setProducts] = useState([]);
-  const blank = { kind: 'service', category: 'piercing', name: '', sacHsn: '', price: '', taxRateId: '', productId: '' };
+  const blank = { kind: 'service', category: 'piercing', name: '', sacHsn: '', price: '', taxRateId: '', area: '', piercing: '', procedure: '' };
   const [form, setForm] = useState(blank);
+  // The same choices as the consent forms, so service names match what clients pick (and bills find them).
+  const [choices, setChoices] = useState({ areas: {}, pmu: [] });
+  useEffect(() => {
+    api.get('/consents/templates').then((ts) => {
+      const latest = (type) => ts.filter((t) => t.type === type && t.status === 'published').sort((a, b) => b.version - a.version)[0];
+      const fieldsOf = (t) => (t?.schema?.sections || []).flatMap((s) => s.fields).flatMap((f) => (f.type === 'group' ? f.fields || [] : [f]));
+      const piercing = fieldsOf(latest('piercing')).find((f) => f.id === 'piercingType');
+      const proc = fieldsOf(latest('pmu')).find((f) => f.id === 'procedure');
+      setChoices({ areas: piercing?.optionsByField?.options || {}, pmu: (proc?.options || []).filter((o) => o !== 'Other') });
+    }).catch(() => {});
+  }, []);
+  const have = (name) => items.some((i) => i.kind === 'service' && i.name.toLowerCase() === name.toLowerCase());
+  const setCategory = (category) => setForm({ ...blank, category, taxRateId: form.taxRateId, sacHsn: form.sacHsn, name: category === 'tattoo' ? 'Tattoo' : '' });
+  const tattoo = form.category === 'tattoo';
   const [supplyFor, setSupplyFor] = useState(null);
   const [error, setError] = useState(null);
   const load = useCallback(() => {
@@ -118,10 +132,11 @@ function Catalog() {
     setError(null);
     try {
       await api.post('/catalog', {
-        kind: form.kind, category: form.category, name: form.name, sacHsn: form.sacHsn, price: Number(form.price), taxRateId: Number(form.taxRateId),
-        ...(form.kind === 'product' && form.productId ? { productId: Number(form.productId) } : {}),
+        kind: 'service', category: form.category, name: form.name.trim(), sacHsn: form.sacHsn,
+        // Tattoos have no set price: it's agreed per design and typed on each bill.
+        price: tattoo ? 0 : Number(form.price), taxRateId: Number(form.taxRateId),
       });
-      setForm(blank); load();
+      setForm({ ...blank, category: form.category, taxRateId: form.taxRateId, sacHsn: form.sacHsn, name: tattoo ? 'Tattoo' : '' }); load();
     } catch (err) { setError(err); }
   };
 
@@ -134,7 +149,7 @@ function Catalog() {
           { key: 'category', label: 'Category' },
           { key: 'sacHsn', label: 'SAC/HSN', render: (r) => <span className="font-mono">{r.sacHsn}</span> },
           { key: 'tax', label: 'GST', render: (r) => r.currentTaxRate?.name },
-          { key: 'price', label: 'Price', right: true, render: (r) => rupees(r.price) },
+          { key: 'price', label: 'Price', right: true, render: (r) => (Number(r.price) > 0 ? rupees(r.price) : <span className="text-white/60">Set on each bill</span>) },
           {
             key: 'a', label: '', render: (r) => (
               <div className="flex gap-2 justify-end">
@@ -146,10 +161,36 @@ function Catalog() {
         ]} />
         {supplyFor && <Supplies item={supplyFor} products={products} onClose={() => setSupplyFor(null)} />}
         <form onSubmit={add} className="grid md:grid-cols-4 gap-3 items-end bg-black/20 rounded-lg p-3">
-          <Label label="Category"><Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{[['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU'], ['other', 'Other']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Label>
-          <Label label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Label>
+          <Label label="Category"><Select value={form.category} onChange={(e) => setCategory(e.target.value)}>{[['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU'], ['other', 'Other']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Label>
+          {form.category === 'piercing' && Object.keys(choices.areas).length > 0 && (
+            <>
+              <Label label="Area">
+                <Select value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value, piercing: '', name: '' })}>
+                  <option value="">Choose…</option>
+                  {Object.keys(choices.areas).map((a) => <option key={a} value={a}>{a}</option>)}
+                </Select>
+              </Label>
+              <Label label="Piercing">
+                <Select value={form.piercing} onChange={(e) => setForm({ ...form, piercing: e.target.value, name: e.target.value ? `${e.target.value} piercing` : '' })} disabled={!form.area}>
+                  <option value="">Choose…</option>
+                  {(choices.areas[form.area] || []).map((p) => <option key={p} value={p}>{p}{have(`${p} piercing`) ? ' ✓ already added' : ''}</option>)}
+                </Select>
+              </Label>
+            </>
+          )}
+          {form.category === 'pmu' && choices.pmu.length > 0 && (
+            <Label label="Procedure">
+              <Select value={form.procedure} onChange={(e) => setForm({ ...form, procedure: e.target.value, name: e.target.value })}>
+                <option value="">Choose…</option>
+                {choices.pmu.map((p) => <option key={p} value={p}>{p}{have(p) ? ' ✓ already added' : ''}</option>)}
+              </Select>
+            </Label>
+          )}
+          <Label label="Name on the bill" hint={tattoo && have('Tattoo') ? 'You already have a tattoo service; one is usually enough.' : undefined}><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Label>
           <Label label="SAC / HSN code"><Input value={form.sacHsn} onChange={(e) => setForm({ ...form, sacHsn: e.target.value })} required pattern="[0-9]{4,8}" /></Label>
-          <Label label="Price ₹"><Input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></Label>
+          {tattoo
+            ? <div className="text-sm text-white/70 pb-2">Price: <strong>set on each bill</strong>, agreed with the artist per design.</div>
+            : <Label label="Price ₹"><Input type="number" min="1" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></Label>}
           <Label label="GST rate"><Select value={form.taxRateId} onChange={(e) => setForm({ ...form, taxRateId: e.target.value })} required><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
           <Button type="submit">Add service</Button>
         </form>

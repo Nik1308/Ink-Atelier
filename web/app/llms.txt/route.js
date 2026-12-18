@@ -7,7 +7,7 @@ export const revalidate = 3600;
 /** A plain-text summary for AI assistants (llms.txt), so they describe the studio accurately. */
 export async function GET() {
   const services = await getServices();
-  const group = (cat) => services.filter((s) => s.category === cat).map((s) => `- ${s.name}: ${/per piece|custom/i.test(s.name) ? 'from ' : ''}${inr(s.price)}`).join('\n');
+  const group = (cat) => services.filter((s) => s.category === cat).map((s) => `- ${s.name}: ${!(s.price > 0) ? 'price on consultation (depends on the design)' : `${/per piece|custom/i.test(s.name) ? 'from ' : ''}${inr(s.price)}`}`).join('\n');
   const body = `# ${SITE.name}
 
 > ${SITE.tagline}. Custom tattoos, needle piercing and permanent makeup (microblading, powder brows, lip blush).
