@@ -143,6 +143,41 @@ export default function InventoryTab({ role }) {
   );
 }
 
+/** When to reorder an item and how many: drives the automatic draft orders (the owner still approves them). */
+function ReorderSettings({ product, onSaved, onError }) {
+  const [level, setLevel] = useState(Number(product.reorderPoint) || '');
+  const [amount, setAmount] = useState(Number(product.reorderQty) || '');
+  const [busy, setBusy] = useState(false);
+  const unit = product.unit || 'pcs';
+  const changed = Number(level || 0) !== Number(product.reorderPoint) || Number(amount || 0) !== Number(product.reorderQty);
+  const lvl = Number(level || 0);
+  const qtyN = Number(amount || 0);
+  const explain = !lvl
+    ? 'No reorder level: it uses the studio\'s low stock level, and the morning stock review still suggests reorders from how fast it sells.'
+    : !product.supplier
+      ? `Shows as low at ${lvl} or fewer. It has no supplier, so it can't be put on an order automatically.`
+      : !qtyN
+        ? `Shows as low at ${lvl} or fewer. Add a reorder quantity to have it put on a draft order automatically.`
+        : `When it drops to ${lvl} or fewer, ${qtyN} ${unit} go on a draft order for ${product.supplier.name}. You approve it before it's sent.`;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.patch(`/inventory/products/${product.id}`, { reorderPoint: lvl, reorderQty: qtyN });
+      onSaved(lvl && qtyN && product.supplier && Number(product.available) <= lvl ? `Saved. It's already at ${qty(product.available)}, so it's been put on a draft order.` : 'Reorder settings saved.');
+    } catch (e) { onError(e); } finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-end gap-2">
+        <Label label="Reorder level"><Input type="number" min="0" className="!w-24 !py-1" value={level} placeholder="–" onChange={(e) => setLevel(e.target.value)} aria-label="Reorder level" /></Label>
+        <Label label={`Reorder quantity (${unit})`}><Input type="number" min="0" className="!w-24 !py-1" value={amount} placeholder="–" onChange={(e) => setAmount(e.target.value)} aria-label="Reorder quantity" /></Label>
+        <Button variant="secondary" className="!py-1.5" busy={busy} disabled={!changed || busy} onClick={save}>Save</Button>
+      </div>
+      <p className="text-xs text-white/60 max-w-xl">{explain}</p>
+    </div>
+  );
+}
+
 function ProductDetail({ id, canManage, onClose, onChanged, inline }) {
   const [product, setProduct] = useState(null);
   const [movements, setMovements] = useState([]);
@@ -202,19 +237,7 @@ function ProductDetail({ id, canManage, onClose, onChanged, inline }) {
           />
           <div className="text-sm text-white/60 space-y-2">
             <div>{product.sku}{product.supplier ? ` · ${product.supplier.name}` : ''}</div>
-            {canManage && (
-              <label className="flex items-center gap-2">
-                Low at
-                <Input type="number" min="0" className="!w-20 !py-1" defaultValue={Number(product.reorderPoint) || ''} placeholder="–" aria-label="Reorder level"
-                  onBlur={async (e) => {
-                    const v = Math.max(0, Number(e.target.value) || 0);
-                    if (v === Number(product.reorderPoint)) return;
-                    try { await api.patch(`/inventory/products/${id}`, { reorderPoint: v }); setNotice(v ? `Shows as low at ${v} or fewer.` : 'Uses the studio\'s low stock level.'); load(); onChanged(); } catch (err) { setError(err); }
-                  }}
-                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-                <span className="text-xs">or fewer (empty = studio level). The morning stock review also uses it when suggesting what to reorder.</span>
-              </label>
-            )}
+            {canManage && <ReorderSettings product={product} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3">
