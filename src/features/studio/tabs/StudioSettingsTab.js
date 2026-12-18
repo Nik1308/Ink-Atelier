@@ -14,6 +14,7 @@ export default function StudioSettingsTab() {
       <LoyaltyRules />
       <WhatsAppSettings />
       <AssistantSettings />
+      <SummarySettings />
     </div>
   );
 }
@@ -201,6 +202,7 @@ function StockItems() {
   const blank = { sku: '', name: '', category: 'jewelry', unit: 'pcs', trackLots: false, reorderPoint: '', reorderQty: '', supplierId: '' };
   const [form, setForm] = useState(blank);
   const [supplier, setSupplier] = useState('');
+  const [leadTime, setLeadTime] = useState('7');
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const load = useCallback(() => api.get('/inventory/suppliers').then(setSuppliers).catch(setError), []);
@@ -221,7 +223,7 @@ function StockItems() {
   };
   const addSupplier = async (e) => {
     e.preventDefault();
-    try { await api.post('/inventory/suppliers', { name: supplier }); setSupplier(''); load(); } catch (err) { setError(err); }
+    try { await api.post('/inventory/suppliers', { name: supplier, leadTimeDays: Number(leadTime) || 7 }); setSupplier(''); setLeadTime('7'); load(); } catch (err) { setError(err); }
   };
   return (
     <Panel title="Stock items and suppliers">
@@ -242,6 +244,7 @@ function StockItems() {
         </form>
         <form onSubmit={addSupplier} className="flex gap-2 items-end">
           <Label label="New supplier"><Input value={supplier} onChange={(e) => setSupplier(e.target.value)} required /></Label>
+          <Label label="Delivery takes (days)"><Input className="!w-24" type="number" min="1" max="90" value={leadTime} onChange={(e) => setLeadTime(e.target.value)} /></Label>
           <Button type="submit" variant="secondary">Add supplier</Button>
         </form>
       </div>
@@ -455,6 +458,40 @@ function AssistantSettings() {
           <Textarea rows={10} value={s.knowledge} onChange={(e) => setS({ ...s, knowledge: e.target.value })} placeholder={'e.g.\nParking: pay-and-park on 12th Main.\nWe use ASTM F136 implant-grade titanium for all initial piercings.\nTouch-ups for tattoos are free within 3 months.'} />
         </Label>
         <Button type="submit">Save assistant settings</Button>
+      </form>
+    </Panel>
+  );
+}
+
+function SummarySettings() {
+  const [s, setS] = useState(null);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  useEffect(() => { api.get('/agents/digest/settings').then(setS).catch(setError); }, []);
+  if (!s) return <ErrorBox error={error} />;
+  const save = async (e) => {
+    e.preventDefault();
+    try {
+      setS(await api.put('/agents/digest/settings', { enabled: s.enabled, sendHour: Number(s.sendHour), aiHighlights: s.aiHighlights, ...(s.phone ? { phone: s.phone } : {}) }));
+      setNotice('Saved.');
+    } catch (err) { setError(err); }
+  };
+  const sendNow = async () => {
+    try { await api.post('/agents/digest/send-now'); setNotice(s.phone ? 'Summary sent to WhatsApp.' : 'Summary updated. Add your number to get it on WhatsApp.'); } catch (err) { setError(err); }
+  };
+  return (
+    <Panel title="Morning summary">
+      <form onSubmit={save} className="space-y-3">
+        <ErrorBox error={error} />
+        {notice && <Notice>{notice}</Notice>}
+        <p className="text-sm text-white/60">Every morning: yesterday's takings, today's appointments, and what needs you (unconfirmed bookings, chats, consent reviews, orders to approve, expiring stock, payroll). It also appears at the top of the Dashboard.</p>
+        <div className="flex flex-wrap gap-4 items-end">
+          <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} /> Send it</label>
+          <Label label="Your WhatsApp number"><Input type="tel" value={s.phone || ''} onChange={(e) => setS({ ...s, phone: e.target.value })} placeholder="98xxxxxxxx" /></Label>
+          <Label label="At (India time)"><Select className="!w-28" value={s.sendHour} onChange={(e) => setS({ ...s, sendHour: e.target.value })}>{[6, 7, 8, 9, 10, 11].map((h) => <option key={h} value={h}>{h}:00 am</option>)}</Select></Label>
+          <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.aiHighlights} onChange={(e) => setS({ ...s, aiHighlights: e.target.checked })} /> Add a short AI-written note</label>
+        </div>
+        <div className="flex gap-2"><Button type="submit">Save</Button><Button variant="secondary" onClick={sendNow}>Send today's summary now</Button></div>
       </form>
     </Panel>
   );

@@ -73,6 +73,8 @@ export default function InventoryTab({ role }) {
         />
       </Panel>
 
+      {canManage && <StockReview onRan={load} />}
+
       {selected && <ProductDetail id={selected} canManage={canManage} onClose={() => setSelected(null)} onChanged={load} />}
 
       <ReceiveDelivery products={products} orders={orders} onDone={load} />
@@ -287,6 +289,52 @@ function PurchaseOrders({ orders, isOwner, onChanged }) {
           },
         ]}
       />
+    </Panel>
+  );
+}
+
+/** The daily stock review: what to reorder and why, lots likely to expire, and stock missing at counts. */
+function StockReview({ onRan }) {
+  const [review, setReview] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.get('/agents/inventory/latest').then(setReview).catch(setError); }, []);
+  const run = async () => {
+    setBusy(true);
+    try { setReview(await api.post('/agents/inventory/run')); onRan(); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Panel title="Stock review" actions={<Button variant="secondary" busy={busy} onClick={run}>Review now</Button>}>
+      <div className="space-y-4 text-sm">
+        <ErrorBox error={error} />
+        {!review && <p className="text-white/60">Runs every morning before the owner's summary. Click "Review now" to run it.</p>}
+        {review && (
+          <>
+            <p className="text-white/50 text-xs">Last run {new Date(review.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}. Suggestions go into draft purchase orders below; nothing is ordered until approved.</p>
+            {review.suggestions.length === 0 && <p>Stock covers the next delivery cycle. Nothing to reorder.</p>}
+            {review.suggestions.length > 0 && (
+              <DataTable rows={review.suggestions.map((x) => ({ ...x, id: x.productId }))} columns={[
+                { key: 'name', label: 'Item' },
+                { key: 'qty', label: 'Order', right: true, render: (r) => r.suggestQty },
+                { key: 'why', label: 'Why', render: (r) => <span className="text-white/70">{r.reason}</span> },
+                { key: 'po', label: 'Draft order', render: (r) => r.poNumber || <Badge tone="warn">No supplier set</Badge> },
+              ]} />
+            )}
+            {review.expiryRisks.length > 0 && (
+              <div>
+                <h3 className="font-semibold mb-1">May expire before use</h3>
+                <ul className="list-disc pl-5 space-y-0.5">{review.expiryRisks.map((r) => <li key={r.lotNo + r.productId}>{r.product}, lot {r.lotNo}: about {r.likelyLeftOver} unused by {day(r.expiry)}. Use this lot first and hold off reordering.</li>)}</ul>
+              </div>
+            )}
+            {review.shrinkage.length > 0 && (
+              <div>
+                <h3 className="font-semibold mb-1">Missing at counts (last 60 days)</h3>
+                <ul className="list-disc pl-5 space-y-0.5">{review.shrinkage.map((r) => <li key={r.productId}>{r.name}: {r.missing} missing against {r.used} used ({r.pct}%)</li>)}</ul>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </Panel>
   );
 }

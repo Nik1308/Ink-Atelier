@@ -18,6 +18,7 @@ import StudioSettingsTab from '../../studio/tabs/StudioSettingsTab';
 import StaffTab from '../../studio/tabs/StaffTab';
 import AppointmentsTab from '../../studio/tabs/AppointmentsTab';
 import InboxTab from '../../studio/tabs/InboxTab';
+import MorningSummary from '../../studio/components/MorningSummary';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
@@ -51,6 +52,8 @@ const AdminPage = () => {
 
   // (1) Always at top level — runs after allowedTabs is calculated
   useEffect(() => {
+    // Wait for the user's role; before it loads, every role looks unknown and the page would jump to Forms.
+    if (!userData) return;
     if (!allowedTabs.includes(activeTab)) {
       setActiveTab(allowedTabs[0]);
     }
@@ -103,7 +106,7 @@ const AdminPage = () => {
       <div className="min-h-screen bg-gradient-to-br from-black via-gray-900 to-white pb-10">
         <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} />
         <div className="pt-20 max-w-7xl mx-auto px-2 sm:px-6">
-          {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <DashboardTab />}
+          {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <><MorningSummary /><DashboardTab /></>}
           {activeTab === 'leads' && allowedTabs.includes('leads') && <LeadsTab />}
           {activeTab === 'customers' && allowedTabs.includes('customers') && <CustomersTab />}
           {activeTab === 'consents' && allowedTabs.includes('consents') && <ConsentsTab />}
