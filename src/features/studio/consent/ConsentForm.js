@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { prepareImageForUpload } from '../../../shared/utils/imageUpload';
 import { Button, ErrorBox, Input, Label, Select, Textarea } from '../components/ui';
-import PhoneInput from '../components/PhoneInput';
+import PhoneInput, { phoneLooksValid } from '../components/PhoneInput';
 import { todayIndia } from '../api';
 import SignaturePad from './SignaturePad';
 
@@ -63,7 +63,16 @@ function YesNo({ value, onChange, name }) {
  */
 export default function ConsentForm({ template, client, initialClient = {}, returning = null, onNotMe, serviceDate, artistName, onDone }) {
   const schema = template.schema;
-  const [person, setPerson] = useState({ name: '', phone: '', dateOfBirth: '', email: '', address: '', heardAboutUs: '', referralPhone: '', ...initialClient });
+  const [person, setPerson] = useState({ name: '', phone: '', dateOfBirth: '', email: '', address: '', heardAboutUs: '', referralPhone: '', referralName: '', ...initialClient });
+  // Who the friend's number belongs to (first name and initial), so the client can see it's the right person.
+  const [friend, setFriend] = useState(null); // null | 'checking' | { found, name } | { error }
+  useEffect(() => {
+    const p = person.referralPhone;
+    if (person.heardAboutUs !== 'friend-recommendation' || !p || !phoneLooksValid(p) || !client.referrer) { setFriend(null); return undefined; }
+    setFriend('checking');
+    const t = setTimeout(() => client.referrer(p).then(setFriend).catch((e) => setFriend({ error: e.message })), 500);
+    return () => clearTimeout(t);
+  }, [person.referralPhone, person.heardAboutUs, client]);
   const [answers, setAnswers] = useState({});
   const [acks, setAcks] = useState([]);
   // Ticked by default at the studio's request; the client can untick any of them before signing.
@@ -364,9 +373,19 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
               </Select>
             </Label>
             {person.heardAboutUs === 'friend-recommendation' && (
-              <Label label="Your friend's mobile number" hint="If they're already a client of ours, you both get referral points after your visit.">
-                <PhoneInput value={person.referralPhone} onChange={(v) => setPerson({ ...person, referralPhone: v })} required />
-              </Label>
+              <div className="space-y-2">
+                <Label label="Your friend's mobile number" hint="If they're already a client of ours, you both get referral points after your visit.">
+                  <PhoneInput value={person.referralPhone} onChange={(v) => setPerson({ ...person, referralPhone: v })} />
+                </Label>
+                {friend === 'checking' && <p className="text-sm text-white/60">Looking them up…</p>}
+                {friend?.found && <p className="text-sm text-emerald-300">✓ {friend.name} is a client of ours. Not them? Check the number.</p>}
+                {(friend?.found === false || friend?.error) && (
+                  <div className="rounded-lg border border-amber-300/30 bg-amber-400/10 p-3 space-y-2">
+                    <p className="text-sm text-amber-100">{friend.error || "We couldn't find a client with this number. Try another number your friend uses, or just type their name."}</p>
+                    <Label label="Your friend's name (optional)"><Input value={person.referralName} maxLength={80} onChange={(e) => setPerson({ ...person, referralName: e.target.value })} /></Label>
+                  </div>
+                )}
+              </div>
             )}
           </>
         )}

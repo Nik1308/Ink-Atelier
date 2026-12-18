@@ -9,6 +9,8 @@ const when = (d) => (d ? day(iso(d)) : '–');
 const STATUS = { booked: 'Booked', confirmed: 'Confirmed', checked_in: 'Arrived', completed: 'Done', cancelled: 'Cancelled', no_show: 'No-show' };
 
 /** Every client: search, add, and one profile with their whole history (new and old system). */
+const HEARD = { 'social-media': 'Social media', 'google-search': 'Google search', 'friend-recommendation': 'Friend or family', 'walk-in': 'Walk-in', 'online-advertisement': 'Online advertisement', other: 'Other' };
+
 export default function ClientsTab({ role }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
@@ -142,6 +144,13 @@ function ClientProfile({ id, role, onBack }) {
             <p className="text-sm text-white/70">
               {formatPhone(c.phone)}{c.email ? ` · ${c.email}` : ''}{c.dateOfBirth ? ` · born ${when(c.dateOfBirth)}` : ''} · WhatsApp: {c.whatsappOptIn ? 'agreed' : c.whatsappOptIn === false ? 'opted out' : 'not asked'} · client since {when(c.createdAt)}
             </p>
+            {c.heardAboutUs && (
+              <p className="text-sm text-white/70">
+                Heard about us: {HEARD[c.heardAboutUs] || c.heardAboutUs}
+                {c.referredBy && <> · referred by <strong className="text-white">{c.referredBy.name}</strong></>}
+                {!c.referredBy && c.referralNote && <> · said their friend is “{c.referralNote}” (not matched to a client)</>}
+              </p>
+            )}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <Stat label="Spent (all time)" value={rupees(p.totals.spent)} />
               <Stat label="Visits" value={p.totals.visits} />
