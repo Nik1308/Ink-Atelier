@@ -4,6 +4,7 @@ import { getUserData, clearAuthData } from '../../../shared/utils/auth';
 import { SEO } from '../../../shared/components/ui';
 import AdminNav from '../components/AdminNav';
 import BillingTab from '../../studio/tabs/BillingTab';
+import AccountantTab from '../../studio/tabs/AccountantTab';
 import InventoryTab from '../../studio/tabs/InventoryTab';
 import SupplierBills, { Suppliers } from '../../studio/components/SupplierBills';
 import ConsentReviewTab from '../../studio/tabs/ConsentReviewTab';
@@ -23,7 +24,7 @@ import '../../studio/theme-light.css';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
-  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'staff', 'ads', 'search', 'old-records', 'settings'],
+  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'accountant', 'staff', 'ads', 'search', 'old-records', 'settings'],
   manager: ['inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'old-records'],
   front_desk: ['inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory'],
   artist: ['appointments', 'consent-forms', 'inventory'],
@@ -127,6 +128,7 @@ const AdminPage = () => {
           {activeTab === 'appointments' && allowedTabs.includes('appointments') && <AppointmentsTab role={userData?.role} />}
           {activeTab === 'billing' && allowedTabs.includes('billing') && <BillingTab role={userData?.role} />}
           {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}
+          {activeTab === 'accountant' && allowedTabs.includes('accountant') && <AccountantTab />}
           {activeTab === 'supplier-bills' && allowedTabs.includes('supplier-bills') && <div className="space-y-6"><SupplierBills /><Suppliers /></div>}
           {activeTab === 'follow-ups' && allowedTabs.includes('follow-ups') && <FollowUpsTab role={userData?.role} />}
           {activeTab === 'ads' && allowedTabs.includes('ads') && <AdsTab />}
