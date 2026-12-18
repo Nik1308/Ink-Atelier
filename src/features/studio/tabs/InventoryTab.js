@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
+import SupplierBills from '../components/SupplierBills';
 
 const CATEGORY = { jewelry: 'Jewelry', needle: 'Needles', ink: 'Ink', pmu_pigment: 'PMU pigment', consumable: 'Consumables', aftercare: 'Aftercare' };
 const REASON = { receipt: 'Delivery', sale: 'Sold', service_use: 'Used in service', adjustment: 'Adjustment', wastage: 'Wastage', return: 'Return', count: 'Count correction', cancellation: 'Invoice cancelled' };
@@ -54,11 +55,13 @@ export default function InventoryTab({ role }) {
         </Panel>
       )}
 
+      {canManage && <SupplierBills onAdded={load} />}
+
       <Panel title="Stock">
         <DataTable
           rows={products}
           onRowClick={(r) => setSelected(r.id)}
-          empty="No stock items yet. Add them in Settings, then record a delivery below."
+          empty="No stock items yet. Upload a supplier bill above, or add items in Settings and record a delivery below."
           columns={[
             { key: 'name', label: 'Item', render: (r) => <><div>{r.name}</div><div className="text-xs text-white/50 font-mono">{r.sku}</div></> },
             { key: 'category', label: 'Type', render: (r) => CATEGORY[r.category] },

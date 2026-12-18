@@ -1,0 +1,315 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { API_BASE_URL } from '../../../shared/api/endpoints';
+import { getAuthToken } from '../../../shared/utils/auth';
+import { api, day, openSignedLink, rupees } from '../api';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from './ui';
+
+const STATUS = { review: ['Checking', 'warn'], added: ['Added to stock', 'ok'], discarded: ['Discarded', 'neutral'] };
+const DOC = { invoice: 'Invoice', quotation: 'Quotation', delivery_note: 'Delivery note', other: 'Bill' };
+const PER_PAGE = 25;
+const roundUp = (cost, times, step) => Math.max(step || 1, Math.ceil((cost * times) / (step || 1) - 1e-9) * (step || 1));
+const n = (v) => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+
+/**
+ * Supplier bills on Stock (owner and manager): upload a bill, Claude reads every line, you check and set client
+ * prices, then it's added to stock in one go. Prices on the bill are what the studio pays.
+ */
+export default function SupplierBills({ onAdded }) {
+  const [list, setList] = useState({ total: 0, rows: [] });
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState(null); // bill being checked
+  const [files, setFiles] = useState([]);
+  const [scanning, setScanning] = useState(false);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const load = useCallback(() => api.get(`/inventory/bills?page=${page}`).then(setList).catch(setError), [page]);
+  useEffect(() => { load(); }, [load]);
+
+  const scan = async (e) => {
+    e.preventDefault();
+    if (!files.length) return;
+    setError(null); setNotice(null); setScanning(true);
+    const form = new FormData();
+    files.forEach((f) => form.append('file', f));
+    try {
+      const res = await fetch(`${API_BASE_URL}/inventory/bills/scan`, { method: 'POST', headers: { Authorization: `Bearer ${getAuthToken()}` }, body: form });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error([].concat(body.message || `Couldn't read the bill (${res.status})`).join('\n'));
+      setOpen(body);
+      setFiles([]);
+      e.target.reset?.();
+      load();
+    } catch (err) { setError(err); } finally { setScanning(false); }
+  };
+
+  const openBill = async (id) => { setError(null); try { setOpen(await api.get(`/inventory/bills/${id}`)); } catch (e) { setError(e); } };
+
+  if (open) {
+    return (
+      <BillReview
+        bill={open}
+        onClose={() => { setOpen(null); load(); }}
+        onDone={(msg) => { setOpen(null); setNotice(msg); load(); onAdded?.(); }}
+      />
+    );
+  }
+
+  const pages = Math.max(1, Math.ceil(list.total / 10));
+  return (
+    <Panel title="Supplier bills">
+      <div className="space-y-4">
+        <ErrorBox error={error} />
+        {notice && <Notice>{notice}</Notice>}
+        <form onSubmit={scan} className="rounded-xl border border-dashed border-white/20 p-4 space-y-3">
+          <p className="text-sm text-white/70">
+            Upload a supplier's bill (PDF, or photos of each page). It's read line by line; you check it and set client prices before anything is added to stock.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" aria-label="Bill file"
+              onChange={(e) => setFiles([...e.target.files])}
+              className="text-sm file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-white/10 file:text-white hover:file:bg-white/20"
+            />
+            <Button type="submit" busy={scanning} disabled={!files.length || scanning}>{scanning ? 'Reading the bill…' : 'Scan bill'}</Button>
+          </div>
+          {scanning && <p className="text-sm text-white/60">A long bill takes a minute or two. Keep this page open.</p>}
+        </form>
+
+        <DataTable
+          rows={list.rows}
+          onRowClick={(r) => openBill(r.id)}
+          empty="No bills uploaded yet."
+          columns={[
+            { key: 'createdAt', label: 'Uploaded', render: (r) => day(r.createdAt) },
+            { key: 'supplier', label: 'Supplier', render: (r) => r.supplierName },
+            { key: 'billNo', label: 'Bill', render: (r) => [r.billNo, r.billDate && day(r.billDate)].filter(Boolean).join(' · ') },
+            { key: 'total', label: 'Bill total', right: true, render: (r) => (r.billTotal ? rupees(r.billTotal) : '') },
+            { key: 'status', label: 'Status', render: (r) => <><Badge tone={STATUS[r.status][1]}>{STATUS[r.status][0]}</Badge>{r.result && <span className="ml-2 text-xs text-white/60">{n(r.result.units)} pcs{r.result.newItems ? `, ${r.result.newItems} new items` : ''}</span>}</> },
+          ]}
+        />
+        {pages > 1 && (
+          <div className="flex items-center gap-2 text-sm text-white/70">
+            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</Button>
+            <span>Page {page} of {pages}</span>
+            <Button variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page">›</Button>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function BillReview({ bill, onClose, onDone }) {
+  const editable = bill.status === 'review';
+  const [head, setHead] = useState({ supplierName: bill.supplierName, billNo: bill.billNo || '', billDate: bill.billDate || '' });
+  const [rule, setRule] = useState({ times: bill.settings.priceMultiplier, step: bill.settings.roundTo });
+  const [tax, setTax] = useState({ taxRateId: bill.settings.newItemTaxRateId || '', hsn: bill.settings.newItemHsn || '7117' });
+  const [rows, setRows] = useState(() => bill.lines.map((l) => ({
+    ...l, include: true, quantity: l.quantity, unitCost: l.unitCost,
+    name: l.suggested?.name || '', clientPrice: l.suggested?.clientPrice ?? '',
+  })));
+  const [show, setShow] = useState('all');
+  const [page, setPage] = useState(1);
+  const [allowDuplicate, setAllowDuplicate] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const issueLines = useMemo(() => new Set(bill.issues.map((i) => i.lineNo).filter((x) => x != null)), [bill.issues]);
+  const filters = {
+    all: ['All', () => true],
+    new: ['New items', (r) => !r.match],
+    stock: ['Already in stock', (r) => r.match],
+    look: ['Needs a look', (r) => issueLines.has(r.lineNo) || r.unclear],
+  };
+  const shown = rows.filter(filters[show][1]);
+  const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
+  const current = Math.min(page, pages);
+  const set = (index, patch) => setRows((rs) => rs.map((r) => (r.index === index ? { ...r, ...patch } : r)));
+
+  const chosen = rows.filter((r) => r.include);
+  const totals = {
+    lines: chosen.length,
+    units: chosen.reduce((s, r) => s + Number(r.quantity || 0), 0),
+    cost: chosen.reduce((s, r) => s + Number(r.quantity || 0) * Number(r.unitCost || 0), 0),
+    newItems: new Set(chosen.filter((r) => !r.match).map((r) => r.suggested.sku)).size,
+  };
+  const applyRule = () => setRows((rs) => rs.map((r) => (r.match ? r : { ...r, clientPrice: roundUp(Number(r.unitCost), Number(rule.times), Number(rule.step)) })));
+
+  const add = async () => {
+    setBusy(true); setError(null);
+    try {
+      // Remember the pricing rule and GST for next time.
+      await api.put('/inventory/bill-settings', { priceMultiplier: Number(rule.times), roundTo: Number(rule.step), ...(tax.taxRateId ? { newItemTaxRateId: Number(tax.taxRateId) } : {}), newItemHsn: tax.hsn });
+      const res = await api.post(`/inventory/bills/${bill.id}/add`, {
+        supplierName: head.supplierName.trim(), billNo: head.billNo.trim() || null, billDate: head.billDate || null, allowDuplicate,
+        taxRateId: tax.taxRateId ? Number(tax.taxRateId) : undefined, hsn: tax.hsn,
+        lines: rows.map((r) => ({
+          index: r.index, include: r.include, quantity: Number(r.quantity), unitCost: Number(r.unitCost),
+          productId: r.match?.productId ?? null, name: r.match ? undefined : r.name, clientPrice: r.match ? undefined : Number(r.clientPrice),
+        })),
+      });
+      onDone(`Added to stock: ${n(res.units)} pieces over ${res.lines} lines (${rupees(res.cost)} at cost)${res.newItems ? `, ${res.newItems} new items now on sale in Billing` : ''}.`);
+    } catch (e) { setError(e); setConfirming(false); } finally { setBusy(false); }
+  };
+
+  const discard = async () => {
+    if (!window.confirm('Discard this scan? Nothing has been added to stock.')) return;
+    try { await api.post(`/inventory/bills/${bill.id}/discard`); onClose(); } catch (e) { setError(e); }
+  };
+
+  const issuesGeneral = bill.issues.filter((i) => i.lineNo == null);
+  return (
+    <Panel
+      title={editable ? 'Check the bill before adding to stock' : `Bill ${bill.billNo || ''} · ${bill.supplierName}`}
+      actions={<div className="flex gap-2">
+        {bill.files.length > 0 && <Button variant="secondary" onClick={() => openSignedLink(`/inventory/bills/${bill.id}/files/0`)}>Open bill</Button>}
+        <Button variant="secondary" onClick={onClose}>Back</Button>
+      </div>}
+    >
+      <div className="space-y-4">
+        <ErrorBox error={error} />
+        {!editable && bill.result && (
+          <Notice>Added {day(bill.addedAt)}: {n(bill.result.units)} pieces over {bill.result.lines} lines, {rupees(bill.result.cost)} at cost{bill.result.newItems ? `, ${bill.result.newItems} new items` : ''}.</Notice>
+        )}
+
+        <div className="flex flex-wrap gap-3 items-end">
+          <Label label="Supplier" className="min-w-[14rem]">
+            <Input value={head.supplierName} disabled={!editable} onChange={(e) => setHead({ ...head, supplierName: e.target.value })} />
+          </Label>
+          {editable && bill.newSupplier && <Badge tone="info">New supplier</Badge>}
+          <Label label="Bill no."><Input className="!w-32" value={head.billNo} disabled={!editable} onChange={(e) => setHead({ ...head, billNo: e.target.value })} /></Label>
+          <Label label="Bill date"><Input type="date" className="!w-44" value={head.billDate} disabled={!editable} onChange={(e) => setHead({ ...head, billDate: e.target.value })} /></Label>
+          <div className="text-sm text-white/70 pb-2">
+            {DOC[bill.documentType] || 'Bill'}{bill.billTotal != null && <> · total {rupees(bill.billTotal)}</>}{bill.taxTotal ? <> (GST {rupees(bill.taxTotal)})</> : null}
+          </div>
+        </div>
+
+        {editable && bill.duplicateOf && (
+          <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm space-y-2">
+            <p>Bill {bill.billNo} from {bill.supplierName} was already added to stock on {day(bill.duplicateOf.addedAt)}.</p>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={allowDuplicate} onChange={(e) => setAllowDuplicate(e.target.checked)} /> This is a different delivery; add it anyway</label>
+          </div>
+        )}
+        {editable && (issuesGeneral.length > 0 || bill.notes) && (
+          <div className="rounded-xl border border-white/15 bg-white/5 p-3 text-sm space-y-1">
+            {issuesGeneral.map((i) => <p key={i.message}>⚠ {i.message}</p>)}
+            {bill.notes && <p className="text-white/60">Note from the scan: {bill.notes}</p>}
+          </div>
+        )}
+
+        {editable && totals.newItems > 0 && (
+          <div className="rounded-xl border border-white/10 p-3 flex flex-wrap gap-3 items-end">
+            <Label label="Client price = cost ×"><Input type="number" min="1" step="0.1" className="!w-24" value={rule.times} onChange={(e) => setRule({ ...rule, times: e.target.value })} /></Label>
+            <Label label="Rounded up to ₹"><Input type="number" min="1" className="!w-24" value={rule.step} onChange={(e) => setRule({ ...rule, step: e.target.value })} /></Label>
+            <Button variant="secondary" onClick={applyRule}>Apply to new items</Button>
+            <span className="flex-1" />
+            <Label label="GST for new items">
+              <Select className="!w-40" value={tax.taxRateId} onChange={(e) => setTax({ ...tax, taxRateId: e.target.value })}>
+                <option value="">Choose…</option>
+                {bill.taxRates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </Select>
+            </Label>
+            <Label label="HSN"><Input className="!w-28" value={tax.hsn} onChange={(e) => setTax({ ...tax, hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
+          {Object.entries(filters).map(([k, [label, fn]]) => (
+            <button key={k} type="button" aria-pressed={show === k} onClick={() => { setShow(k); setPage(1); }}
+              className={`px-3 py-1.5 rounded-lg text-sm border ${show === k ? 'bg-white text-black border-white' : 'bg-white/5 border-white/15 hover:bg-white/15'}`}>
+              {label} ({rows.filter(fn).length})
+            </button>
+          ))}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-white/60 text-left">
+              <tr>
+                {editable && <th className="p-2 w-8"><span className="sr-only">Add</span></th>}
+                <th className="p-2">#</th>
+                <th className="p-2 min-w-[18rem]">Item</th>
+                <th className="p-2 text-right">Qty</th>
+                <th className="p-2 text-right">Cost each</th>
+                <th className="p-2 text-right">Client price</th>
+                <th className="p-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.slice((current - 1) * PER_PAGE, current * PER_PAGE).map((r) => {
+                const flagged = issueLines.has(r.lineNo) || r.unclear;
+                const lineIssues = bill.issues.filter((i) => i.lineNo != null && i.lineNo === r.lineNo);
+                return (
+                  <tr key={r.index} className={`border-t border-white/10 align-top ${r.include ? '' : 'opacity-50'}`}>
+                    {editable && <td className="p-2"><input type="checkbox" aria-label={`Add line ${r.lineNo ?? r.index + 1}`} checked={r.include} onChange={(e) => set(r.index, { include: e.target.checked })} /></td>}
+                    <td className="p-2 text-white/60">{r.lineNo ?? r.index + 1}</td>
+                    <td className="p-2 space-y-1">
+                      {r.match ? (
+                        <>
+                          <div>{r.match.name}</div>
+                          <div className="text-xs text-white/60"><Badge tone="ok">In stock: {n(r.match.inStock)}</Badge>{r.match.lastCost != null && Number(r.match.lastCost) !== Number(r.unitCost) && <span className="ml-2">last cost {rupees(r.match.lastCost)}</span>}</div>
+                        </>
+                      ) : editable ? (
+                        <>
+                          <Input value={r.name} aria-label="Item name" onChange={(e) => set(r.index, { name: e.target.value })} />
+                          <div className="text-xs text-white/50"><Badge tone="info">New item</Badge> <span className="font-mono ml-1">{r.suggested.sku}</span></div>
+                        </>
+                      ) : <div>{r.name}</div>}
+                      <div className="text-xs text-white/50">Bill: {[r.styleNo && `style ${r.styleNo}`, r.description, r.colour, r.size, r.metal].filter(Boolean).join(' · ')}</div>
+                      {flagged && (
+                        <div className="text-xs text-amber-300">⚠ {[...lineIssues.map((i) => i.message), ...(r.unclear && !lineIssues.length ? [r.unclear] : [])].join(' ')}</div>
+                      )}
+                    </td>
+                    <td className="p-2 text-right">
+                      {editable ? <Input type="number" min="0" step="1" aria-label="Quantity" className="!w-20 text-right" value={r.quantity} onChange={(e) => set(r.index, { quantity: e.target.value })} /> : n(r.quantity)}
+                    </td>
+                    <td className="p-2 text-right">
+                      {editable ? <Input type="number" min="0" step="0.01" aria-label="Cost each" className="!w-24 text-right" value={r.unitCost} onChange={(e) => set(r.index, { unitCost: e.target.value })} /> : rupees(r.unitCost)}
+                    </td>
+                    <td className="p-2 text-right">
+                      {r.match
+                        ? <span className="text-white/70">{r.match.clientPrice != null ? rupees(r.match.clientPrice) : '–'}</span>
+                        : editable ? <Input type="number" min="0" step="1" aria-label="Client price" className="!w-24 text-right" value={r.clientPrice} onChange={(e) => set(r.index, { clientPrice: e.target.value })} /> : ''}
+                    </td>
+                    <td className="p-2 text-right whitespace-nowrap">{rupees(Number(r.quantity || 0) * Number(r.unitCost || 0))}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!shown.length && <p className="text-sm text-white/60 p-2">Nothing here.</p>}
+        </div>
+        {pages > 1 && (
+          <div className="flex items-center gap-2 text-sm text-white/70">
+            <Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)} aria-label="Previous page">‹</Button>
+            <span>Page {current} of {pages}</span>
+            <Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)} aria-label="Next page">›</Button>
+          </div>
+        )}
+
+        {editable && (
+          <div className="border-t border-white/10 pt-4 space-y-3">
+            <p className="text-sm">
+              Adding <strong>{totals.lines}</strong> of {rows.length} lines: <strong>{n(totals.units)}</strong> pieces, <strong>{rupees(totals.cost)}</strong> at cost
+              {totals.newItems > 0 && <>; <strong>{totals.newItems}</strong> new items will be created and sold in Billing at the client price</>}.
+            </p>
+            {confirming ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm">Add this to stock now?</span>
+                <Button variant="success" busy={busy} onClick={add}>Yes, add to stock</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>Not yet</Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="success" disabled={!totals.lines || (bill.duplicateOf && !allowDuplicate)} onClick={() => setConfirming(true)}>Add to stock…</Button>
+                <Button variant="secondary" onClick={discard}>Discard scan</Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
