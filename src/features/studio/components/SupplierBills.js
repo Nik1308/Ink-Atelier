@@ -118,6 +118,13 @@ function BillReview({ bill, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [confirming, setConfirming] = useState(false);
+  const [stockItems, setStockItems] = useState(null); // for linking lines to items already in stock
+  const [picking, setPicking] = useState(null); // line index being linked
+  useEffect(() => { if (editable) api.get('/inventory/products').then(setStockItems).catch(() => setStockItems([])); }, [editable]);
+  const linkTo = (index, p) => {
+    set(index, { match: { productId: p.id, name: p.name, sku: p.sku, inStock: Number(p.onHand), clientPrice: p.soldAs ? Number(p.soldAs.price) : null, lastCost: p.unitCost != null ? Number(p.unitCost) : null, picked: true } });
+    setPicking(null);
+  };
 
   const issueLines = useMemo(() => new Set(bill.issues.map((i) => i.lineNo).filter((x) => x != null)), [bill.issues]);
   const filters = {
@@ -290,15 +297,27 @@ function BillReview({ bill, onClose, onDone }) {
                       />
                     </td>
                     <td className="p-2 space-y-1">
-                      {r.match ? (
+                      {picking === r.index ? (
+                        <ItemPicker line={r} items={stockItems} onPick={(p) => linkTo(r.index, p)} onCancel={() => setPicking(null)} />
+                      ) : r.match ? (
                         <>
                           <div>{r.match.name}</div>
-                          <div className="text-xs text-white/60"><Badge tone="ok">In stock: {n(r.match.inStock)}</Badge>{r.match.lastCost != null && Number(r.match.lastCost) !== Number(r.unitCost) && <span className="ml-2">last cost {rupees(r.match.lastCost)}</span>}</div>
+                          <div className="text-xs text-white/60 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <Badge tone="ok">In stock: {n(r.match.inStock)}</Badge>
+                            {(r.match.picked || r.match.linked) && <span>{r.match.picked ? 'Linked by you; remembered for this supplier' : 'Linked earlier'}</span>}
+                            {r.match.lastCost != null && Number(r.match.lastCost) !== Number(r.unitCost) && <span>last cost {rupees(r.match.lastCost)}</span>}
+                            {editable && <button type="button" className="underline hover:text-white" onClick={() => setPicking(r.index)}>Change</button>}
+                            {editable && r.suggested && <button type="button" className="underline hover:text-white" onClick={() => set(r.index, { match: null })}>Create a new item instead</button>}
+                            {editable && !r.suggested && r.match.picked && <button type="button" className="underline hover:text-white" onClick={() => set(r.index, { match: bill.lines.find((l) => l.index === r.index).match })}>Undo</button>}
+                          </div>
                         </>
                       ) : editable ? (
                         <>
                           <Input value={r.name} aria-label="Item name" onChange={(e) => set(r.index, { name: e.target.value })} />
-                          <div className="text-xs text-white/50"><Badge tone="info">New item</Badge> <span className="font-mono ml-1">{r.suggested.sku}</span></div>
+                          <div className="text-xs text-white/50 flex flex-wrap items-center gap-2">
+                            <Badge tone="info">New item</Badge> <span className="font-mono">{r.suggested.sku}</span>
+                            <button type="button" className="underline text-white/70 hover:text-white" onClick={() => setPicking(r.index)}>Same as an item you already stock?</button>
+                          </div>
                         </>
                       ) : <div>{r.name}</div>}
                       <div className="text-xs text-white/50">Bill: {[r.styleNo && `style ${r.styleNo}`, r.description, r.colour, r.size, r.metal].filter(Boolean).join(' · ')}</div>
@@ -360,5 +379,53 @@ function BillReview({ bill, onClose, onDone }) {
         )}
       </div>
     </Panel>
+  );
+}
+
+/** Words that describe an item, for finding likely matches ("helix", "gold", "1.2x8mm", "titanium"…). */
+const words = (s) => String(s || '').toLowerCase().replace(/surgical steel|\bss\b/g, 'steel').replace(/\bt\b|\bti\b/g, 'titanium').split(/[^a-z0-9.]+/).filter((w) => w.length > 1);
+
+/** Search the studio's stock to link a bill line to an item it already has (under another name). */
+function ItemPicker({ line, items, onPick, onCancel }) {
+  const [q, setQ] = useState('');
+  const lineWords = useMemo(() => new Set(words([line.description, line.colour, line.size, line.metal, line.styleNo].join(' '))), [line]);
+  const results = useMemo(() => {
+    if (!items) return [];
+    const typed = words(q);
+    return items
+      .map((p) => {
+        const hay = words(`${p.name} ${p.sku}`);
+        if (typed.length && !typed.every((t) => hay.some((h) => h.includes(t)))) return null;
+        return { p, score: hay.filter((h) => lineWords.has(h)).length };
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.score - a.score || a.p.name.localeCompare(b.p.name))
+      .slice(0, 8)
+      .map((x) => x.p);
+  }, [items, q, lineWords]);
+
+  return (
+    <div className="rounded-lg border border-white/20 bg-black/40 p-2 space-y-2">
+      <div className="flex gap-2">
+        <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your stock (name or code)" aria-label="Search your stock" />
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+      </div>
+      {!items ? <p className="text-xs text-white/60">Loading…</p> : results.length === 0 ? <p className="text-xs text-white/60">No items match.</p> : (
+        <ul className="max-h-72 overflow-y-auto divide-y divide-white/10">
+          {results.map((p) => (
+            <li key={p.id}>
+              <button type="button" onClick={() => onPick(p)} className="w-full flex items-center gap-3 p-2 text-left hover:bg-white/10 rounded-md">
+                {p.imageUrl ? <img src={p.imageUrl} alt="" className="w-9 h-9 object-contain rounded bg-white shrink-0" /> : <div className="w-9 h-9 rounded bg-white/5 shrink-0" />}
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate">{p.name}</span>
+                  <span className="block text-xs text-white/50 font-mono truncate">{p.sku}</span>
+                </span>
+                <span className="text-xs text-white/60 whitespace-nowrap">{n(p.onHand)} in stock{p.soldAs ? ` · ${rupees(p.soldAs.price)}` : ''}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
