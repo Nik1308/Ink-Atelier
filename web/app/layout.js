@@ -14,7 +14,7 @@ const body = Montserrat({ subsets: ['latin'], variable: '--font-body', display: 
 
 export const metadata = {
   metadataBase: new URL(SITE.url),
-  title: { default: 'Ink Atelier | Tattoo, Piercing & Permanent Makeup in HSR Layout, Bengaluru', template: '%s' },
+  title: { default: 'Ink Atelier | Tattoo, Piercing & PMU in HSR Layout', template: '%s' },
   description: 'Custom tattoos, needle piercing and permanent makeup in HSR Layout, Bengaluru. Clear prices, sterile single-use equipment, open every day 12 pm to 9 pm.',
   openGraph: { siteName: SITE.name, locale: 'en_IN', type: 'website', images: ['/images/custom-tattoo-1.jpg'] },
   icons: { icon: '/favicon.ico', apple: '/images/logo.jpg' },

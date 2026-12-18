@@ -20,12 +20,13 @@ import AppointmentsTab from '../../studio/tabs/AppointmentsTab';
 import InboxTab from '../../studio/tabs/InboxTab';
 import FollowUpsTab from '../../studio/tabs/FollowUpsTab';
 import AdsTab from '../../studio/tabs/AdsTab';
+import SearchTab from '../../studio/tabs/SearchTab';
 import MorningSummary from '../../studio/components/MorningSummary';
 import BusinessOverview from '../../studio/components/BusinessOverview';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
-  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'follow-ups', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'ads', 'settings'],
+  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'follow-ups', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'ads', 'search', 'settings'],
   manager: ['inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'follow-ups', 'leads', 'consents', 'payments', 'messages'],
   front_desk: ['inbox', 'appointments', 'billing', 'consent-forms', 'inventory', 'follow-ups', 'leads', 'consents', 'messages'],
   artist: ['appointments', 'consent-forms', 'inventory'],
@@ -130,6 +131,7 @@ const AdminPage = () => {
           {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}
           {activeTab === 'follow-ups' && allowedTabs.includes('follow-ups') && <FollowUpsTab role={userData?.role} />}
           {activeTab === 'ads' && allowedTabs.includes('ads') && <AdsTab />}
+          {activeTab === 'search' && allowedTabs.includes('search') && <SearchTab />}
           {activeTab === 'consent-forms' && allowedTabs.includes('consent-forms') && <ConsentReviewTab role={userData?.role} />}
           {activeTab === 'staff' && allowedTabs.includes('staff') && <StaffTab />}
           {activeTab === 'settings' && allowedTabs.includes('settings') && <StudioSettingsTab />}

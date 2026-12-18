@@ -11,7 +11,7 @@ export const CATEGORIES = {
     short: 'Tattoos',
     metaTitle: 'Custom Tattoo Studio in HSR Layout, Bengaluru | Ink Atelier',
     metaDescription:
-      'Custom black and grey, realism, fine line and spiritual tattoos in HSR Layout, Bengaluru. Free design consultation, sterile single-use needles, clear pricing. Book on WhatsApp.',
+      'Custom black and grey, realism, fine line and spiritual tattoos in HSR Layout, Bengaluru. Design consultation, sterile single-use needles, clear prices.',
     answer:
       'Ink Atelier is a custom tattoo studio in HSR Layout, Bengaluru, known for black and grey realism, spiritual and portrait work. Small tattoos have fixed, listed prices; larger custom pieces are quoted by the artist after a free consultation.',
     images: [
@@ -90,7 +90,7 @@ export const CATEGORIES = {
     path: '/permanent-makeup',
     title: 'Permanent makeup in HSR Layout, Bengaluru',
     short: 'Permanent makeup',
-    metaTitle: 'Microblading, Powder Brows & Lip Blush in HSR Layout, Bengaluru | Ink Atelier',
+    metaTitle: 'Microblading, Powder Brows & Lip Blush | Ink Atelier HSR',
     metaDescription:
       'Microblading, powder brows and lip blush in HSR Layout, Bengaluru. Shape mapping and colour matching at every appointment, touch-up session, clear pricing.',
     answer:

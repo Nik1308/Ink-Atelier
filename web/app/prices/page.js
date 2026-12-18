@@ -6,7 +6,7 @@ import BookCta from '../../components/BookCta';
 
 export const revalidate = 3600;
 export const metadata = {
-  title: 'Tattoo, Piercing & PMU Prices in Bengaluru | Ink Atelier, HSR Layout',
+  title: 'Tattoo, Piercing & PMU Prices, Bengaluru | Ink Atelier',
   description: 'Current prices for tattoos, ear and nose piercings, jewellery, microblading, powder brows and lip blush at Ink Atelier, HSR Layout, Bengaluru. Prices include GST.',
   alternates: { canonical: '/prices' },
 };

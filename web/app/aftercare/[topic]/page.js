@@ -11,7 +11,7 @@ export const generateStaticParams = () => Object.keys(AFTERCARE).map((topic) => 
 export async function generateMetadata({ params }) {
   const a = AFTERCARE[(await params).topic];
   if (!a) return {};
-  return { title: `${a.title}: Step-by-Step Guide | Ink Atelier, Bengaluru`, description: a.answer, alternates: { canonical: `/aftercare/${(await params).topic}` } };
+  return { title: `${a.title} guide | Ink Atelier`, description: a.answer, alternates: { canonical: `/aftercare/${(await params).topic}` } };
 }
 
 export default async function Topic({ params }) {

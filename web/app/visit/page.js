@@ -3,7 +3,7 @@ import { SITE, fullAddress } from '../../lib/site';
 import BookCta from '../../components/BookCta';
 
 export const metadata = {
-  title: 'Visit Ink Atelier | Tattoo & Piercing Studio near Koramangala, BTM & Bellandur',
+  title: 'Visit Ink Atelier, HSR Layout | Near Koramangala & BTM',
   description: `Ink Atelier is in HSR Layout, Bengaluru, a short drive from Koramangala, BTM Layout, Bellandur and Sarjapur Road. ${SITE.hours.label}.`,
   alternates: { canonical: '/visit' },
 };
