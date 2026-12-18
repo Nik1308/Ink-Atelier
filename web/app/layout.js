@@ -4,6 +4,7 @@ import Header from '../components/Header';
 import Footer from '../components/Footer';
 import FloatingChat from '../components/FloatingChat';
 import JsonLd from '../components/JsonLd';
+import AdSource from '../components/AdSource';
 import { SITE } from '../lib/site';
 import { businessSchema } from '../lib/schema';
 import { getServices } from '../lib/catalog';
@@ -32,6 +33,7 @@ export default async function RootLayout({ children }) {
         <main id="main">{children}</main>
         <Footer />
         <FloatingChat />
+        <AdSource />
         <JsonLd data={businessSchema(services)} />
       </body>
     </html>

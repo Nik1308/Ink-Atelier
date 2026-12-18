@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Drawer } from '../../../shared';
-import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase, FiClock, FiChevronDown, FiInbox, FiPhoneCall } from 'react-icons/fi';
+import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase, FiClock, FiChevronDown, FiInbox, FiPhoneCall, FiTrendingUp } from 'react-icons/fi';
 
 // `more: true` tabs sit under the "More" menu on desktop so the bar fits a laptop screen.
 const NAV_LINKS = [
@@ -19,6 +19,7 @@ const NAV_LINKS = [
   { label: 'Advances', key: 'bookings', more: true, icon: <FiCalendar /> },
   { label: 'Messages', key: 'messages', more: true, icon: <FiMessageCircle /> },
   { label: 'Staff', key: 'staff', more: true, icon: <FiBriefcase /> },
+  { label: 'Ads', key: 'ads', more: true, icon: <FiTrendingUp /> },
   { label: 'Settings', key: 'settings', icon: <FiSettings /> },
 ];
 

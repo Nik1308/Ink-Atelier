@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { adSource } from './AdSource';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 const KEY = 'inkatelier.chatToken';
@@ -55,7 +56,8 @@ export default function ChatWidget({ inline = false, starter }) {
   const begin = async () => {
     setError(null);
     try {
-      const s = await post('/concierge/web/sessions');
+      const utm = adSource();
+      const s = await post('/concierge/web/sessions', utm ? { utm } : {});
       store.set(s.token);
       setToken(s.token);
       lastId.current = 0;
