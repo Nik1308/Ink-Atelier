@@ -110,7 +110,7 @@ function LineRow({ line: l, priced, onChange, onRemove, performers, sub }) {
   const [note, setNote] = useState(Boolean(l.description && l.description !== l.name));
   return (
     <div className="grid grid-cols-12 gap-2 items-center">
-      <div className="col-span-12 md:col-span-5 min-w-0">
+      <div className="col-span-12 md:col-span-6 min-w-0">
         <div className={`text-sm ${sub ? 'pl-5 text-white/85' : 'font-medium'}`}>
           {sub && <span className="text-white/50">↳ Jewellery · </span>}{l.name}
           <span className="text-white/40 text-xs"> · GST {l.rate != null ? Number(l.rate) : '?'}%</span>
@@ -129,10 +129,9 @@ function LineRow({ line: l, priced, onChange, onRemove, performers, sub }) {
         )}
       </div>
       <Input className={`col-span-4 md:col-span-2 !py-1.5 ${l.needsPrice && !(Number(l.unitPrice) > 0) ? '!border-amber-400 ring-1 ring-amber-400/60' : ''}`} aria-label={`Price of ${l.name}`} type="number" min="0" step="0.01" value={l.unitPrice} placeholder={l.needsPrice ? 'Price agreed' : 'Price'} onChange={(e) => onChange(l.key, { unitPrice: e.target.value })} />
-      <Input className="col-span-2 md:col-span-1 !py-1.5" aria-label={`Quantity of ${l.name}`} type="number" min="1" step="1" value={l.quantity} onChange={(e) => onChange(l.key, { quantity: e.target.value })} />
-      <Input className="col-span-3 md:col-span-2 !py-1.5" aria-label={`Discount on ${l.name}`} type="number" min="0" step="0.01" placeholder="0" value={l.discount} onChange={(e) => onChange(l.key, { discount: e.target.value })} />
-      <div className="col-span-3 md:col-span-2 flex items-center justify-end gap-2">
-        <span className="tabular-nums text-sm">{priced ? rupees(priced.lineTotal) : '…'}</span>
+      <Input className="col-span-3 md:col-span-1 !py-1.5" aria-label={`Quantity of ${l.name}`} type="number" min="1" step="1" value={l.quantity} onChange={(e) => onChange(l.key, { quantity: e.target.value })} />
+      <div className="col-span-5 md:col-span-3 flex items-center justify-end gap-2">
+        <span className="tabular-nums text-sm">{rupees((Number(l.unitPrice) || 0) * (Number(l.quantity) || 1))}</span>
         <button type="button" className="w-8 h-8 rounded-lg text-white/50 hover:text-white hover:bg-white/10" onClick={() => onRemove(l.key)} aria-label={`Remove ${l.name}`} title="Remove">✕</button>
       </div>
     </div>
@@ -172,6 +171,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [lines, setLines] = useState([]);
+  const [billDiscount, setBillDiscount] = useState({ value: '', mode: 'rs' }); // rs | pct
   const [payments, setPayments] = useState([{ method: 'upi', reference: '', amount: '' }]);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
@@ -263,10 +263,10 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   useEffect(() => {
     if (!lines.length) { setPreview(null); return undefined; }
     const t = setTimeout(() => {
-      api.post('/billing/invoices/preview', { lines: lines.map(toLine) }).then((p) => { setPreview(p); setError(null); }).catch(setError);
+      api.post('/billing/invoices/preview', { lines: spreadDiscount(lines, billDiscount).map(toLine) }).then((p) => { setPreview(p); setError(null); }).catch(setError);
     }, 250);
     return () => clearTimeout(t);
-  }, [lines]);
+  }, [lines, billDiscount]);
 
   const total = preview ? Number(preview.totals.grandTotal) : 0;
   const paid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -298,11 +298,11 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
       if (optIn && customer && customer.whatsappOptIn !== true) await api.patch(`/clients/${customerId}`, { whatsappOptIn: true });
       const inv = await api.post('/billing/invoices', {
         customerId: Number(customerId),
-        lines: lines.map(toLine),
+        lines: spreadDiscount(lines, billDiscount).map(toLine),
         ...(fromForm && fromForm.customer.id === Number(customerId) ? { consentSubmissionId: fromForm.id } : {}),
         payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.method === 'advance' ? { advanceId: p.advanceId } : {}), ...(p.reference && !['points', 'advance'].includes(p.method) ? { reference: p.reference } : {}) })),
       });
-      setLines([]); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setCustomer(null); setSearch(''); setLoyalty(null); setAdvances([]);
+      setLines([]); setBillDiscount({ value: '', mode: 'rs' }); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setCustomer(null); setSearch(''); setLoyalty(null); setAdvances([]);
       setFromForm(null);
       onIssued(inv);
     } catch (e) {
@@ -376,7 +376,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
         {lines.length > 0 && (
           <div className="rounded-xl border border-white/10 overflow-hidden">
             <div className="hidden md:grid grid-cols-12 gap-2 px-3 py-2 text-xs uppercase tracking-wide text-white/50 border-b border-white/10">
-              <span className="col-span-5">Item</span><span className="col-span-2">Price ₹</span><span className="col-span-1">Qty</span><span className="col-span-2">Discount ₹</span><span className="col-span-2 text-right pr-10">Amount</span>
+              <span className="col-span-6">Item</span><span className="col-span-2">Price ₹</span><span className="col-span-1">Qty</span><span className="col-span-3 text-right pr-10">Amount</span>
             </div>
             <div className="divide-y divide-white/10">
               {lines.map((l, i) => {
@@ -437,6 +437,19 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
               )}
             </div>
             <div className="space-y-1 text-sm tabular-nums">
+              <div className="flex items-center justify-between gap-2 pb-2">
+                <span>Discount on the bill</span>
+                <div className="flex items-center gap-1.5">
+                  <Input className="!w-28 !py-1 text-right" aria-label="Discount on the bill" type="number" min="0" step="0.01" placeholder="0" value={billDiscount.value} onChange={(e) => setBillDiscount({ ...billDiscount, value: e.target.value })} />
+                  <div className="flex rounded-lg border border-white/15 overflow-hidden text-xs" role="group" aria-label="Discount in">
+                    {[['rs', '₹'], ['pct', '%']].map(([m, t]) => (
+                      <button key={m} type="button" aria-pressed={billDiscount.mode === m} onClick={() => setBillDiscount({ ...billDiscount, mode: m })} className={`px-2 py-1.5 ${billDiscount.mode === m ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{t}</button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              {discountTotal(lines, billDiscount) > 0 && <Row k="Items before discount" v={rupees(lines.reduce((t, l) => t + (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1), 0))} />}
+              {discountTotal(lines, billDiscount) > 0 && <Row k="Discount" v={`− ${rupees(discountTotal(lines, billDiscount))}`} />}
               <Row k="Taxable value" v={rupees(preview.totals.taxableTotal)} />
               <Row k="CGST" v={rupees(preview.totals.cgstTotal)} />
               <Row k="SGST" v={rupees(preview.totals.sgstTotal)} />
@@ -501,6 +514,30 @@ function PiercingJewellery({ piercing, items, lines, priced, onAdd, onChange, on
       )}
     </div>
   );
+}
+
+/** The bill discount in rupees (a % is of the items' total), never more than the items cost. */
+function discountTotal(lines, d) {
+  const gross = lines.reduce((t, l) => t + (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1), 0);
+  const v = Number(d.value) || 0;
+  if (!(v > 0) || !(gross > 0)) return 0;
+  return Math.round(Math.min(gross, d.mode === 'pct' ? (gross * Math.min(v, 100)) / 100 : v) * 100) / 100;
+}
+
+/**
+ * Spreads the bill discount over the lines in proportion to each line's amount (GST is then worked out on the
+ * reduced amounts, as the law expects for a discount shown on the invoice). Paise left over go on the largest line.
+ */
+function spreadDiscount(lines, d) {
+  const total = discountTotal(lines, d);
+  const gross = lines.map((l) => (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1));
+  const sum = gross.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return lines.map((l) => ({ ...l, discount: '' }));
+  const parts = gross.map((g) => Math.floor((total * g * 100) / sum) / 100);
+  const left = Math.round((total - parts.reduce((a, b) => a + b, 0)) * 100) / 100;
+  const big = gross.indexOf(Math.max(...gross));
+  parts[big] = Math.round((parts[big] + left) * 100) / 100;
+  return lines.map((l, i) => ({ ...l, discount: parts[i] > 0 ? String(parts[i]) : '' }));
 }
 
 const toLine = (l) => ({
