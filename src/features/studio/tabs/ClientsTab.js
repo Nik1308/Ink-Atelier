@@ -197,7 +197,7 @@ function ClientProfile({ id, role, onBack }) {
           ]} />
           {p.oldConsents.length > 0 && <p className="text-xs text-white/50 mt-2">Tap an old-system form to open it. New forms are reviewed in the Forms tab.</p>}
         </Panel>
-        {loyalty && <div className="xl:col-span-2"><LoyaltyHistory loyalty={loyalty} onError={setError} /></div>}
+        {loyalty && <div className="xl:col-span-2"><LoyaltyHistory customerId={id} loyalty={loyalty} onError={setError} /></div>}
         <Panel title="Advances">
           <DataTable rows={p.advances} empty="No advances. Record one from the appointment." columns={[
             { key: 'createdAt', label: 'Paid', render: (r) => when(r.createdAt) },
@@ -232,8 +232,11 @@ const POINT_KIND = {
 };
 
 /** How and when the client earned and used points, newest first, with the bill each came from. */
-function LoyaltyHistory({ loyalty: l, onError }) {
+function LoyaltyHistory({ customerId, loyalty: l, onError }) {
   const now = Date.now();
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState(null);
+  useEffect(() => { api.get(`/loyalty/customers/${customerId}/history?page=${page}&pageSize=10`).then(setData).catch(onError); }, [customerId, page, l.available, l.pending]); // eslint-disable-line react-hooks/exhaustive-deps
   const bill = (r) => (r.invoice
     ? <button type="button" className="underline" onClick={() => openSignedLink(`/billing/invoices/${r.invoice.id}/pdf-link`).catch(onError)}>{r.invoice.number}</button>
     : r.creditNote ? r.creditNote.number : null);
@@ -246,7 +249,7 @@ function LoyaltyHistory({ loyalty: l, onError }) {
         <Stat label="Next to expire" value={l.nextExpiry ? `${l.nextExpiry.points} on ${day(String(l.nextExpiry.on).slice(0, 10))}` : '–'} />
       </div>
       {l.nextTier && <p className="text-xs text-white/60 mb-3">Spent {rupees(l.rollingSpend)} in the last 12 months (before tax). {rupees(l.nextTier.spendNeeded)} more to reach {l.nextTier.name}.</p>}
-      <DataTable rows={l.history} empty="No points yet." columns={[
+      <DataTable rows={data?.rows || []} empty={data ? 'No points yet.' : 'Loading…'} columns={[
         { key: 'createdAt', label: 'Date', render: (r) => when(r.createdAt) },
         { key: 'kind', label: 'What', render: (r) => (
           <span>
@@ -266,7 +269,14 @@ function LoyaltyHistory({ loyalty: l, onError }) {
           return <span className="text-xs text-white/70">{r.remaining} left{r.expiresAt ? `, expire ${day(String(r.expiresAt).slice(0, 10))}` : ''}</span>;
         } },
       ]} />
-      {l.history.length >= 50 && <p className="text-xs text-white/50 mt-2">Showing the latest 50 entries.</p>}
+      {data?.pages > 1 && (
+        <div className="flex items-center gap-2 text-sm text-white/70 mt-3">
+          <span>{data.total} entries</span>
+          <Button variant="secondary" disabled={data.page <= 1} onClick={() => setPage(data.page - 1)} aria-label="Previous page">‹</Button>
+          <span>Page {data.page} of {data.pages}</span>
+          <Button variant="secondary" disabled={data.page >= data.pages} onClick={() => setPage(data.page + 1)} aria-label="Next page">›</Button>
+        </div>
+      )}
     </Panel>
   );
 }
