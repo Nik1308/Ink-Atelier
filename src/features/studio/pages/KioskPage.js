@@ -104,12 +104,13 @@ export default function KioskPage() {
             <h1 className="text-2xl font-bold">{template.title}</h1>
             <Button variant="secondary" onClick={reset}>Start over</Button>
           </div>
-          {returning?.found && <p className="text-white/80">Welcome back, {returning.firstName}. Please check your details are still correct.</p>}
           <ConsentForm
             key={`${type}-${phone}`}
             template={template}
             client={client}
             initialClient={{ phone }}
+            returning={returning?.found ? returning : null}
+            onNotMe={reset}
             onDone={(r) => { setResult(r); setStep('done'); window.scrollTo(0, 0); }}
           />
         </div>

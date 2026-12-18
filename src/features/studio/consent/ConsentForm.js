@@ -48,9 +48,10 @@ function YesNo({ value, onChange, name }) {
 
 /**
  * Renders a consent template and submits it. Used by the studio tablet and by home links.
- * Props: template, client (api from clientApi), initialClient, serviceDate, artistName, onDone(result)
+ * Props: template, client (api from clientApi), initialClient, returning ({ firstName, phoneLast4, needsDateOfBirth, isMinor }
+ * for a client already on file: their details aren't asked again), onNotMe, serviceDate, artistName, onDone(result)
  */
-export default function ConsentForm({ template, client, initialClient = {}, serviceDate, artistName, onDone }) {
+export default function ConsentForm({ template, client, initialClient = {}, returning = null, onNotMe, serviceDate, artistName, onDone }) {
   const schema = template.schema;
   const [person, setPerson] = useState({ name: '', phone: '', dateOfBirth: '', email: '', address: '', ...initialClient });
   const [answers, setAnswers] = useState({});
@@ -62,12 +63,14 @@ export default function ConsentForm({ template, client, initialClient = {}, serv
   const [previews, setPreviews] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Returning clients keep the details on file unless they choose to update them.
+  const [editing, setEditing] = useState(!returning);
   const signature = useRef(null);
   const guardianSignature = useRef(null);
   const top = useRef(null);
 
   const age = ageOn(person.dateOfBirth, serviceDate || todayIndia());
-  const isMinor = age !== null && age < 18;
+  const isMinor = age !== null ? age < 18 : Boolean(returning?.isMinor);
 
   const productCategories = useMemo(
     () => [...new Set(schema.sections.flatMap((s) => s.fields).filter((f) => f.type === 'product').map((f) => f.productCategory || 'jewelry'))],
@@ -115,7 +118,8 @@ export default function ConsentForm({ template, client, initialClient = {}, serv
     try {
       const payload = {
         templateId: template.id,
-        client: Object.fromEntries(Object.entries(person).filter(([, v]) => v !== '')),
+        // On file and not updating: send just the phone (and a date of birth if we didn't have one).
+        client: Object.fromEntries(Object.entries(editing ? person : { phone: person.phone, dateOfBirth: person.dateOfBirth }).filter(([, v]) => v !== '')),
         answers,
         acknowledgements: acks,
         optIns,
@@ -227,16 +231,35 @@ export default function ConsentForm({ template, client, initialClient = {}, serv
     <form onSubmit={submit} className="space-y-6" ref={top}>
       <ErrorBox error={error} />
 
+      {!editing && (
+        <section className="space-y-3 rounded-xl border border-white/15 bg-white/5 p-4">
+          <h2 className="text-xl font-semibold">Welcome back, {returning.firstName}</h2>
+          <p className="text-white/80">We have your details on file (number ending {returning.phoneLast4}), so you don't need to fill them in again.</p>
+          {returning.needsDateOfBirth && (
+            <Label label="Date of birth" hint="We don't have this yet; it's needed for every form.">
+              <Input type="date" value={person.dateOfBirth} onChange={(e) => setPerson({ ...person, dateOfBirth: e.target.value })} required />
+            </Label>
+          )}
+          <div className="flex flex-wrap gap-3 text-sm">
+            <button type="button" className="underline text-white/80" onClick={() => setEditing(true)}>Update my details</button>
+            {onNotMe && <button type="button" className="underline text-white/60" onClick={onNotMe}>Not you? Start again</button>}
+          </div>
+        </section>
+      )}
+
+      {editing && (
       <section className="space-y-3">
-        <h2 className="text-xl font-semibold">About you</h2>
+        <h2 className="text-xl font-semibold">{returning ? 'Update your details' : 'About you'}</h2>
+        {returning && <p className="text-sm text-white/60">Fill in only what has changed; anything left empty stays as it is.</p>}
         <div className="grid sm:grid-cols-2 gap-3">
-          <Label label="Full name"><Input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required autoComplete="name" /></Label>
+          <Label label="Full name"><Input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required={!returning} autoComplete="name" /></Label>
           <Label label="Mobile number"><PhoneInput value={person.phone} onChange={(v) => setPerson({ ...person, phone: v })} required /></Label>
-          <Label label="Date of birth"><Input type="date" value={person.dateOfBirth} onChange={(e) => setPerson({ ...person, dateOfBirth: e.target.value })} required /></Label>
+          <Label label="Date of birth"><Input type="date" value={person.dateOfBirth} onChange={(e) => setPerson({ ...person, dateOfBirth: e.target.value })} required={!returning || returning.needsDateOfBirth} /></Label>
           <Label label="Email (optional)"><Input type="email" value={person.email} onChange={(e) => setPerson({ ...person, email: e.target.value })} autoComplete="email" /></Label>
         </div>
         <Label label="Address (optional)"><Input value={person.address} onChange={(e) => setPerson({ ...person, address: e.target.value })} autoComplete="street-address" /></Label>
       </section>
+      )}
 
       {schema.sections.map((s) => (
         <section key={s.id} className="space-y-3">
@@ -277,7 +300,7 @@ export default function ConsentForm({ template, client, initialClient = {}, serv
 
       <section className="space-y-4">
         <h2 className="text-xl font-semibold">Signature</h2>
-        <SignaturePad ref={signature} label={`${person.name || 'Client'}: sign here`} />
+        <SignaturePad ref={signature} label={`${person.name || returning?.firstName || 'Client'}: sign here`} />
         {isMinor && (
           <div className="space-y-3 rounded-xl border border-amber-300/40 bg-amber-400/10 p-4">
             <p className="text-sm text-amber-100">You are under 18, so a parent or legal guardian must fill this in and sign. Please bring their ID.</p>

@@ -44,7 +44,8 @@ export default function ConsentLinkPage() {
           <ConsentForm
             template={view.template}
             client={client}
-            initialClient={view.client ? { name: view.client.name } : {}}
+            initialClient={{}}
+            returning={view.client ? { firstName: view.client.firstName, phoneLast4: view.client.phoneLast4, needsDateOfBirth: view.client.needsDateOfBirth, isMinor: view.client.isMinor } : null}
             serviceDate={view.serviceDate ? String(view.serviceDate).slice(0, 10) : undefined}
             artistName={view.artistName}
             onDone={setDone}
