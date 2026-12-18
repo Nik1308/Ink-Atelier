@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Stat } from '../components/ui';
 import VideoAds from '../components/VideoAds';
+import AdIdeas from '../components/AdIdeas';
 
 const whole = (v) => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
 const KIND = {
@@ -38,8 +39,8 @@ export default function AdsTab() {
   };
   const saveSettings = (e) => {
     e.preventDefault();
-    const { autoApply, maxDailyBudget, targetCostPerBooking, minSpendToJudge } = settings;
-    act('save', () => api.put('/ads/settings', { autoApply, maxDailyBudget: Number(maxDailyBudget), targetCostPerBooking: Number(targetCostPerBooking), minSpendToJudge: Number(minSpendToJudge) }), 'Saved.');
+    const { autoApply, maxDailyBudget, targetCostPerBooking, minSpendToJudge, trendResearch } = settings;
+    act('save', () => api.put('/ads/settings', { autoApply, trendResearch, maxDailyBudget: Number(maxDailyBudget), targetCostPerBooking: Number(targetCostPerBooking), minSpendToJudge: Number(minSpendToJudge) }), 'Saved.');
   };
 
   const t = perf?.total;
@@ -89,6 +90,8 @@ export default function AdsTab() {
 
       <VideoAds reloadKey={reloadKey} />
 
+      <AdIdeas />
+
       <Panel title="Suggested changes">
         {recs.length === 0 ? <p className="text-sm text-white/60">Nothing to change right now.</p> : (
           <ul className="divide-y divide-white/10">
@@ -120,6 +123,7 @@ export default function AdsTab() {
               <Label label="Judge an ad after spending"><Input className="!w-32" type="number" min="200" value={settings.minSpendToJudge} onChange={(e) => setSettings({ ...settings, minSpendToJudge: e.target.value })} /></Label>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.autoApply} onChange={(e) => setSettings({ ...settings, autoApply: e.target.checked })} /> Pause ads and change budgets without asking me (still within the daily limit, 20% at a time)</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.trendResearch} onChange={(e) => setSettings({ ...settings, trendResearch: e.target.checked })} /> Research industry trends every week for new ad ideas (about $0.40 a run)</label>
             <Button type="submit" busy={busy === 'save'}>Save</Button>
           </form>
         </Panel>
