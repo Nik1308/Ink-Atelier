@@ -17,7 +17,7 @@ const n = (v) => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 })
  * Supplier bills on Stock (owner and manager): upload a bill, Claude reads every line, you check and set client
  * prices, then it's added to stock in one go. Prices on the bill are what the studio pays.
  */
-export default function SupplierBills({ onAdded }) {
+export default function SupplierBills({ onAdded } = {}) {
   const [list, setList] = useState({ total: 0, rows: [] });
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(null); // bill being checked
@@ -64,6 +64,11 @@ export default function SupplierBills({ onAdded }) {
       <div className="space-y-4">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
+        {list.notInExpenses > 0 && (
+          <div role="status" className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm">
+            {list.notInExpenses === 1 ? '1 bill added to stock isn\'t' : `${list.notInExpenses} bills added to stock aren't`} in Expenses yet. Press <strong>Record</strong> next to it to add what was paid.
+          </div>
+        )}
         <form onSubmit={scan} className="rounded-xl border border-dashed border-white/20 p-4 space-y-3">
           <p className="text-sm text-white/70">
             Upload a supplier's bill (PDF, or photos of each page). It's read line by line; you check it and set client prices before anything is added to stock.
@@ -88,7 +93,17 @@ export default function SupplierBills({ onAdded }) {
             { key: 'supplier', label: 'Supplier', render: (r) => r.supplierName },
             { key: 'billNo', label: 'Bill', render: (r) => [r.billNo, r.billDate && day(r.billDate)].filter(Boolean).join(' · ') },
             { key: 'total', label: 'Bill total', right: true, render: (r) => (r.billTotal ? rupees(r.billTotal) : '') },
-            { key: 'status', label: 'Status', render: (r) => <><Badge tone={STATUS[r.status][1]}>{STATUS[r.status][0]}</Badge>{r.result && <span className="ml-2 text-xs text-white/60">{n(r.result.units)} pcs{r.result.newItems ? `, ${r.result.newItems} new items` : ''}{r.status === 'added' && !r.expenseId ? ' · not in Expenses' : ''}</span>}</> },
+            {
+              key: 'expense', label: 'Expenses', render: (r) => r.status !== 'added' ? null : r.expenseId
+                ? <Badge tone="ok">Recorded</Badge>
+                : (
+                  <span className="inline-flex items-center gap-2">
+                    <Badge tone="warn">Not recorded</Badge>
+                    <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={(e) => { e.stopPropagation(); openBill(r.id); }}>Record</Button>
+                  </span>
+                ),
+            },
+            { key: 'status', label: 'Status', render: (r) => <><Badge tone={STATUS[r.status][1]}>{STATUS[r.status][0]}</Badge>{r.result && <span className="ml-2 text-xs text-white/60">{n(r.result.units)} pcs{r.result.newItems ? `, ${r.result.newItems} new items` : ''}</span>}</> },
           ]}
         />
         {pages > 1 && (

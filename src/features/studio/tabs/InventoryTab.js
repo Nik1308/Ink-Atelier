@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
-import SupplierBills from '../components/SupplierBills';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
 
@@ -65,8 +64,6 @@ export default function InventoryTab({ role }) {
         </Panel>
       )}
 
-      {canManage && <SupplierBills onAdded={load} />}
-
       <Panel title="Stock" actions={
         <Input className="!w-64" value={find} onChange={(e) => { setFind(e.target.value); setPage(1); }} placeholder="Search name or code" aria-label="Search stock" />
       }>
@@ -75,7 +72,7 @@ export default function InventoryTab({ role }) {
           onRowClick={(r) => setSelected(selected === r.id ? null : r.id)}
           expandedId={selected}
           renderExpanded={(r) => <ProductDetail key={r.id} id={r.id} inline canManage={canManage} onClose={() => setSelected(null)} onChanged={load} />}
-          empty={find ? "No items match." : "No stock items yet. Upload a supplier bill above, or add items in Settings and record a delivery below."}
+          empty={find ? "No items match." : "No stock items yet. Upload a bill under Supplier bills, or record a delivery below."}
           columns={[
             {
               key: 'name', label: 'Item', render: (r) => (
