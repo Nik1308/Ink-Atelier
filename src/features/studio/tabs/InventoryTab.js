@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, day } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
 import SupplierBills from '../components/SupplierBills';
+import PhotoPicker from '../components/PhotoPicker';
 
 const CATEGORY = { jewelry: 'Jewelry', needle: 'Needles', ink: 'Ink', pmu_pigment: 'PMU pigment', consumable: 'Consumables', aftercare: 'Aftercare' };
 const REASON = { receipt: 'Delivery', sale: 'Sold', service_use: 'Used in service', adjustment: 'Adjustment', wastage: 'Wastage', return: 'Return', count: 'Count correction', cancellation: 'Invoice cancelled' };
@@ -145,6 +146,14 @@ function ProductDetail({ id, canManage, onClose, onChanged }) {
       <div className="space-y-5">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
+        <div className="flex items-center gap-4">
+          <PhotoPicker
+            imageUrl={product.imageUrl} alt={product.name} size="w-24 h-24" disabled={!canManage}
+            uploadPath={`/inventory/products/${product.id}/photo`}
+            onUploaded={(url) => { setProduct({ ...product, imageUrl: url }); onChanged(); }}
+          />
+          <div className="text-sm text-white/60">{product.sku}{product.supplier ? ` · ${product.supplier.name}` : ''}</div>
+        </div>
         <div className="grid grid-cols-3 gap-3">
           <Stat label="On hand" value={qty(product.onHand)} />
           <Stat label="Held for clients" value={qty(product.reserved)} />

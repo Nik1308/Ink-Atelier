@@ -3,6 +3,7 @@ import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from './ui';
+import PhotoPicker from './PhotoPicker';
 
 const STATUS = { review: ['Checking', 'warn'], added: ['Added to stock', 'ok'], discarded: ['Discarded', 'neutral'] };
 const DOC = { invoice: 'Invoice', quotation: 'Quotation', delivery_note: 'Delivery note', other: 'Bill' };
@@ -271,9 +272,11 @@ function BillReview({ bill, onClose, onDone }) {
                     {editable && <td className="p-2"><input type="checkbox" aria-label={`Add line ${r.lineNo ?? r.index + 1}`} checked={r.include} onChange={(e) => set(r.index, { include: e.target.checked })} /></td>}
                     <td className="p-2 text-white/60">{r.lineNo ?? r.index + 1}</td>
                     <td className="p-2">
-                      {r.imageUrl
-                        ? <a href={r.imageUrl} target="_blank" rel="noopener noreferrer" title="Open the photo"><img src={r.imageUrl} alt={r.description} loading="lazy" className="w-14 h-14 object-contain rounded-lg bg-white" /></a>
-                        : <div className="w-14 h-14 rounded-lg bg-white/5" aria-hidden="true" />}
+                      <PhotoPicker
+                        imageUrl={r.imageUrl} alt={r.description} disabled={!editable}
+                        uploadPath={`/inventory/bills/${bill.id}/lines/${r.index}/photo`}
+                        onUploaded={(url) => set(r.index, { imageUrl: url })}
+                      />
                     </td>
                     <td className="p-2 space-y-1">
                       {r.match ? (
