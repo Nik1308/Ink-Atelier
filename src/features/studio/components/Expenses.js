@@ -3,7 +3,7 @@ import { api, day, rupees, todayIndia } from '../api';
 import { Button, DataTable, ErrorBox, Input, Label, Panel, Select } from './ui';
 
 const CATEGORIES = [['rent', 'Rent'], ['supplies', 'Supplies'], ['utilities', 'Electricity, water, internet'], ['marketing', 'Marketing and ads'], ['repairs', 'Repairs and maintenance'], ['professional_fees', 'Accountant and other fees'], ['wages', 'Wages: help not on payroll (cleaning, freelancers)'], ['other', 'Other']];
-const LABEL = Object.fromEntries([...CATEGORIES, ['salary', 'Salary (from payroll)']]);
+const LABEL = Object.fromEntries([...CATEGORIES, ['salary', 'Salary (from payroll)'], ['stock', 'Stock (supplier bills)']]);
 const METHODS = [['upi', 'UPI'], ['bank', 'Bank transfer'], ['card', 'Card'], ['cash', 'Cash']];
 const PER_PAGE = 5;
 const blank = () => ({ date: todayIndia(), amount: '', purpose: '', category: 'supplies', paymentMethod: 'upi', vendor: '', gstPaid: '' });
@@ -62,7 +62,7 @@ export default function Expenses({ isOwner }) {
             { key: 'date', label: 'Date', render: (r) => day(new Date(r.expenseDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) },
             { key: 'purpose', label: 'What for', render: (r) => <div><div>{r.purpose}</div>{r.vendor && <div className="text-xs text-white/50">{r.vendor}</div>}</div> },
             { key: 'category', label: 'Type', render: (r) => LABEL[r.category] || r.category || 'Other' },
-            { key: 'amount', label: 'Amount', right: true, render: (r) => rupees(r.amount) },
+            { key: 'amount', label: 'Amount', right: true, render: (r) => <><div>{rupees(r.amount)}</div>{r.paymentMethod === 'credit' && <div className="text-xs text-amber-300">Not paid yet</div>}</> },
             { key: 'x', label: '', right: true, render: (r) => isOwner && r.category !== 'salary' ? <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => remove(r.id)}>Delete</Button> : null },
           ]}
         />

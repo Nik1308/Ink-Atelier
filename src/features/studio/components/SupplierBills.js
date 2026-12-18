@@ -5,6 +5,8 @@ import { api, day, openSignedLink, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from './ui';
 import PhotoPicker from './PhotoPicker';
 
+const PAID_BY = [['bank', 'Bank transfer'], ['upi', 'UPI'], ['cash', 'Cash'], ['card', 'Card'], ['credit', 'Not paid yet']];
+const PAID_LABEL = Object.fromEntries(PAID_BY);
 const STATUS = { review: ['Checking', 'warn'], added: ['Added to stock', 'ok'], discarded: ['Discarded', 'neutral'] };
 const DOC = { invoice: 'Invoice', quotation: 'Quotation', delivery_note: 'Delivery note', other: 'Bill' };
 const PER_PAGE = 25;
@@ -86,7 +88,7 @@ export default function SupplierBills({ onAdded }) {
             { key: 'supplier', label: 'Supplier', render: (r) => r.supplierName },
             { key: 'billNo', label: 'Bill', render: (r) => [r.billNo, r.billDate && day(r.billDate)].filter(Boolean).join(' · ') },
             { key: 'total', label: 'Bill total', right: true, render: (r) => (r.billTotal ? rupees(r.billTotal) : '') },
-            { key: 'status', label: 'Status', render: (r) => <><Badge tone={STATUS[r.status][1]}>{STATUS[r.status][0]}</Badge>{r.result && <span className="ml-2 text-xs text-white/60">{n(r.result.units)} pcs{r.result.newItems ? `, ${r.result.newItems} new items` : ''}</span>}</> },
+            { key: 'status', label: 'Status', render: (r) => <><Badge tone={STATUS[r.status][1]}>{STATUS[r.status][0]}</Badge>{r.result && <span className="ml-2 text-xs text-white/60">{n(r.result.units)} pcs{r.result.newItems ? `, ${r.result.newItems} new items` : ''}{r.status === 'added' && !r.expenseId ? ' · not in Expenses' : ''}</span>}</> },
           ]}
         />
         {pages > 1 && (
@@ -118,6 +120,14 @@ function BillReview({ bill, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [confirming, setConfirming] = useState(false);
+  const [toExpenses, setToExpenses] = useState({ record: true, paymentMethod: 'bank' });
+  const [expense, setExpense] = useState(bill.expense);
+  const [recording, setRecording] = useState(false);
+  const recordExpense = async () => {
+    setRecording(true); setError(null);
+    try { setExpense((await api.post(`/inventory/bills/${bill.id}/expense`, { record: true, paymentMethod: toExpenses.paymentMethod })).expense); }
+    catch (e) { setError(e); } finally { setRecording(false); }
+  };
   const [stockItems, setStockItems] = useState(null); // for linking lines to items already in stock
   const [picking, setPicking] = useState(null); // line index being linked
   useEffect(() => { if (editable) api.get('/inventory/products').then(setStockItems).catch(() => setStockItems([])); }, [editable]);
@@ -170,6 +180,7 @@ function BillReview({ bill, onClose, onDone }) {
       const res = await api.post(`/inventory/bills/${bill.id}/add`, {
         supplierName: head.supplierName.trim(), billNo: head.billNo.trim() || null, billDate: head.billDate || null, allowDuplicate,
         discount: dValue > 0 ? { type: discount.type, value: dValue } : null,
+        expense: toExpenses,
         taxRateId: tax.taxRateId ? Number(tax.taxRateId) : undefined, hsn: tax.hsn,
         lines: rows.map((r) => ({
           index: r.index, include: r.include, quantity: Number(r.quantity), unitCost: Number(r.unitCost),
@@ -178,7 +189,7 @@ function BillReview({ bill, onClose, onDone }) {
       });
       // Remember the price rule and GST for next time (after adding, so it can never block the bill).
       api.put('/inventory/bill-settings', { priceMultiplier: Number(rule.times) || 1, roundTo: Math.max(0, Math.round(Number(rule.step) || 0)), ...(tax.taxRateId ? { newItemTaxRateId: Number(tax.taxRateId) } : {}), ...(/^\d{4,8}$/.test(tax.hsn) ? { newItemHsn: tax.hsn } : {}) }).catch(() => {});
-      onDone(`Added to stock: ${n(res.units)} pieces over ${res.lines} lines (${rupees(res.cost)} at cost${res.discount ? `, after ${rupees(res.discount)} discount` : ''})${res.newItems ? `, ${res.newItems} new items now on sale in Billing` : ''}.`);
+      onDone(`Added to stock: ${n(res.units)} pieces over ${res.lines} lines (${rupees(res.cost)} at cost${res.discount ? `, after ${rupees(res.discount)} discount` : ''})${toExpenses.record ? `, and ${rupees(res.cost + (res.tax || 0))} recorded in Expenses` : ''}${res.newItems ? `, ${res.newItems} new items now on sale in Billing` : ''}.`);
     } catch (e) { setError(e); setConfirming(false); } finally { setBusy(false); }
   };
 
@@ -198,6 +209,21 @@ function BillReview({ bill, onClose, onDone }) {
     >
       <div className="space-y-4">
         <ErrorBox error={error} />
+        {!editable && bill.status === 'added' && (
+          expense ? (
+            <p className="text-sm text-white/70">In Expenses: <strong>{rupees(expense.amount)}</strong> on {day(expense.date)} · {PAID_LABEL[expense.paymentMethod] || expense.paymentMethod}</p>
+          ) : (
+            <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 flex flex-wrap items-end gap-3">
+              <p className="text-sm flex-1 min-w-[16rem]">This bill isn't in Expenses yet. Record {rupees((bill.result?.cost || 0) + (bill.result?.tax || 0))} (what was paid, after any discount)?</p>
+              <Label label="Paid by">
+                <Select className="!w-40" value={toExpenses.paymentMethod} onChange={(e) => setToExpenses({ ...toExpenses, paymentMethod: e.target.value })}>
+                  {PAID_BY.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                </Select>
+              </Label>
+              <Button busy={recording} onClick={recordExpense}>Record in Expenses</Button>
+            </div>
+          )
+        )}
         {!editable && bill.result && (
           <Notice>Added {day(bill.addedAt)}: {n(bill.result.units)} pieces over {bill.result.lines} lines, {rupees(bill.result.cost)} at cost{bill.result.discount ? ` (after ${rupees(bill.result.discount)} discount)` : ''}{bill.result.newItems ? `, ${bill.result.newItems} new items` : ''}.</Notice>
         )}
@@ -360,6 +386,17 @@ function BillReview({ bill, onClose, onDone }) {
               {rate > 0 && !discountProblem && <> ({rupees(totals.cost)} at bill price, less {rupees(totals.cost - totals.net)} discount)</>}
               {totals.newItems > 0 && <>; <strong>{totals.newItems}</strong> new items will be created and sold in Billing at the client price</>}.
             </p>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={toExpenses.record} onChange={(e) => setToExpenses({ ...toExpenses, record: e.target.checked })} />
+                Also record in Expenses ({rupees((rate > 0 && !discountProblem ? totals.net : totals.cost) + (bill.taxTotal && gross ? bill.taxTotal * totals.cost / gross : 0))}{bill.taxTotal ? ' incl. GST' : ''})
+              </label>
+              {toExpenses.record && (
+                <Select className="!w-40" aria-label="Paid by" value={toExpenses.paymentMethod} onChange={(e) => setToExpenses({ ...toExpenses, paymentMethod: e.target.value })}>
+                  {PAID_BY.map(([v, t]) => <option key={v} value={v}>Paid by: {t}</option>)}
+                </Select>
+              )}
+            </div>
             {blockers.length > 0 && (
               <ul className="text-sm text-amber-200 list-disc pl-5 space-y-0.5">{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
             )}
