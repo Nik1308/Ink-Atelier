@@ -59,12 +59,14 @@ export default function ItemSearch({
     const typing = !chosen || text !== chosen.name;
     if (!typing) return items.slice(0, limit);
     const exact = items.filter((x) => words.every((w) => searchText(x).toLowerCase().includes(w)));
-    if (exact.length) return exact.slice(0, limit);
-    // Nothing exact: allow a small typo per word (e.g. "septum" finds "Spetum" as spelt on a supplier's bill).
-    return items.filter((x) => {
+    // Then close matches, allowing a small typo per word (e.g. "septum" also finds "Spetum" as spelt on a supplier's bill).
+    const seen = new Set(exact);
+    const close = items.filter((x) => {
+      if (seen.has(x)) return false;
       const its = searchText(x).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
       return words.every((w) => its.some((t) => t.includes(w) || (w.length >= 4 && closeTo(w, t))));
-    }).slice(0, limit);
+    });
+    return [...exact, ...close].slice(0, limit);
   }, [items, text, chosen, limit, searchText]);
 
   const pick = (x) => { onChange(String(x.id)); setText(x.name); setOpen(false); };
