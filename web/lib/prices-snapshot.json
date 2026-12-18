@@ -1,0 +1,181 @@
+{
+  "services": [
+    {
+      "id": 16,
+      "kind": "product",
+      "category": "aftercare",
+      "name": "Saline aftercare spray",
+      "description": null,
+      "price": 450,
+      "pricesIncludeTax": true,
+      "durationMinutes": null,
+      "bookable": false
+    },
+    {
+      "id": 15,
+      "kind": "product",
+      "category": "jewelry",
+      "name": "Titanium nose stud",
+      "description": null,
+      "price": 1000,
+      "pricesIncludeTax": true,
+      "durationMinutes": null,
+      "bookable": false
+    },
+    {
+      "id": 12,
+      "kind": "product",
+      "category": "jewelry",
+      "name": "Titanium flat-back stud",
+      "description": null,
+      "price": 1200,
+      "pricesIncludeTax": true,
+      "durationMinutes": null,
+      "bookable": false
+    },
+    {
+      "id": 13,
+      "kind": "product",
+      "category": "jewelry",
+      "name": "Titanium labret",
+      "description": null,
+      "price": 1400,
+      "pricesIncludeTax": true,
+      "durationMinutes": null,
+      "bookable": false
+    },
+    {
+      "id": 14,
+      "kind": "product",
+      "category": "jewelry",
+      "name": "Titanium seamless ring",
+      "description": null,
+      "price": 1600,
+      "pricesIncludeTax": true,
+      "durationMinutes": null,
+      "bookable": false
+    },
+    {
+      "id": 1,
+      "kind": "service",
+      "category": "piercing",
+      "name": "Lobe piercing",
+      "description": null,
+      "price": 1200,
+      "pricesIncludeTax": true,
+      "durationMinutes": 30,
+      "bookable": true
+    },
+    {
+      "id": 4,
+      "kind": "service",
+      "category": "piercing",
+      "name": "Nostril piercing",
+      "description": null,
+      "price": 1500,
+      "pricesIncludeTax": true,
+      "durationMinutes": 30,
+      "bookable": true
+    },
+    {
+      "id": 2,
+      "kind": "service",
+      "category": "piercing",
+      "name": "Helix piercing",
+      "description": null,
+      "price": 1500,
+      "pricesIncludeTax": true,
+      "durationMinutes": 30,
+      "bookable": true
+    },
+    {
+      "id": 3,
+      "kind": "service",
+      "category": "piercing",
+      "name": "Conch piercing",
+      "description": null,
+      "price": 1800,
+      "pricesIncludeTax": true,
+      "durationMinutes": 45,
+      "bookable": true
+    },
+    {
+      "id": 5,
+      "kind": "service",
+      "category": "piercing",
+      "name": "Septum piercing",
+      "description": null,
+      "price": 2000,
+      "pricesIncludeTax": true,
+      "durationMinutes": 45,
+      "bookable": true
+    },
+    {
+      "id": 11,
+      "kind": "service",
+      "category": "pmu",
+      "name": "PMU touch-up (6-8 weeks)",
+      "description": null,
+      "price": 4000,
+      "pricesIncludeTax": true,
+      "durationMinutes": 90,
+      "bookable": true
+    },
+    {
+      "id": 8,
+      "kind": "service",
+      "category": "pmu",
+      "name": "Microblading",
+      "description": null,
+      "price": 15000,
+      "pricesIncludeTax": true,
+      "durationMinutes": 150,
+      "bookable": true
+    },
+    {
+      "id": 9,
+      "kind": "service",
+      "category": "pmu",
+      "name": "Powder brows",
+      "description": null,
+      "price": 16000,
+      "pricesIncludeTax": true,
+      "durationMinutes": 150,
+      "bookable": true
+    },
+    {
+      "id": 10,
+      "kind": "service",
+      "category": "pmu",
+      "name": "Lip blush",
+      "description": null,
+      "price": 18000,
+      "pricesIncludeTax": true,
+      "durationMinutes": 150,
+      "bookable": true
+    },
+    {
+      "id": 6,
+      "kind": "service",
+      "category": "tattoo",
+      "name": "Tattoo, small (up to 2 in)",
+      "description": null,
+      "price": 3500,
+      "pricesIncludeTax": true,
+      "durationMinutes": 90,
+      "bookable": true
+    },
+    {
+      "id": 7,
+      "kind": "service",
+      "category": "tattoo",
+      "name": "Custom tattoo (priced per piece)",
+      "description": null,
+      "price": 8000,
+      "pricesIncludeTax": true,
+      "durationMinutes": 240,
+      "bookable": true
+    }
+  ],
+  "savedAt": "2026-12-18T12:35:32.439Z"
+}
