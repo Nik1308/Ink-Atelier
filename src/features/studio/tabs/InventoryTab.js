@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, day } from '../api';
+import { api, day, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
@@ -431,24 +431,116 @@ function ReceiveDelivery({ products, orders, onDone, canManage, isOwner }) {
   );
 }
 
+const PO_STATUS = { draft: 'Draft: waiting for approval', approved: 'Approved', sent: 'Sent to supplier', partially_received: 'Partly received', received: 'Received', cancelled: 'Cancelled' };
+const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '');
+
+/** One purchase order in full: supplier, who raised and approved it, each item with stock now; drafts can be edited. */
+function PurchaseOrderDetail({ id, onClose, onChanged }) {
+  const [po, setPo] = useState(null);
+  const [edit, setEdit] = useState(null); // draft lines being changed
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api.get(`/inventory/purchase-orders/${id}`).then((p) => { setPo(p); setEdit(null); }).catch(setError), [id]);
+  useEffect(() => { load(); }, [load]);
+  if (!po) return <div className="p-3 text-sm text-white/60">{error ? <ErrorBox error={error} /> : 'Loading…'}</div>;
+  const draft = po.status === 'draft';
+  const rows = edit ?? po.lines.map((l) => ({ productId: l.productId, quantity: Number(l.quantity), unitCost: l.unitCost != null ? Number(l.unitCost) : '' }));
+  const setRow = (i, patch) => setEdit(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const total = rows.reduce((s, r) => s + Number(r.quantity || 0) * Number(r.unitCost || 0), 0);
+  const save = async () => {
+    setBusy(true); setError(null);
+    try {
+      await api.put(`/inventory/purchase-orders/${id}`, { lines: rows.filter((r) => Number(r.quantity) > 0).map((r) => ({ productId: r.productId, quantity: Number(r.quantity), ...(r.unitCost !== '' ? { unitCost: Number(r.unitCost) } : {}) })), notes: po.notes || undefined });
+      await load(); onChanged();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const s = po.supplier;
+  return (
+    <div className="rounded-xl border border-white/15 bg-black/30 p-4 space-y-4 cursor-default" onClick={(e) => e.stopPropagation()}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="text-sm space-y-1">
+          <div><Badge tone={PO_TONE[po.status]}>{PO_STATUS[po.status] || po.status}</Badge></div>
+          <div className="text-white/70">Raised {when(po.createdAt)} by {po.createdByName || 'staff'}{po.approvedAt ? ` · approved ${when(po.approvedAt)}${po.approvedByName ? ` by ${po.approvedByName}` : ''}` : ''}{po.sentAt ? ` · sent ${when(po.sentAt)}` : ''}</div>
+          <div className="text-white/70">Supplier: <strong className="text-white">{s.name}</strong>{[s.phone, s.email, s.gstin && `GSTIN ${s.gstin}`].filter(Boolean).map((x) => ` · ${x}`).join('')}{s.leadTimeDays ? ` · usually ${s.leadTimeDays} days to arrive` : ''}</div>
+          {po.notes && <div className="text-white/70">Why: {po.notes}</div>}
+        </div>
+        <Button variant="secondary" onClick={onClose}>Close</Button>
+      </div>
+      <ErrorBox error={error} />
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-white/60 text-left">
+            <tr>
+              <th className="p-2" colSpan={2}>Item</th>
+              <th className="p-2 text-right">In stock now</th>
+              <th className="p-2 text-right">Ordered</th>
+              <th className="p-2 text-right">Received</th>
+              <th className="p-2 text-right">Cost each</th>
+              <th className="p-2 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {po.lines.map((l, i) => (
+              <tr key={l.id} className="border-t border-white/10">
+                <td className="p-2 w-12">{l.product.imageUrl ? <img src={l.product.imageUrl} alt="" className="w-10 h-10 object-contain rounded bg-white" /> : <div className="w-10 h-10 rounded bg-white/5" />}</td>
+                <td className="p-2"><div>{l.product.name}</div><div className="text-xs text-white/50 font-mono">{l.product.sku}</div></td>
+                <td className="p-2 text-right tabular-nums">{qty(l.available)}{Number(l.product.reorderPoint) > 0 && <div className="text-xs text-white/50">low at {qty(l.product.reorderPoint)}</div>}</td>
+                <td className="p-2 text-right tabular-nums">
+                  {draft ? <Input type="number" min="0" step="1" className="!w-20 text-right" aria-label="Quantity to order" value={rows[i].quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} /> : `${qty(l.quantity)} ${l.product.unit || ''}`}
+                </td>
+                <td className="p-2 text-right tabular-nums">{qty(l.receivedQty)}</td>
+                <td className="p-2 text-right tabular-nums">
+                  {draft ? <Input type="number" min="0" step="0.01" className="!w-24 text-right" aria-label="Cost each" value={rows[i].unitCost} placeholder="–" onChange={(e) => setRow(i, { unitCost: e.target.value })} /> : l.unitCost != null ? rupees(l.unitCost) : '–'}
+                </td>
+                <td className="p-2 text-right tabular-nums">{rows[i].unitCost !== '' ? rupees(Number(rows[i].quantity || 0) * Number(rows[i].unitCost || 0)) : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-white/15">
+              <td className="p-2 text-white/60" colSpan={6}>Total {rows.some((r) => r.unitCost === '') && <span className="text-xs">(items without a cost not counted)</span>}</td>
+              <td className="p-2 text-right font-semibold tabular-nums">{rupees(total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {draft && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button busy={busy} disabled={!edit} onClick={save}>Save changes</Button>
+          {edit && <Button variant="secondary" onClick={() => setEdit(null)}>Undo</Button>}
+          <span className="text-xs text-white/60">Set a quantity to 0 to take an item off the order.</span>
+        </div>
+      )}
+      {['approved', 'sent', 'partially_received'].includes(po.status) && (
+        <p className="text-sm text-white/60">When it arrives, record it under <strong>Record a delivery</strong> and choose this order: the received amounts fill in here.</p>
+      )}
+    </div>
+  );
+}
+
 function PurchaseOrders({ orders, isOwner, onChanged }) {
   const [error, setError] = useState(null);
+  const [openId, setOpenId] = useState(null);
   const act = (id, action) => api.post(`/inventory/purchase-orders/${id}/${action}`).then(onChanged).catch(setError);
   return (
     <Panel title="Purchase orders">
       <ErrorBox error={error} />
       <DataTable
         rows={orders}
+        onRowClick={(r) => setOpenId(openId === r.id ? null : r.id)}
+        expandedId={openId}
+        renderExpanded={(r) => <PurchaseOrderDetail key={r.id} id={r.id} onClose={() => setOpenId(null)} onChanged={onChanged} />}
         empty="No purchase orders. Low stock creates a draft here automatically."
         columns={[
           { key: 'number', label: 'Order', render: (r) => <span className="font-mono">{r.number}</span> },
           { key: 'supplier', label: 'Supplier', render: (r) => r.supplier.name },
           { key: 'lines', label: 'Items', render: (r) => r.lines.map((l) => `${l.product.name} × ${qty(l.quantity)}`).join(', ') },
           { key: 'by', label: 'Created by', render: (r) => (r.createdByType === 'user' ? 'Staff' : 'Automatic') },
+          { key: 'total', label: 'Total', right: true, render: (r) => { const t = r.lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitCost ?? 0), 0); return t ? rupees(t) : '–'; } },
           { key: 'status', label: 'Status', render: (r) => <Badge tone={PO_TONE[r.status]}>{r.status.replace('_', ' ')}</Badge> },
           {
             key: 'actions', label: '', render: (r) => (
-              <div className="flex gap-2 justify-end">
+              <div className="flex gap-2 justify-end" onClick={(e) => e.stopPropagation()}>
                 {isOwner && r.status === 'draft' && <Button variant="success" onClick={() => act(r.id, 'approve')}>Approve</Button>}
                 {r.status === 'approved' && <Button variant="secondary" onClick={() => act(r.id, 'mark-sent')}>Mark sent</Button>}
                 {isOwner && ['draft', 'approved', 'sent'].includes(r.status) && <Button variant="secondary" onClick={() => act(r.id, 'cancel')}>Cancel</Button>}
