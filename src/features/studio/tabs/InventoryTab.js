@@ -455,6 +455,13 @@ function ReceiveDelivery({ products, orders, onDone, canManage, isOwner }) {
 }
 
 const PO_STATUS = { draft: 'Draft: waiting for approval', approved: 'Approved', sent: 'Sent to supplier', partially_received: 'Partly received', received: 'Received', cancelled: 'Cancelled' };
+/** Opens the order's PDF (approved orders only) to save or send to the supplier. */
+const openPoPdf = async (id, onError) => {
+  try {
+    const { url } = await api.get(`/inventory/purchase-orders/${id}/pdf-link`);
+    window.open(url, '_blank', 'noopener');
+  } catch (e) { onError(e); }
+};
 const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 /** One purchase order in full: supplier, who raised and approved it, each item with stock now; drafts can be edited. */
@@ -562,6 +569,13 @@ function PurchaseOrderDetail({ id, onClose, onChanged, products }) {
           <span className="text-xs text-white/60">Set a quantity to 0 to take an item off the order.</span>
         </div>
       )}
+      {['approved', 'sent', 'partially_received', 'received'].includes(po.status) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => openPoPdf(po.id, setError)}>Download PDF</Button>
+          <span className="text-xs text-white/60">{po.status === 'approved' ? 'Send it to the supplier, then press Mark sent.' : 'The order as sent to the supplier.'}</span>
+        </div>
+      )}
+      {draft && <p className="text-xs text-white/60">The PDF to send the supplier is available once the order is approved.</p>}
       {['approved', 'sent', 'partially_received'].includes(po.status) && (
         <p className="text-sm text-white/60">When it arrives, record it under <strong>Record a delivery</strong> and choose this order: the received amounts fill in here.</p>
       )}
@@ -697,6 +711,7 @@ function PurchaseOrders({ orders, products, isOwner, onChanged }) {
             key: 'actions', label: '', render: (r) => (
               <div className="flex gap-2 justify-end" onClick={(e) => e.stopPropagation()}>
                 {isOwner && r.status === 'draft' && <Button variant="success" onClick={() => act(r.id, 'approve')}>Approve</Button>}
+                {['approved', 'sent', 'partially_received', 'received'].includes(r.status) && <Button variant="secondary" onClick={() => openPoPdf(r.id, setError)}>PDF</Button>}
                 {r.status === 'approved' && <Button variant="secondary" onClick={() => act(r.id, 'mark-sent')}>Mark sent</Button>}
                 {isOwner && ['draft', 'approved', 'sent'].includes(r.status) && <Button variant="secondary" onClick={() => act(r.id, 'cancel')}>Cancel</Button>}
               </div>
