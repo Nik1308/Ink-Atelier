@@ -72,6 +72,8 @@ function NewBill({ onIssued }) {
   const [advances, setAdvances] = useState([]);
   const [adding, setAdding] = useState(null);
   const [optIn, setOptIn] = useState(false);
+  const [fromForm, setFromForm] = useState(null); // the consent form this bill is for
+  const [waitingKey, setWaitingKey] = useState(0);
   const [catalog, setCatalog] = useState([]);
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
@@ -107,7 +109,19 @@ function NewBill({ onIssued }) {
     return () => clearTimeout(t);
   }, [search, customerId]);
 
-  const choose = (c) => { setCustomer(c); setCustomerId(c.id); setSearch(c.name); setAdding(null); setOptIn(false); };
+  const choose = (c) => { setCustomer(c); setCustomerId(c.id); setSearch(c.name); setAdding(null); setOptIn(false); setFromForm(null); };
+
+  /** Starts the bill from a signed consent form: client, suggested items and who did them. */
+  const billFromForm = (w) => {
+    choose(w.customer);
+    setFromForm(w);
+    setLines(w.suggestion.lines.map((l, i) => {
+      const item = catalog.find((c) => c.id === l.catalogItemId);
+      return { key: Date.now() + i, catalogItemId: l.catalogItemId, name: l.name, description: l.description || '', unitPrice: String(l.price), quantity: '1', discount: '', kind: l.kind, rate: item?.currentTaxRate?.ratePct, employeeId: l.employeeId ? String(l.employeeId) : '' };
+    }));
+    setPayments([{ method: 'upi', reference: '', amount: '' }]);
+    setIssued(null);
+  };
   const addClient = async () => {
     try { choose(await api.post('/clients', { name: adding.name, phone: adding.phone })); } catch (e) { setError(e); }
   };
@@ -161,10 +175,12 @@ function NewBill({ onIssued }) {
       const inv = await api.post('/billing/invoices', {
         customerId: Number(customerId),
         lines: lines.map(toLine),
+        ...(fromForm && fromForm.customer.id === Number(customerId) ? { consentSubmissionId: fromForm.id } : {}),
         payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.method === 'advance' ? { advanceId: p.advanceId } : {}), ...(p.reference && !['points', 'advance'].includes(p.method) ? { reference: p.reference } : {}) })),
       });
       setIssued(inv);
       setLines([]); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setCustomer(null); setSearch(''); setLoyalty(null); setAdvances([]);
+      setFromForm(null); setWaitingKey((k) => k + 1);
       onIssued();
     } catch (e) {
       setError(e);
@@ -174,8 +190,16 @@ function NewBill({ onIssued }) {
   };
 
   return (
+    <>
+    <WaitingToBill onBill={billFromForm} reloadKey={waitingKey} activeId={fromForm?.id} />
     <Panel title="New bill">
       <div className="space-y-5">
+        {fromForm && (
+          <p className="text-sm rounded-lg bg-white/5 border border-white/10 px-3 py-2">
+            Billing {fromForm.customer.name}'s {fromForm.type === 'pmu' ? 'PMU' : fromForm.type} form{fromForm.summary ? ` (${fromForm.summary})` : ''}. Check the items and prices, then take payment.
+            {' '}<button type="button" className="underline text-white/70" onClick={() => { setFromForm(null); setLines([]); }}>Clear</button>
+          </p>
+        )}
         {issued && (
           <Notice>
             Invoice <strong>{issued.number}</strong> issued for {rupees(issued.grandTotal)}.{' '}
@@ -304,6 +328,7 @@ function NewBill({ onIssued }) {
         )}
       </div>
     </Panel>
+    </>
   );
 }
 
@@ -396,6 +421,48 @@ function AccountantExports() {
           {REPORTS.map(([k, t]) => <Button key={k} variant="secondary" onClick={() => download(k)}>{t} (CSV)</Button>)}
         </div>
       </div>
+    </Panel>
+  );
+}
+
+const TYPE_NAME = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'PMU' };
+
+/** Clients who signed a consent form and haven't been billed: start their bill in one tap. */
+function WaitingToBill({ onBill, reloadKey, activeId }) {
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState(null);
+  const load = useCallback(() => api.get('/billing/waiting').then(setRows).catch(setError), []);
+  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load, reloadKey]);
+  const dismiss = async (w) => {
+    const reason = window.prompt(`Not billing ${w.customer.name}? Say why (e.g. left before the service):`);
+    if (!reason || reason.trim().length < 3) return;
+    try { await api.post(`/billing/waiting/${w.id}/dismiss`, { reason: reason.trim() }); load(); } catch (e) { setError(e); }
+  };
+  if (!rows.length && !error) return null;
+  return (
+    <Panel title={`Waiting to be billed (${rows.length})`}>
+      <ErrorBox error={error} />
+      <p className="text-sm text-white/60 mb-3">Clients who signed a consent form in the last 14 days and haven't been billed since.</p>
+      <ul className="divide-y divide-white/10">
+        {rows.map((w) => (
+          <li key={w.id} className={`py-3 flex flex-wrap items-center gap-3 ${activeId === w.id ? 'opacity-60' : ''}`}>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{w.customer.name} <span className="text-white/50 text-sm">· {formatPhone(w.customer.phone)}</span></div>
+              <div className="text-sm text-white/70">
+                {TYPE_NAME[w.type]}{w.summary ? `: ${w.summary}` : ''}{w.artistName ? ` · ${w.artistName}` : ''} · signed {new Date(w.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+              </div>
+              {w.suggestion.lines.length > 0
+                ? <div className="text-xs text-white/50">Suggested: {w.suggestion.lines.map((l) => `${l.name} ${rupees(l.price)}`).join(' + ')}</div>
+                : <div className="text-xs text-white/50">{w.type === 'tattoo' ? 'Tattoo: add the item and price agreed with the artist.' : 'No matching service found; add it from the list.'}</div>}
+            </div>
+            {w.needsReview && <Badge tone="warn">Artist check pending</Badge>}
+            <div className="flex gap-2">
+              <Button onClick={() => onBill(w)}>{activeId === w.id ? 'Billing…' : 'Bill'}</Button>
+              <Button variant="secondary" onClick={() => dismiss(w)}>Not billing</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }
