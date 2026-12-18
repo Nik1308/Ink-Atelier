@@ -427,7 +427,7 @@ function AssistantSettings() {
   const save = async (e) => {
     e.preventDefault();
     try {
-      setS(await api.put('/concierge/settings', { webEnabled: s.webEnabled, whatsappEnabled: s.whatsappEnabled, assistantName: s.assistantName, knowledge: s.knowledge, dailyTurnLimit: Number(s.dailyTurnLimit) }));
+      setS(await api.put('/concierge/settings', { webEnabled: s.webEnabled, whatsappEnabled: s.whatsappEnabled, assistantName: s.assistantName, knowledge: s.knowledge, dailyTurnLimit: Number(s.dailyTurnLimit), model: s.model }));
       setSaved(true);
     } catch (err) { setError(err); }
   };
@@ -443,6 +443,13 @@ function AssistantSettings() {
         <div className="grid md:grid-cols-3 gap-3">
           <Label label="Assistant name"><Input value={s.assistantName} onChange={(e) => setS({ ...s, assistantName: e.target.value })} /></Label>
           <Label label="Most replies per day" hint="A safety cap; beyond it chats go to the team"><Input type="number" min="0" value={s.dailyTurnLimit} onChange={(e) => setS({ ...s, dailyTurnLimit: e.target.value })} /></Label>
+          <Label label="AI model" hint="Applies to new chats. All three passed the studio's test chats.">
+            <Select value={s.model} onChange={(e) => setS({ ...s, model: e.target.value })}>
+              <option value="claude-haiku-5-5">Haiku 5.5: lowest cost (about ₹0.03 per chat)</option>
+              <option value="claude-sonnet-5-5">Sonnet 5.5: warmer, fuller replies (about ₹0.35 per chat)</option>
+              <option value="claude-opus-5-5">Opus 5.5: most capable (about ₹0.85 per chat)</option>
+            </Select>
+          </Label>
         </div>
         <Label label="What the assistant should know" hint="Policies, FAQs, parking, age rules, jewelry brands, healing times. Services, prices, hours and the address are added automatically.">
           <Textarea rows={10} value={s.knowledge} onChange={(e) => setS({ ...s, knowledge: e.target.value })} placeholder={'e.g.\nParking: pay-and-park on 12th Main.\nWe use ASTM F136 implant-grade titanium for all initial piercings.\nTouch-ups for tattoos are free within 3 months.'} />

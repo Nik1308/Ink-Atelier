@@ -75,6 +75,11 @@ function Conversation({ id, onChanged }) {
     }>
       <div className="space-y-3">
         <ErrorBox error={error} />
+        {c.turns > 0 && (
+          <p className="text-xs text-white/50">
+            {c.turns} assistant replies · {c.model?.replace('claude-', '').replace(/-(\d)-(\d)$/, ' $1.$2')} · about ${(Number(c.costCents) / 100).toFixed(4)} (₹{(Number(c.costCents) * 0.85).toFixed(2)})
+          </p>
+        )}
         <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
           {c.messages.map((m) => (
             m.role === 'note'
