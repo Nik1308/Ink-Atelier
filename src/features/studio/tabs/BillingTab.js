@@ -56,6 +56,76 @@ export default function BillingTab({ role }) {
   );
 }
 
+/** What a bill from each consent form is made of, step by step. */
+const STEPS = {
+  piercing: [
+    { key: 'service', label: 'Piercing', hint: 'The piercing done', match: (c) => c.kind === 'service' && c.category === 'piercing' },
+    { key: 'jewelry', label: 'Jewellery', hint: 'If they bought the jewellery from us', match: (c) => c.category === 'jewelry', skip: 'Client\'s own jewellery' },
+    { key: 'aftercare', label: 'Aftercare', optional: true, match: (c) => c.category === 'aftercare' },
+  ],
+  tattoo: [
+    { key: 'service', label: 'Tattoo', hint: 'Enter the price agreed with the artist below', match: (c) => c.kind === 'service' && c.category === 'tattoo' },
+    { key: 'aftercare', label: 'Aftercare', optional: true, match: (c) => c.category === 'aftercare' },
+  ],
+  pmu: [
+    { key: 'service', label: 'PMU', match: (c) => c.kind === 'service' && c.category === 'pmu' },
+    { key: 'aftercare', label: 'Aftercare', optional: true, match: (c) => c.category === 'aftercare' },
+  ],
+};
+
+/** The bill's steps for this kind of form: each shows what's been added, or a search limited to that step. */
+function BillSteps({ steps, items, lines, onAdd }) {
+  const [skipped, setSkipped] = useState({});
+  const [keys, setKeys] = useState({});
+  const [other, setOther] = useState(false);
+  return (
+    <ol className="space-y-3">
+      {steps.map((s, n) => {
+        const added = lines.filter((l) => { const c = items.find((x) => x.id === l.catalogItemId); return c && s.match(c); });
+        const choices = items.filter(s.match);
+        const done = added.length > 0 || skipped[s.key];
+        return (
+          <li key={s.key} className="rounded-lg border border-white/10 p-3">
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <span className={`w-6 h-6 rounded-full grid place-items-center text-xs font-semibold ${done ? 'bg-emerald-500 text-black' : 'bg-white/10'}`}>{done ? '✓' : n + 1}</span>
+              <span className="font-medium">{s.label}{s.optional && <span className="text-white/50 text-sm"> (optional)</span>}</span>
+              {s.hint && <span className="text-xs text-white/50">{s.hint}</span>}
+              {added.length > 0 && <span className="text-sm text-white/70">· {added.map((l) => l.name).join(', ')}</span>}
+              {skipped[s.key] && <span className="text-sm text-white/70">· {s.skip} <button type="button" className="underline text-white/50" onClick={() => setSkipped({ ...skipped, [s.key]: false })}>undo</button></span>}
+            </div>
+            {!skipped[s.key] && (
+              choices.length === 0
+                ? <p className="text-xs text-amber-200">No {s.label.toLowerCase()} {s.key === 'service' ? 'services' : 'items'} are set up yet (Settings).</p>
+                : (
+                  <div className="flex flex-wrap items-start gap-2">
+                    <div className="flex-1 min-w-[16rem]">
+                      <ItemSearch
+                        key={keys[s.key] || 0}
+                        items={choices}
+                        value=""
+                        placeholder={added.length ? `Add another ${s.label.toLowerCase()}…` : `Search ${s.label.toLowerCase()}…`}
+                        searchText={(i) => `${i.name} ${i.sku || ''}`}
+                        subtitle={(i) => i.sku}
+                        meta={(i) => <>{s.key === 'service' && s.label === 'Tattoo' ? 'price agreed' : rupees(i.price)}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
+                        onChange={(id) => { if (id) { onAdd(id); setKeys({ ...keys, [s.key]: (keys[s.key] || 0) + 1 }); } }}
+                      />
+                    </div>
+                    {s.skip && !added.length && <Button variant="secondary" onClick={() => setSkipped({ ...skipped, [s.key]: true })}>{s.skip}</Button>}
+                  </div>
+                )
+            )}
+          </li>
+        );
+      })}
+      <li className="text-sm">
+        {other
+          ? <ItemSearch items={items} value="" placeholder="Search anything else" searchText={(i) => `${i.name} ${i.sku || ''} ${i.category}`} subtitle={(i) => [CATEGORY_LABEL[i.category], i.sku].filter(Boolean).join(' · ')} meta={(i) => rupees(i.price)} onChange={(id) => { if (id) { onAdd(id); setOther(false); } }} autoFocus />
+          : <button type="button" className="underline text-white/60 hover:text-white" onClick={() => setOther(true)}>+ Add something else</button>}
+      </li>
+    </ol>
+  );
+}
+
 const CATEGORY_LABEL = { piercing: 'Piercing', tattoo: 'Tattoo', pmu: 'PMU', jewelry: 'Jewellery', aftercare: 'Aftercare', other: 'Other' };
 
 /** The New bill panel, or (inline) a box under the waiting client with a Close button. */
@@ -126,10 +196,17 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   const billFromForm = (w) => {
     choose(w.customer);
     setFromForm(w);
-    setLines(w.suggestion.lines.map((l, i) => {
+    let start = w.suggestion.lines.map((l, i) => {
       const item = catalog.find((c) => c.id === l.catalogItemId);
       return { key: Date.now() + i, catalogItemId: l.catalogItemId, name: l.name, description: l.description || '', unitPrice: String(l.price), quantity: '1', discount: '', kind: l.kind, rate: item?.currentTaxRate?.ratePct, employeeId: l.employeeId ? String(l.employeeId) : '' };
-    }));
+    });
+    // Tattoos are priced per piece: add the tattoo service with no price, to fill in with the price agreed.
+    if (w.type === 'tattoo' && !start.length) {
+      const tattoos = catalog.filter((c) => c.kind === 'service' && c.category === 'tattoo');
+      const item = tattoos.find((c) => /custom|per piece/i.test(c.name)) || tattoos[0];
+      if (item) start = [{ key: Date.now(), catalogItemId: item.id, name: item.name, description: w.summary ? `Tattoo: ${w.summary}` : '', unitPrice: '', needsPrice: true, quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct, employeeId: w.artistId ? String(w.artistId) : '' }];
+    }
+    setLines(start);
     setPayments([{ method: 'upi', reference: '', amount: '' }]);
   };
   const [filled, setFilled] = useState(false);
@@ -202,6 +279,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
     }
   };
 
+  const missingPrice = lines.find((l) => l.needsPrice && !(Number(l.unitPrice) > 0));
   // Services and products to bill, with each product's photo and stock (services first).
   const stockById = new Map(stockItems.map((p) => [p.id, p]));
   const ORDER = ['piercing', 'tattoo', 'pmu', 'jewelry', 'aftercare', 'other'];
@@ -246,7 +324,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
               </ul>
             )}
           </Label>
-          <Label label="Add an item" hint="Type a service or product, e.g. helix, labret, aftercare">
+          {fromWaiting && STEPS[fromWaiting.type] ? <div /> : <Label label="Add an item" hint="Type a service or product, e.g. helix, labret, aftercare">
             <ItemSearch
               key={pickKey}
               items={billable}
@@ -257,8 +335,12 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
               meta={(i) => <>{rupees(i.price)}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
               onChange={(id) => { if (id) { addItem(id); setPickKey((k) => k + 1); } }}
             />
-          </Label>
+          </Label>}
         </div>
+
+        {fromWaiting && STEPS[fromWaiting.type] && (
+          <BillSteps steps={STEPS[fromWaiting.type]} items={billable} lines={lines} onAdd={addItem} />
+        )}
 
         {lines.length > 0 && (
           <div className="space-y-2">
@@ -276,7 +358,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                       </Select>
                     )}
                   </div>
-                  <Label className="col-span-4 md:col-span-2" label="Price"><Input type="number" min="0" step="0.01" value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Label>
+                  <Label className="col-span-4 md:col-span-2" label={l.needsPrice ? 'Price agreed' : 'Price'}><Input type="number" min="0" step="0.01" value={l.unitPrice} placeholder={l.needsPrice ? 'Enter price' : ''} className={l.needsPrice && !(Number(l.unitPrice) > 0) ? '!border-amber-400 ring-1 ring-amber-400/60' : ''} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Label>
                   <Label className="col-span-3 md:col-span-1" label="Qty"><Input type="number" min="1" step="1" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} /></Label>
                   <Label className="col-span-5 md:col-span-2" label="Discount ₹"><Input type="number" min="0" step="0.01" value={l.discount} onChange={(e) => updateLine(l.key, { discount: e.target.value })} /></Label>
                   <div className="col-span-8 md:col-span-2 text-right tabular-nums">{priced ? rupees(priced.lineTotal) : '…'}</div>
@@ -330,8 +412,8 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                   <span>{customer.whatsappOptIn === false ? 'Client opted out of WhatsApp. Tick only if they now agree to messages again.' : 'Client agrees to get WhatsApp messages (bill, aftercare, reminders and offers). Ask them; without this, no WhatsApp is sent.'}</span>
                 </label>
               )}
-              <Button className="w-full mt-3" busy={busy} disabled={!customerId || remaining !== 0} onClick={issue}>
-                {!customerId ? 'Choose a client' : remaining !== 0 ? 'Payments must match the total' : `Issue invoice for ${rupees(total)}`}
+              <Button className="w-full mt-3" busy={busy} disabled={!customerId || missingPrice || remaining !== 0} onClick={issue}>
+                {!customerId ? 'Choose a client' : missingPrice ? `Enter the price for ${missingPrice.name}` : remaining !== 0 ? 'Payments must match the total' : `Issue invoice for ${rupees(total)}`}
               </Button>
             </div>
           </div>
@@ -344,7 +426,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
 const toLine = (l) => ({
   catalogItemId: l.catalogItemId,
   ...(l.description.trim() ? { description: l.description.trim() } : {}),
-  ...(l.unitPrice !== '' ? { unitPrice: Number(l.unitPrice) } : {}),
+  ...(l.unitPrice !== '' ? { unitPrice: Number(l.unitPrice) } : l.needsPrice ? { unitPrice: 0 } : {}),
   quantity: Number(l.quantity) || 1,
   ...(Number(l.discount) > 0 ? { discount: Number(l.discount) } : {}),
   ...(l.employeeId ? { employeeId: Number(l.employeeId) } : {}),
