@@ -458,7 +458,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
           </ul>
           {reviewers && reviewers.length === 0 ? (
             <div className="space-y-3">
-              <p className="text-sm text-white/70">No artist has set a tablet PIN yet, so your artist will go over these with you before you start.</p>
+              <p className="text-sm text-white/70">No artist has a tablet PIN yet (set in Staff), so your artist will go over these with you before you start.</p>
               <Button type="button" onClick={() => setStage('sign')}>Continue</Button>
             </div>
           ) : (
