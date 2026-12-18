@@ -3,6 +3,7 @@ import { api, day } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
 import SupplierBills from '../components/SupplierBills';
 import PhotoPicker from '../components/PhotoPicker';
+import ItemSearch from '../components/ItemSearch';
 
 const CATEGORY = { jewelry: 'Jewelry', needle: 'Needles', ink: 'Ink', pmu_pigment: 'PMU pigment', consumable: 'Consumables', aftercare: 'Aftercare' };
 const REASON = { receipt: 'Delivery', sale: 'Sold', service_use: 'Used in service', adjustment: 'Adjustment', wastage: 'Wastage', return: 'Return', count: 'Count correction', cancellation: 'Invoice cancelled' };
@@ -255,6 +256,8 @@ function ReceiveDelivery({ products, orders, onDone }) {
   const submit = async (e) => {
     e.preventDefault();
     setError(null);
+    if (lines.some((l) => !l.productId && (l.quantity || l.lotNo || l.unitCost))) { setError(new Error('Choose the item for each line (type part of its name or code).')); return; }
+    if (!lines.some((l) => l.productId && Number(l.quantity) > 0)) { setError(new Error('Choose an item and enter how many arrived.')); return; }
     try {
       await api.post('/inventory/receipts', {
         ...(poId ? { purchaseOrderId: Number(poId) } : {}),
@@ -288,10 +291,7 @@ function ReceiveDelivery({ products, orders, onDone }) {
           return (
             <div key={i} className="grid grid-cols-12 gap-2 items-end">
               <Label className="col-span-12 md:col-span-4" label="Item">
-                <Select value={l.productId} onChange={(e) => set({ productId: e.target.value })} required>
-                  <option value="">Choose…</option>
-                  {products.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                </Select>
+                <ItemSearch items={products} value={l.productId} onChange={(id) => set({ productId: id })} />
               </Label>
               <Label className="col-span-4 md:col-span-2" label="Quantity"><Input type="number" min="1" step="1" value={l.quantity} onChange={(e) => set({ quantity: e.target.value })} required /></Label>
               <Label className="col-span-8 md:col-span-2" label={p?.trackLots ? 'Lot no.' : 'Lot no. (n/a)'}><Input value={l.lotNo} onChange={(e) => set({ lotNo: e.target.value })} required={!!p?.trackLots} disabled={p && !p.trackLots} /></Label>
