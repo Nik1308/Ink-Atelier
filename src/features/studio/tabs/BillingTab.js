@@ -4,7 +4,7 @@ import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
 
-const METHODS = [['upi', 'UPI'], ['card', 'Card'], ['cash', 'Cash']];
+const METHODS = [['upi', 'UPI'], ['card', 'Card'], ['cash', 'Cash'], ['points', 'Loyalty points']];
 const REPORTS = [
   ['sales-register', 'Sales register'],
   ['gstr1-b2cs', 'GSTR-1 B2C'],
@@ -28,8 +28,38 @@ export default function BillingTab({ role }) {
         <ErrorBox error={error} />
         <InvoiceList invoices={invoices} isOwner={isOwner} onChanged={load} />
       </Panel>
+      <MessageLog />
       {isOwner && <AccountantExports />}
     </div>
+  );
+}
+
+const MSG_TONE = { scheduled: 'neutral', sending: 'info', sent: 'info', delivered: 'ok', read: 'ok', failed: 'danger', skipped: 'warn', cancelled: 'neutral' };
+const MSG_LABEL = {
+  invoice_receipt: 'Invoice', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
+  healing_checkin: 'Healing check-in', review_request: 'Review request', pmu_touchup_reminder: 'Touch-up reminder',
+  piercing_downsize_reminder: 'Downsize reminder', points_expiring: 'Points expiring',
+};
+
+function MessageLog() {
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.get('/messaging/log').then(setRows).catch(setError); }, []);
+  return (
+    <Panel title="WhatsApp messages to clients">
+      <ErrorBox error={error} />
+      <DataTable
+        rows={rows.slice(0, 40)}
+        empty="No messages yet. They are planned automatically when a bill is issued."
+        columns={[
+          { key: 'when', label: 'When', render: (r) => new Date(r.sentAt || r.scheduledFor).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) },
+          { key: 'client', label: 'Client', render: (r) => r.customer?.name },
+          { key: 'template', label: 'Message', render: (r) => MSG_LABEL[r.template] || r.template },
+          { key: 'status', label: 'Status', render: (r) => <><Badge tone={MSG_TONE[r.status]}>{r.status}</Badge>{r.dryRun && <span className="ml-1"><Badge tone="warn">test</Badge></span>}</> },
+          { key: 'error', label: '', render: (r) => <span className="text-xs text-white/60">{r.error}</span> },
+        ]}
+      />
+    </Panel>
   );
 }
 
@@ -44,11 +74,31 @@ function NewBill({ onIssued }) {
   const [error, setError] = useState(null);
   const [issued, setIssued] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [loyalty, setLoyalty] = useState(null);
+  const [redeemable, setRedeemable] = useState(null);
 
   useEffect(() => {
     api.get('/customer').then(setCustomers).catch(setError);
     api.get('/catalog').then(setCatalog).catch(setError);
   }, []);
+
+  useEffect(() => {
+    setLoyalty(null);
+    if (customerId) api.get(`/loyalty/customers/${customerId}`).then(setLoyalty).catch(() => setLoyalty(null));
+  }, [customerId]);
+
+  useEffect(() => {
+    setRedeemable(null);
+    if (customerId && preview) {
+      api.get(`/loyalty/customers/${customerId}/redeemable?taxable=${preview.totals.taxableTotal}`).then(setRedeemable).catch(() => setRedeemable(null));
+    }
+  }, [customerId, preview]);
+
+  const applyPoints = () => {
+    const others = payments.filter((p) => p.method !== 'points');
+    const rest = Math.max(0, total - redeemable.max);
+    setPayments([{ method: 'points', reference: '', amount: String(redeemable.max) }, ...(others.length ? others : [{ method: 'upi', reference: '', amount: '' }]).map((p, i) => (i === 0 ? { ...p, amount: String(rest) } : p))]);
+  };
 
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -84,10 +134,10 @@ function NewBill({ onIssued }) {
       const inv = await api.post('/billing/invoices', {
         customerId: Number(customerId),
         lines: lines.map(toLine),
-        payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.reference ? { reference: p.reference } : {}) })),
+        payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.reference && p.method !== 'points' ? { reference: p.reference } : {}) })),
       });
       setIssued(inv);
-      setLines([]); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setSearch('');
+      setLines([]); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setSearch(''); setLoyalty(null);
       onIssued();
     } catch (e) {
       setError(e);
@@ -109,7 +159,7 @@ function NewBill({ onIssued }) {
         <ErrorBox error={error} />
 
         <div className="grid md:grid-cols-2 gap-4">
-          <Label label="Client" hint={customer ? `${customer.name} · ${customer.phone}` : 'Search by name or phone'}>
+          <Label label="Client" hint={customer ? `${customer.name} · ${customer.phone}${loyalty ? ` · ${loyalty.tier.name} tier · ${loyalty.available} points${loyalty.pending ? ` (+${loyalty.pending} pending)` : ''}` : ''}` : 'Search by name or phone'}>
             <Input value={search} onChange={(e) => { setSearch(e.target.value); setCustomerId(''); }} placeholder="Search clients…" />
             {!customerId && matches.length > 0 && (
               <ul className="mt-1 rounded-lg bg-black/70 border border-white/15 divide-y divide-white/10">
@@ -170,14 +220,20 @@ function NewBill({ onIssued }) {
                   <Select className="col-span-3" value={p.method} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}>
                     {METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </Select>
-                  <Input className="col-span-5" placeholder={p.method === 'cash' ? 'Reference (optional)' : p.method === 'upi' ? 'UPI reference' : 'Card slip no.'} value={p.reference} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, reference: e.target.value } : x)))} />
+                  <Input className="col-span-5" disabled={p.method === 'points'} placeholder={p.method === 'points' ? '1 point = ₹1' : p.method === 'cash' ? 'Reference (optional)' : p.method === 'upi' ? 'UPI reference' : 'Card slip no.'} value={p.reference} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, reference: e.target.value } : x)))} />
                   <Input className="col-span-4" type="number" min="0" step="0.01" placeholder="Amount" value={p.amount} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
                 </div>
               ))}
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => setPayments(payments.map((p, i) => (i === payments.length - 1 ? { ...p, amount: String(Math.max(0, Number(p.amount || 0) + remaining)) } : p)))}>Fill remaining</Button>
                 <Button variant="secondary" onClick={() => setPayments([...payments, { method: 'cash', reference: '', amount: '' }])}>Split payment</Button>
+                {redeemable?.max > 0 && !payments.some((p) => p.method === 'points') && (
+                  <Button variant="secondary" onClick={applyPoints}>Use {redeemable.max} points (₹{redeemable.max})</Button>
+                )}
               </div>
+              {redeemable && redeemable.available > 0 && redeemable.max === 0 && (
+                <p className="text-xs text-white/50">Points can be used once at least {redeemable.minimum} fit within this bill's limit.</p>
+              )}
             </div>
             <div className="space-y-1 text-sm tabular-nums">
               <Row k="Taxable value" v={rupees(preview.totals.taxableTotal)} />

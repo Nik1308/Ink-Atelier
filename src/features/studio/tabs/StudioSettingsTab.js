@@ -11,6 +11,8 @@ export default function StudioSettingsTab() {
       <Catalog />
       <StockItems />
       <Tablets />
+      <LoyaltyRules />
+      <WhatsAppSettings />
     </div>
   );
 }
@@ -279,6 +281,138 @@ function Tablets() {
           <Button type="submit">Register tablet</Button>
         </form>
       </div>
+    </Panel>
+  );
+}
+
+function LoyaltyRules() {
+  const [form, setForm] = useState(null);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { api.get('/loyalty/settings').then(setForm).catch(setError); }, []);
+  if (!form) return <ErrorBox error={error} />;
+  const num = (k) => (e) => { setSaved(false); setForm({ ...form, [k]: e.target.value }); };
+  const save = async (e) => {
+    e.preventDefault();
+    setError(null);
+    const ints = ['pointsPer100', 'firstVisitBonus', 'newCategoryBonus', 'referralBonus', 'referralMinBill', 'referralYearlyCap', 'redeemMinPoints', 'redeemMaxPctOfBill', 'pendingDays', 'expiryMonths'];
+    try {
+      setForm(await api.put('/loyalty/settings', {
+        enabled: form.enabled,
+        ...Object.fromEntries(ints.map((k) => [k, Number(form[k])])),
+        birthdayMultiplier: Number(form.birthdayMultiplier),
+        tiers: form.tiers.map((t) => ({ ...t, minSpend: Number(t.minSpend), multiplier: Number(t.multiplier) })),
+      }));
+      setSaved(true);
+    } catch (err) { setError(err); }
+  };
+  const field = (k, label, hint) => <Label label={label} hint={hint}><Input type="number" min="0" step="any" value={form[k]} onChange={num(k)} /></Label>;
+  return (
+    <Panel title="Loyalty rules">
+      <form onSubmit={save} className="space-y-4">
+        <ErrorBox error={error} />
+        {saved && <Notice>Saved. New rules apply to bills from now on.</Notice>}
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Loyalty points switched on</label>
+        <div className="grid md:grid-cols-4 gap-3">
+          {field('pointsPer100', 'Points per ₹100 (before tax)', '5 = about 5% back')}
+          {field('birthdayMultiplier', 'Birthday month multiplier')}
+          {field('pendingDays', 'Days before points can be used', 'Covers the refund window')}
+          {field('expiryMonths', 'Points expire after (months)')}
+          {field('firstVisitBonus', 'First visit bonus')}
+          {field('newCategoryBonus', 'Bonus for trying a new service')}
+          {field('referralBonus', 'Referral bonus (each person)')}
+          {field('referralMinBill', 'Referral needs a first bill of ₹')}
+          {field('referralYearlyCap', 'Referral rewards per person per year')}
+          {field('redeemMinPoints', 'Minimum points per use')}
+          {field('redeemMaxPctOfBill', 'Max % of a bill (before tax) paid with points')}
+        </div>
+        <div>
+          <h3 className="font-semibold mb-2">Tiers (based on the last 12 months of spend before tax)</h3>
+          <div className="space-y-2">
+            {form.tiers.map((t, i) => (
+              <div key={t.key} className="grid grid-cols-3 gap-2 max-w-xl">
+                <Input value={t.name} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                <Input type="number" min="0" disabled={i === 0} value={t.minSpend} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, minSpend: e.target.value } : x)) })} aria-label={`${t.name} starts at`} />
+                <Input type="number" min="1" step="0.05" value={t.multiplier} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, multiplier: e.target.value } : x)) })} aria-label={`${t.name} multiplier`} />
+              </div>
+            ))}
+            <p className="text-xs text-white/50">Name · spend from ₹ · points multiplier. Moving up happens straight away; moving down only at the yearly review, one tier at a time.</p>
+          </div>
+        </div>
+        <Button type="submit">Save loyalty rules</Button>
+      </form>
+    </Panel>
+  );
+}
+
+function WhatsAppSettings() {
+  const [form, setForm] = useState(null);
+  const [templates, setTemplates] = useState([]);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    api.get('/messaging/settings').then(setForm).catch(setError);
+    api.get('/messaging/templates').then(setTemplates).catch(() => setTemplates([]));
+  }, []);
+  if (!form) return <ErrorBox error={error} />;
+  const toggle = (k) => (e) => { setSaved(false); setForm({ ...form, [k]: e.target.checked }); };
+  const save = async (e) => {
+    e.preventDefault();
+    setError(null);
+    const bools = ['invoiceReceipt', 'aftercare', 'healingCheckIn', 'reviewRequest', 'pmuTouchUp', 'piercingDownsize', 'pointsExpiring'];
+    const ints = ['healingCheckInDays', 'reviewRequestDays', 'pmuTouchUpDays', 'piercingDownsizeDays', 'quietStartHour', 'quietEndHour'];
+    try {
+      await api.put('/messaging/settings', {
+        ...Object.fromEntries(bools.map((k) => [k, !!form[k]])),
+        ...Object.fromEntries(ints.map((k) => [k, Number(form[k])])),
+        ...(form.reviewLink ? { reviewLink: form.reviewLink } : {}),
+      });
+      setSaved(true);
+    } catch (err) { setError(err); }
+  };
+  const row = (k, label, daysKey) => (
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="flex items-center gap-2 text-sm min-w-[260px]"><input type="checkbox" checked={!!form[k]} onChange={toggle(k)} /> {label}</label>
+      {daysKey && <span className="flex items-center gap-2 text-sm text-white/70">after <Input className="w-20" type="number" min="1" value={form[daysKey]} onChange={(e) => setForm({ ...form, [daysKey]: e.target.value })} /> days</span>}
+    </div>
+  );
+  return (
+    <Panel title="Automatic WhatsApp messages">
+      <form onSubmit={save} className="space-y-3">
+        {form.testMode && (
+          <div className="rounded-lg border border-amber-300/40 bg-amber-400/10 text-amber-100 px-4 py-3 text-sm">
+            Test mode: WhatsApp is not connected yet, so messages are recorded but not sent. Add the Meta keys on the server to go live.
+          </div>
+        )}
+        <ErrorBox error={error} />
+        {saved && <Notice>Saved.</Notice>}
+        {row('invoiceReceipt', 'Invoice and points after billing')}
+        {row('aftercare', 'Aftercare guide after the session')}
+        {row('healingCheckIn', 'Healing check-in', 'healingCheckInDays')}
+        {row('reviewRequest', 'Google review request', 'reviewRequestDays')}
+        <Label label="Google review link" className="max-w-xl"><Input value={form.reviewLink || ''} onChange={(e) => setForm({ ...form, reviewLink: e.target.value })} placeholder="https://g.page/r/…/review" /></Label>
+        {row('pmuTouchUp', 'PMU touch-up reminder', 'pmuTouchUpDays')}
+        {row('piercingDownsize', 'Piercing downsize reminder', 'piercingDownsizeDays')}
+        {row('pointsExpiring', 'Points expiring reminder (30 days before)')}
+        <div className="flex flex-wrap items-center gap-2 text-sm text-white/70">
+          No reminders between <Input className="w-20" type="number" min="0" max="23" value={form.quietStartHour} onChange={(e) => setForm({ ...form, quietStartHour: e.target.value })} />:00 and
+          <Input className="w-20" type="number" min="0" max="23" value={form.quietEndHour} onChange={(e) => setForm({ ...form, quietEndHour: e.target.value })} />:00 (receipts and aftercare still go out)
+        </div>
+        <Button type="submit">Save message settings</Button>
+        {templates.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-white/80">Templates to create in Meta WhatsApp Manager ({templates.length})</summary>
+            <ul className="mt-2 space-y-2">
+              {templates.map((t) => (
+                <li key={t.name} className="bg-black/30 rounded-lg p-3">
+                  <div className="font-mono text-xs">{t.name} · {t.language} · {t.category}{t.header ? ' · document header' : ''}</div>
+                  <div className="text-white/80 mt-1">{t.text}</div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </form>
     </Panel>
   );
 }
