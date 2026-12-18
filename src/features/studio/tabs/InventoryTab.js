@@ -701,19 +701,28 @@ function PurchaseOrders({ orders, products, isOwner, onChanged }) {
         renderExpanded={(r) => <PurchaseOrderDetail key={r.id} id={r.id} products={products} onClose={() => setOpenId(null)} onChanged={onChanged} />}
         empty="No purchase orders. Low stock creates a draft here automatically."
         columns={[
-          { key: 'number', label: 'Order', render: (r) => <span className="font-mono">{r.number}</span> },
-          { key: 'supplier', label: 'Supplier', render: (r) => r.supplier.name },
-          { key: 'lines', label: 'Items', render: (r) => r.lines.map((l) => `${l.product.name} × ${qty(l.quantity)}`).join(', ') },
+          { key: 'number', label: 'Order', render: (r) => <span className="font-mono whitespace-nowrap">{r.number}</span> },
+          { key: 'supplier', label: 'Supplier', render: (r) => <div className="min-w-[8.5rem]">{r.supplier.name}</div> },
+          {
+            key: 'lines', label: 'Items', render: (r) => (
+              <ul className="max-w-[14rem] space-y-0.5">
+                {r.lines.slice(0, 3).map((l) => (
+                  <li key={l.id} className="flex gap-2"><span className="truncate" title={l.product.name}>{l.product.name}</span><span className="text-white/60 whitespace-nowrap">× {qty(l.quantity)}</span></li>
+                ))}
+                {r.lines.length > 3 && <li className="text-xs text-white/50">+{r.lines.length - 3} more</li>}
+              </ul>
+            ),
+          },
           { key: 'by', label: 'Created by', render: (r) => (r.createdByType === 'user' ? 'Staff' : 'Automatic') },
           { key: 'total', label: 'Total', right: true, render: (r) => { const t = r.lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitCost ?? 0), 0); return t ? rupees(t) : '–'; } },
           { key: 'status', label: 'Status', render: (r) => <Badge tone={PO_TONE[r.status]}>{r.status.replace('_', ' ')}</Badge> },
           {
             key: 'actions', label: '', render: (r) => (
-              <div className="flex gap-2 justify-end" onClick={(e) => e.stopPropagation()}>
-                {isOwner && r.status === 'draft' && <Button variant="success" onClick={() => act(r.id, 'approve')}>Approve</Button>}
-                {['approved', 'sent', 'partially_received', 'received'].includes(r.status) && <Button variant="secondary" onClick={() => openPoPdf(r.id, setError)}>PDF</Button>}
-                {r.status === 'approved' && <Button variant="secondary" onClick={() => act(r.id, 'mark-sent')}>Mark sent</Button>}
-                {isOwner && ['draft', 'approved', 'sent'].includes(r.status) && <Button variant="secondary" onClick={() => act(r.id, 'cancel')}>Cancel</Button>}
+              <div className="flex flex-nowrap gap-2 justify-end whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                {isOwner && r.status === 'draft' && <Button variant="success" className="!py-1.5 !px-3 text-sm" onClick={() => act(r.id, 'approve')}>Approve</Button>}
+                {['approved', 'sent', 'partially_received', 'received'].includes(r.status) && <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => openPoPdf(r.id, setError)}>PDF</Button>}
+                {r.status === 'approved' && <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => act(r.id, 'mark-sent')}>Mark sent</Button>}
+                {isOwner && ['draft', 'approved', 'sent'].includes(r.status) && <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => act(r.id, 'cancel')}>Cancel</Button>}
               </div>
             ),
           },
