@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Stat } from '../components/ui';
+import VideoAds from '../components/VideoAds';
 
 const whole = (v) => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
 const KIND = {
@@ -20,12 +21,13 @@ export default function AdsTab() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const load = useCallback(async () => {
     setError(null);
     try {
       const [p, r, s] = await Promise.all([api.get('/ads/performance'), api.get('/ads/recommendations'), api.get('/ads/settings')]);
-      setPerf(p); setRecs(r); setSettings(s);
+      setPerf(p); setRecs(r); setSettings(s); setReloadKey((k) => k + 1);
     } catch (e) { setError(e); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -84,6 +86,8 @@ export default function AdsTab() {
           </p>
         </div>
       </Panel>
+
+      <VideoAds reloadKey={reloadKey} />
 
       <Panel title="Suggested changes">
         {recs.length === 0 ? <p className="text-sm text-white/60">Nothing to change right now.</p> : (
