@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, rupees } from '../api';
 import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import PhoneInput from '../components/PhoneInput';
 
 /** Owner-only setup: studio details on invoices, tax rates, catalog, stock items, supplies per service, tablets. */
 export default function StudioSettingsTab() {
@@ -488,7 +489,7 @@ function SummarySettings() {
         <p className="text-sm text-white/60">Every morning: yesterday's takings, today's appointments, and what needs you (unconfirmed bookings, chats, consent reviews, orders to approve, expiring stock, payroll). It also appears at the top of the Dashboard.</p>
         <div className="flex flex-wrap gap-4 items-end">
           <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} /> Send it</label>
-          <Label label="Your WhatsApp number"><Input type="tel" value={s.phone || ''} onChange={(e) => setS({ ...s, phone: e.target.value })} placeholder="98xxxxxxxx" /></Label>
+          <Label label="Your WhatsApp number"><PhoneInput className="w-80" value={s.phone || ''} onChange={(v) => setS({ ...s, phone: v })} /></Label>
           <Label label="At (India time)"><Select className="!w-28" value={s.sendHour} onChange={(e) => setS({ ...s, sendHour: e.target.value })}>{[6, 7, 8, 9, 10, 11].map((h) => <option key={h} value={h}>{h}:00 am</option>)}</Select></Label>
           <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.aiHighlights} onChange={(e) => setS({ ...s, aiHighlights: e.target.checked })} /> Add a short AI-written note</label>
         </div>

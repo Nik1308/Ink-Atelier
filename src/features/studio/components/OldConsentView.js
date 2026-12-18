@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, day } from '../api';
 import { Button, ErrorBox, Panel } from './ui';
+import { formatPhone } from './PhoneInput';
 
 const when = (d) => (d ? day(new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) : '–');
 const yes = (v) => (v ? 'Yes' : 'No');
@@ -13,7 +14,7 @@ export default function OldConsentView({ type, id, onBack, backLabel = 'Back' })
   if (!f) return <ErrorBox error={error} />;
   const tattoo = f.type === 'tattoo';
   const rows = [
-    ['Client', `${f.customer.name} · ${f.customer.phone}`],
+    ['Client', `${f.customer.name} · ${formatPhone(f.customer.phone)}`],
     ['Date', when(tattoo ? f.tattooDate : f.piercingDate)],
     ['Artist', tattoo ? f.tattooArtist : f.piercingArtist],
     tattoo ? ['Placement', f.tattooLocation] : ['Piercing', [f.piercingType, f.piercingSubtype].filter(Boolean).join(' · ')],
@@ -65,7 +66,7 @@ export function OldConsentList({ customerId }) {
           {(data?.rows ?? []).map((r) => (
             <tr key={`${r.type}-${r.id}`} className="border-b border-white/10 cursor-pointer hover:bg-white/5" onClick={() => setOpen({ type: r.type, id: r.id })}>
               <td className="py-2 px-2">{when(r.date)}</td>
-              <td className="px-2"><div>{r.customer.name}</div><div className="text-xs text-white/50">{r.customer.phone}</div></td>
+              <td className="px-2"><div>{r.customer.name}</div><div className="text-xs text-white/50">{formatPhone(r.customer.phone)}</div></td>
               <td className="px-2 capitalize">{r.type}</td>
               <td className="px-2 text-white/75">{r.detail}{r.artist ? ` · ${r.artist}` : ''}</td>
             </tr>

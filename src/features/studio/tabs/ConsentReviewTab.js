@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, todayIndia } from '../api';
 import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import { formatPhone, waDigits } from '../components/PhoneInput';
 import { OldConsentList } from '../components/OldConsentView';
 
 const TYPE = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'PMU' };
@@ -42,7 +43,7 @@ export default function ConsentReviewTab({ role }) {
           empty={filter === 'review' ? 'Nothing waiting for review.' : 'No forms.'}
           columns={[
             { key: 'signed', label: 'Signed', render: (r) => new Date(r.signedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) },
-            { key: 'client', label: 'Client', render: (r) => <><div>{r.customer.name}</div><div className="text-xs text-white/50">{r.customer.phone}</div></> },
+            { key: 'client', label: 'Client', render: (r) => <><div>{r.customer.name}</div><div className="text-xs text-white/50">{formatPhone(r.customer.phone)}</div></> },
             { key: 'type', label: 'Form', render: (r) => `${TYPE[r.type]} v${r.template.version}` },
             { key: 'date', label: 'Appointment', render: (r) => day(r.serviceDate) },
             { key: 'channel', label: 'Signed on', render: (r) => CHANNEL[r.channel] },
@@ -230,7 +231,7 @@ function SendLink() {
     } catch (err) { setError(err); }
   };
 
-  const phone = customer ? String(customer.phone).replace(/\D/g, '').slice(-10) : '';
+  const phone = customer ? waDigits(customer.phone) : '';
   const message = link ? `Hi${customer ? ' ' + customer.name.split(' ')[0] : ''}, please fill in your consent form before your appointment at Ink Atelier: ${link.url}` : '';
 
   return (
@@ -242,7 +243,7 @@ function SendLink() {
           <Label label="Client (optional)">
             <Select value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })}>
               <option value="">New client</option>
-              {customers.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>)}
+              {customers.map((c) => <option key={c.id} value={c.id}>{c.name} · {formatPhone(c.phone)}</option>)}
             </Select>
           </Label>
           <Label label="Appointment date"><Input type="date" min={todayIndia()} value={form.serviceDate} onChange={(e) => setForm({ ...form, serviceDate: e.target.value })} /></Label>
@@ -254,7 +255,7 @@ function SendLink() {
             <CopyField value={link.url} label="Copy link" />
             <p className="text-xs text-white/60">Works once, until {new Date(link.expiresAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.</p>
             {phone && (
-              <a className="inline-block underline text-sm" href={`https://wa.me/91${phone}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
+              <a className="inline-block underline text-sm" href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
                 Open in WhatsApp
               </a>
             )}

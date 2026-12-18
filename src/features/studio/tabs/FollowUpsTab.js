@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { Badge, Button, ErrorBox, Notice, Panel, Select } from '../components/ui';
+import { formatPhone, telHref } from '../components/PhoneInput';
 
 const KIND = {
   lapsed: 'Not seen in a while',
@@ -75,7 +76,7 @@ export default function FollowUpsTab({ role }) {
               <li key={f.id} className="py-4 grid gap-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] md:items-start">
                 <div className="min-w-0">
                   <div className="font-semibold truncate">{f.customer.name}</div>
-                  <a className="text-sm text-white/70 underline" href={`tel:+91${f.customer.phone.slice(-10)}`}>{f.customer.phone}</a>
+                  <a className="text-sm text-white/70 underline" href={telHref(f.customer.phone)}>{formatPhone(f.customer.phone)}</a>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     <Badge tone={f.channel === 'call' ? 'neutral' : 'info'}>{f.channel === 'call' ? 'Call' : 'WhatsApp'}</Badge>
                     {status !== 'pending' && <Badge tone={STATUS_TONE[f.status]}>{f.status}</Badge>}

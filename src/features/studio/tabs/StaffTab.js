@@ -3,6 +3,7 @@ import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat, Textarea } from '../components/ui';
+import PhoneInput from '../components/PhoneInput';
 
 const ROLES = { artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
 const CATEGORIES = ['tattoo', 'piercing', 'pmu', 'jewelry', 'aftercare'];
@@ -89,7 +90,7 @@ function NewPerson({ onDone }) {
       <div className="grid md:grid-cols-5 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Label>
         <Label label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Label>
-        <Label label="Mobile"><Input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required /></Label>
+        <Label label="Mobile"><PhoneInput value={f.phone} onChange={(v) => setF({ ...f, phone: v })} required /></Label>
         <Label label="Joined on"><Input type="date" value={f.joinedOn} onChange={(e) => setF({ ...f, joinedOn: e.target.value })} required /></Label>
         <Label label="Fixed monthly pay ₹"><Input type="number" min="0" value={f.fixedMonthly} onChange={(e) => setF({ ...f, fixedMonthly: e.target.value })} /></Label>
       </div>
@@ -145,7 +146,7 @@ function Basics({ p, onSaved, onError }) {
       <div className="grid md:grid-cols-4 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Label>
         <Label label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Label>
-        <Label label="Mobile"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Label>
+        <Label label="Mobile"><PhoneInput value={f.phone || ''} onChange={(v) => setF({ ...f, phone: v })} /></Label>
         <Label label="Email"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Label>
         <Label label="Status"><Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Working</option><option value="notice">On notice</option><option value="left">Left</option></Select></Label>
         <Label label="Last day (if leaving)"><Input type="date" value={f.leftOn} onChange={(e) => setF({ ...f, leftOn: e.target.value })} /></Label>

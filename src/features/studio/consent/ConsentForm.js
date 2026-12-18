@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { prepareImageForUpload } from '../../../shared/utils/imageUpload';
 import { Button, ErrorBox, Input, Label, Select, Textarea } from '../components/ui';
+import PhoneInput from '../components/PhoneInput';
 import { todayIndia } from '../api';
 import SignaturePad from './SignaturePad';
 
@@ -230,7 +231,7 @@ export default function ConsentForm({ template, client, initialClient = {}, serv
         <h2 className="text-xl font-semibold">About you</h2>
         <div className="grid sm:grid-cols-2 gap-3">
           <Label label="Full name"><Input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required autoComplete="name" /></Label>
-          <Label label="Mobile number"><Input type="tel" value={person.phone} onChange={(e) => setPerson({ ...person, phone: e.target.value })} required autoComplete="tel" /></Label>
+          <Label label="Mobile number"><PhoneInput value={person.phone} onChange={(v) => setPerson({ ...person, phone: v })} required /></Label>
           <Label label="Date of birth"><Input type="date" value={person.dateOfBirth} onChange={(e) => setPerson({ ...person, dateOfBirth: e.target.value })} required /></Label>
           <Label label="Email (optional)"><Input type="email" value={person.email} onChange={(e) => setPerson({ ...person, email: e.target.value })} autoComplete="email" /></Label>
         </div>
@@ -283,7 +284,7 @@ export default function ConsentForm({ template, client, initialClient = {}, serv
             <div className="grid sm:grid-cols-3 gap-3">
               <Label label="Guardian's name"><Input value={guardian.name} onChange={(e) => setGuardian({ ...guardian, name: e.target.value })} required /></Label>
               <Label label="Relationship"><Input value={guardian.relationship} onChange={(e) => setGuardian({ ...guardian, relationship: e.target.value })} placeholder="Mother, father…" required /></Label>
-              <Label label="Guardian's mobile"><Input type="tel" value={guardian.phone} onChange={(e) => setGuardian({ ...guardian, phone: e.target.value })} required /></Label>
+              <Label label="Guardian's mobile"><PhoneInput value={guardian.phone} onChange={(v) => setGuardian({ ...guardian, phone: v })} required /></Label>
             </div>
             <SignaturePad ref={guardianSignature} label="Guardian: sign here" />
           </div>

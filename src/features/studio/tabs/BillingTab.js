@@ -3,6 +3,7 @@ import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
+import PhoneInput, { formatPhone, phoneLooksValid } from '../components/PhoneInput';
 import Expenses from '../components/Expenses';
 
 const METHODS = [['upi', 'UPI'], ['card', 'Card'], ['cash', 'Cash'], ['points', 'Loyalty points']];
@@ -185,14 +186,14 @@ function NewBill({ onIssued }) {
         <ErrorBox error={error} />
 
         <div className="grid md:grid-cols-2 gap-4">
-          <Label label="Client" hint={customer ? `${customer.name} · ${customer.phone}${loyalty ? ` · ${loyalty.tier.name} tier · ${loyalty.available} points${loyalty.pending ? ` (+${loyalty.pending} pending)` : ''}` : ''}` : 'Search by name or phone'}>
+          <Label label="Client" hint={customer ? `${customer.name} · ${formatPhone(customer.phone)}${loyalty ? ` · ${loyalty.tier.name} tier · ${loyalty.available} points${loyalty.pending ? ` (+${loyalty.pending} pending)` : ''}` : ''}` : 'Search by name or phone'}>
             <Input value={search} onChange={(e) => { setSearch(e.target.value); setCustomerId(''); setCustomer(null); }} placeholder="Search clients…" />
             {!customerId && search.trim().length >= 2 && (
               <ul className="mt-1 rounded-lg bg-black/70 border border-white/15 divide-y divide-white/10">
                 {matches.map((c) => (
                   <li key={c.id}>
                     <button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10" onClick={() => choose(c)}>
-                      {c.name} <span className="text-white/50">· {c.phone}</span>
+                      {c.name} <span className="text-white/50">· {formatPhone(c.phone)}</span>
                     </button>
                   </li>
                 ))}
@@ -200,11 +201,11 @@ function NewBill({ onIssued }) {
                   {adding ? (
                     <div className="p-2 flex flex-wrap gap-2 items-center">
                       <Input className="!w-40" placeholder="Name" value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} />
-                      <Input className="!w-36" type="tel" placeholder="Mobile" value={adding.phone} onChange={(e) => setAdding({ ...adding, phone: e.target.value })} />
-                      <Button onClick={addClient} disabled={!adding.name.trim() || adding.phone.replace(/\D/g, '').length < 10}>Add</Button>
+                      <PhoneInput className="w-80" value={adding.phone} onChange={(v) => setAdding({ ...adding, phone: v })} />
+                      <Button onClick={addClient} disabled={!adding.name.trim() || !phoneLooksValid(adding.phone)}>Add</Button>
                     </div>
                   ) : (
-                    <button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10 text-white/80" onClick={() => setAdding({ name: /\d/.test(search) ? '' : search.trim(), phone: /\d/.test(search) ? search.trim() : '' })}>+ Add a new client</button>
+                    <button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10 text-white/80" onClick={() => setAdding({ name: /\d/.test(search) ? '' : search.trim(), phone: /\d/.test(search) ? search.replace(/[^\d+]/g, '') : '' })}>+ Add a new client</button>
                   )}
                 </li>
               </ul>

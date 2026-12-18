@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { clientApi } from '../api';
 import { Button, ErrorBox, Input, Label, Panel } from '../components/ui';
+import PhoneInput, { phoneLooksValid } from '../components/PhoneInput';
 import ConsentForm from '../consent/ConsentForm';
 
 const TOKEN_KEY = 'inkatelier.kioskToken';
@@ -87,12 +88,12 @@ export default function KioskPage() {
         <form onSubmit={lookup} className="space-y-5 max-w-md mx-auto">
           <h1 className="text-2xl font-bold">{template.title}</h1>
           <ErrorBox error={error} />
-          <Label label="Your mobile number" hint="We use it to find your past visits and send your aftercare.">
-            <Input type="tel" inputMode="tel" autoFocus value={phone} onChange={(e) => setPhone(e.target.value)} required placeholder="98xxxxxxxx" />
+          <Label label="Your mobile number" hint="Visiting from abroad? Choose your country first. We use it to find your past visits and send your aftercare.">
+            <PhoneInput large autoFocus value={phone} onChange={setPhone} required />
           </Label>
           <div className="flex gap-3">
             <Button variant="secondary" onClick={reset}>Back</Button>
-            <Button type="submit" className="flex-1">Continue</Button>
+            <Button type="submit" className="flex-1" disabled={!phoneLooksValid(phone)}>Continue</Button>
           </div>
         </form>
       )}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { Badge, Button, ErrorBox, Panel, Select, Textarea } from '../components/ui';
+import { formatPhone } from '../components/PhoneInput';
 
 const REASON = {
   custom_tattoo_quote: 'Tattoo quote', medical_question: 'Medical question', complaint: 'Complaint', payment_or_discount: 'Payment or discount',
@@ -32,7 +33,7 @@ export default function InboxTab() {
             <li key={c.id}>
               <button type="button" onClick={() => setOpen(c.id)} className={`w-full text-left rounded-lg p-3 border ${open === c.id ? 'border-white/50 bg-white/10' : 'border-white/10 hover:bg-white/5'}`}>
                 <div className="flex justify-between gap-2 text-sm">
-                  <span className="font-semibold">{c.channel === 'whatsapp' ? `WhatsApp ${c.phone}` : `Website chat #${c.id}`}</span>
+                  <span className="font-semibold">{c.channel === 'whatsapp' ? `WhatsApp ${formatPhone(c.phone)}` : `Website chat #${c.id}`}</span>
                   <span className="text-white/50 text-xs">{when(c.lastMessageAt)}</span>
                 </div>
                 <div className="flex flex-wrap gap-1 mt-1">
@@ -66,7 +67,7 @@ function Conversation({ id, onChanged }) {
   const mode = (m) => api.post(`/concierge/conversations/${id}/mode`, { mode: m }).then((r) => { setC(r); onChanged(); }).catch(setError);
 
   return (
-    <Panel title={c.channel === 'whatsapp' ? `WhatsApp ${c.phone}` : `Website chat #${c.id}`} actions={
+    <Panel title={c.channel === 'whatsapp' ? `WhatsApp ${formatPhone(c.phone)}` : `Website chat #${c.id}`} actions={
       <>
         {c.mode !== 'bot' && <Button variant="secondary" onClick={() => mode('bot')}>Hand back to assistant</Button>}
         {c.mode === 'bot' && <Button variant="secondary" onClick={() => mode('human')}>Take over</Button>}

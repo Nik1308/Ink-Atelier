@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Notice, Panel } from '../components/ui';
+import { formatPhone } from '../components/PhoneInput';
 import OldConsentView from '../components/OldConsentView';
 
 const when = (d) => (d ? day(new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) : '–');
@@ -50,7 +51,7 @@ export default function OldRecordsTab({ role }) {
         {data && section === 'consents' && (
           <DataTable rows={data.rows.map((r) => ({ ...r, id: `${r.type}-${r.id}`, recordId: r.id }))} empty="No old consent forms." onRowClick={open} columns={[
             { key: 'date', label: 'Date', render: (r) => when(r.date) },
-            { key: 'client', label: 'Client', render: (r) => <div><div>{r.customer.name}</div><div className="text-xs text-white/50">{r.customer.phone}</div></div> },
+            { key: 'client', label: 'Client', render: (r) => <div><div>{r.customer.name}</div><div className="text-xs text-white/50">{formatPhone(r.customer.phone)}</div></div> },
             { key: 'type', label: 'Form', render: (r) => <span className="capitalize">{r.type}</span> },
             { key: 'detail', label: 'Details', render: (r) => `${r.detail || ''}${r.artist ? ` · ${r.artist}` : ''}` },
             { key: 'health', label: '', render: (r) => (r.health ? <Badge tone="warn">Health notes</Badge> : null) },

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, day, rupees, todayIndia } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
+import PhoneInput, { formatPhone, waDigits } from '../components/PhoneInput';
 
 const STATUS = {
   held: ['Held', 'neutral'], booked: ['Booked', 'warn'], confirmed: ['Confirmed', 'ok'], checked_in: ['In studio', 'info'],
@@ -13,7 +14,7 @@ const shiftDate = (iso, n) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
-const phone10 = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+const phoneDigits = (p) => String(p || '').replace(/\D/g, '');
 
 export default function AppointmentsTab({ role }) {
   const canBook = ['admin', 'manager', 'front_desk'].includes(role);
@@ -75,7 +76,7 @@ export default function AppointmentsTab({ role }) {
                     <div>
                       <div className="font-semibold tabular-nums">{time(b.startsAt)}</div>
                       <div className="text-sm">{b.catalogItem.name} · {b.customer.name}</div>
-                      <div className="text-xs text-white/50">{b.customer.phone}{b.source !== 'staff' ? ` · via ${b.source}` : ''}</div>
+                      <div className="text-xs text-white/50">{formatPhone(b.customer.phone)}{b.source !== 'staff' ? ` · via ${b.source}` : ''}</div>
                     </div>
                     <div className="text-right space-y-1">
                       <Badge tone={STATUS[b.status][1]}>{STATUS[b.status][0]}</Badge>
@@ -115,11 +116,11 @@ function AttentionRow({ b, reason, onConfirm, onMove }) {
     <div className="flex flex-wrap items-center justify-between gap-2 bg-black/30 rounded-lg p-3">
       <div>
         <div>{b.customer.name} · {b.catalogItem.name} with {b.employee.name}</div>
-        <div className="text-white/60">{new Date(b.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} · {b.customer.phone}</div>
+        <div className="text-white/60">{new Date(b.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} · {formatPhone(b.customer.phone)}</div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {reason}
-        <a className="underline" href={`https://wa.me/91${phone10(b.customer.phone)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+        <a className="underline" href={`https://wa.me/${waDigits(b.customer.phone)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer">WhatsApp</a>
         {onConfirm && <Button variant="secondary" onClick={onConfirm}>Mark confirmed</Button>}
         {onMove && <Button variant="secondary" onClick={onMove}>Move</Button>}
       </div>
@@ -191,7 +192,7 @@ function NewBooking({ onBooked }) {
     api.get('/customer').then(setCustomers).catch(() => {});
   }, []);
   const matches = search.trim() && !customerId
-    ? customers.filter((c) => c.name?.toLowerCase().includes(search.toLowerCase()) || phone10(c.phone).includes(search.replace(/\D/g, '') || '~')).slice(0, 6)
+    ? customers.filter((c) => c.name?.toLowerCase().includes(search.toLowerCase()) || phoneDigits(c.phone).includes(search.replace(/\D/g, '') || '~')).slice(0, 6)
     : [];
 
   const book = async () => {
@@ -218,13 +219,13 @@ function NewBooking({ onBooked }) {
             <Label label="Existing client"><Input value={search} onChange={(e) => { setSearch(e.target.value); setCustomerId(''); }} placeholder="Search name or phone…" /></Label>
             {matches.length > 0 && (
               <ul className="rounded-lg bg-black/70 border border-white/15 divide-y divide-white/10">
-                {matches.map((c) => <li key={c.id}><button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(`${c.name} · ${c.phone}`); }}>{c.name} <span className="text-white/50">· {c.phone}</span></button></li>)}
+                {matches.map((c) => <li key={c.id}><button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(`${c.name} · ${formatPhone(c.phone)}`); }}>{c.name} <span className="text-white/50">· {formatPhone(c.phone)}</span></button></li>)}
               </ul>
             )}
             {!customerId && (
               <div className="grid grid-cols-2 gap-2">
                 <Label label="or new client: name"><Input value={newClient.name} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
-                <Label label="Mobile"><Input type="tel" value={newClient.phone} onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })} /></Label>
+                <Label label="Mobile"><PhoneInput value={newClient.phone} onChange={(v) => setNewClient({ ...newClient, phone: v })} /></Label>
               </div>
             )}
           </div>

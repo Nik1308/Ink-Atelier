@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Stat } from '../components/ui';
+import PhoneInput, { formatPhone } from '../components/PhoneInput';
 import OldConsentView from '../components/OldConsentView';
 
 const iso = (d) => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : null);
@@ -35,7 +36,7 @@ export default function ClientsTab({ role }) {
                 empty={q ? 'No client matches that.' : 'No clients yet.'}
                 onRowClick={(r) => setSelected(r.id)}
                 columns={[
-                  { key: 'name', label: 'Client', render: (r) => <div><div className="font-medium">{r.name}</div><div className="text-xs text-white/50">{r.phone}</div></div> },
+                  { key: 'name', label: 'Client', render: (r) => <div><div className="font-medium">{r.name}</div><div className="text-xs text-white/50">{formatPhone(r.phone)}{!r.phoneOk && <span className="ml-2"><Badge tone="warn">Check number</Badge></span>}</div></div> },
                   { key: 'visits', label: 'Visits', right: true },
                   { key: 'spent', label: 'Spent', right: true, render: (r) => rupees(r.spent) },
                   { key: 'lastVisit', label: 'Last visit', render: (r) => when(r.lastVisit) },
@@ -71,7 +72,7 @@ function NewClient({ onAdded }) {
       <ErrorBox error={error} />
       <div className="grid md:grid-cols-4 gap-3">
         <Label label="Name"><Input value={f.name} onChange={set('name')} required minLength={2} /></Label>
-        <Label label="Mobile"><Input type="tel" value={f.phone} onChange={set('phone')} required /></Label>
+        <Label label="Mobile"><PhoneInput value={f.phone} onChange={(v) => setF({ ...f, phone: v })} required /></Label>
         <Label label="Date of birth (optional)"><Input type="date" value={f.dateOfBirth} onChange={set('dateOfBirth')} /></Label>
         <Label label="Email (optional)"><Input type="email" value={f.email} onChange={set('email')} /></Label>
       </div>
@@ -127,7 +128,7 @@ function ClientProfile({ id, role, onBack }) {
           <form onSubmit={save} className="space-y-3">
             <div className="grid md:grid-cols-3 gap-3">
               <Label label="Name"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required /></Label>
-              <Label label="Mobile"><Input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} required /></Label>
+              <Label label="Mobile"><PhoneInput value={edit.phone} onChange={(v) => setEdit({ ...edit, phone: v })} required /></Label>
               <Label label="Email"><Input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></Label>
               <Label label="Date of birth"><Input type="date" value={edit.dateOfBirth} onChange={(e) => setEdit({ ...edit, dateOfBirth: e.target.value })} /></Label>
               <Label label="Address" className="md:col-span-2"><Input value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></Label>
@@ -137,8 +138,9 @@ function ClientProfile({ id, role, onBack }) {
           </form>
         ) : (
           <div className="space-y-4">
+            {!c.phoneOk && <p className="text-sm text-amber-200">This phone number can't be right (wrong number of digits or missing country code). Fix it under Edit details, or WhatsApp messages won't reach them.</p>}
             <p className="text-sm text-white/70">
-              {c.phone}{c.email ? ` · ${c.email}` : ''}{c.dateOfBirth ? ` · born ${when(c.dateOfBirth)}` : ''} · WhatsApp: {c.whatsappOptIn ? 'agreed' : c.whatsappOptIn === false ? 'opted out' : 'not asked'} · client since {when(c.createdAt)}
+              {formatPhone(c.phone)}{c.email ? ` · ${c.email}` : ''}{c.dateOfBirth ? ` · born ${when(c.dateOfBirth)}` : ''} · WhatsApp: {c.whatsappOptIn ? 'agreed' : c.whatsappOptIn === false ? 'opted out' : 'not asked'} · client since {when(c.createdAt)}
             </p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <Stat label="Spent (all time)" value={rupees(p.totals.spent)} />
