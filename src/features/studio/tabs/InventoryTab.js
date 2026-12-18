@@ -108,7 +108,7 @@ export default function InventoryTab({ role }) {
       {canManage && <StockReview onRan={load} />}
 
 
-      <ReceiveDelivery products={products} orders={orders} onDone={load} />
+      <ReceiveDelivery products={products} orders={orders} onDone={load} canManage={canManage} isOwner={role === 'admin'} />
 
       {canManage && <PurchaseOrders orders={orders} isOwner={role === 'admin'} onChanged={load} />}
     </div>
@@ -239,7 +239,72 @@ function ProductDetail({ id, canManage, onClose, onChanged, inline }) {
   );
 }
 
-function ReceiveDelivery({ products, orders, onDone }) {
+const UNITS = ['pcs', 'pair', 'box', 'pack', 'bottle', 'ml', 'roll'];
+
+/** A short form to add an item that isn't in stock yet, right where it's needed. */
+function NewItemForm({ name, isOwner, onCreated, onCancel }) {
+  const [f, setF] = useState({ name, category: 'consumable', unit: 'pcs', trackLots: false, sell: false, clientPrice: '', taxRateId: '', hsn: '' });
+  const [rates, setRates] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => { if (isOwner) api.get('/settings/tax-rates').then((r) => setRates(r.filter((x) => x.active))).catch(() => {}); }, [isOwner]);
+  const setCategory = (category) => setF({ ...f, category, trackLots: ['needle', 'ink', 'pmu_pigment'].includes(category), hsn: f.hsn || (category === 'jewelry' ? '7117' : '') });
+  const save = async () => {
+    setBusy(true); setError(null);
+    try {
+      const p = await api.post('/inventory/products/quick', {
+        name: f.name, category: f.category, unit: f.unit, trackLots: f.trackLots,
+        ...(f.sell ? { clientPrice: Number(f.clientPrice), taxRateId: Number(f.taxRateId) || undefined, hsn: f.hsn } : {}),
+      });
+      onCreated(p);
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <div className="rounded-xl border border-white/15 bg-black/30 p-3 space-y-3">
+      <p className="text-sm font-semibold">New stock item</p>
+      <ErrorBox error={error} />
+      <div className="flex flex-wrap gap-3 items-end">
+        <Label label="Name" className="flex-1 min-w-[14rem]"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Label>
+        <Label label="Type">
+          <Select className="!w-40" value={f.category} onChange={(e) => setCategory(e.target.value)}>
+            {Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </Select>
+        </Label>
+        <Label label="Counted in">
+          <Select className="!w-28" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })}>
+            {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+          </Select>
+        </Label>
+        <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={f.trackLots} onChange={(e) => setF({ ...f, trackLots: e.target.checked })} /> Track lot no. and expiry</label>
+      </div>
+      {isOwner && (
+        <div className="flex flex-wrap gap-3 items-end">
+          <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={f.sell} onChange={(e) => setF({ ...f, sell: e.target.checked })} /> Also sell to clients</label>
+          {f.sell && (
+            <>
+              <Label label="Client price ₹"><Input type="number" min="1" className="!w-28" value={f.clientPrice} onChange={(e) => setF({ ...f, clientPrice: e.target.value })} /></Label>
+              <Label label="GST">
+                <Select className="!w-36" value={f.taxRateId} onChange={(e) => setF({ ...f, taxRateId: e.target.value })}>
+                  <option value="">Choose…</option>
+                  {rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </Select>
+              </Label>
+              <Label label="HSN"><Input className="!w-28" value={f.hsn} onChange={(e) => setF({ ...f, hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
+            </>
+          )}
+        </div>
+      )}
+      <div className="flex gap-2">
+        <Button busy={busy} disabled={busy || f.name.trim().length < 2} onClick={save}>Add item</Button>
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
+function ReceiveDelivery({ products, orders, onDone, canManage, isOwner }) {
+  const [adding, setAdding] = useState(null); // { line, name } while adding a new item
+  const [extra, setExtra] = useState([]); // items just added, until the stock list reloads
   const blank = { productId: '', quantity: '', lotNo: '', expiry: '', unitCost: '' };
   const [lines, setLines] = useState([blank]);
   const [poId, setPoId] = useState('');
@@ -286,18 +351,32 @@ function ReceiveDelivery({ products, orders, onDone }) {
           </Label>
         )}
         {lines.map((l, i) => {
-          const p = products.find((x) => String(x.id) === String(l.productId));
+          const all = [...products, ...extra.filter((x) => !products.some((p) => p.id === x.id))];
+          const p = all.find((x) => String(x.id) === String(l.productId));
           const set = (patch) => setLines(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
           return (
-            <div key={i} className="grid grid-cols-12 gap-2 items-end">
+            <React.Fragment key={i}>
+            <div className="grid grid-cols-12 gap-2 items-end">
               <Label className="col-span-12 md:col-span-4" label="Item">
-                <ItemSearch items={products} value={l.productId} onChange={(id) => set({ productId: id })} />
+                <ItemSearch
+                  items={all} value={l.productId} onChange={(id) => set({ productId: id })}
+                  onCreate={canManage ? (name) => setAdding({ line: i, name }) : undefined}
+                  createNote="Ask the owner or a manager to add it."
+                />
               </Label>
               <Label className="col-span-4 md:col-span-2" label="Quantity"><Input type="number" min="1" step="1" value={l.quantity} onChange={(e) => set({ quantity: e.target.value })} required /></Label>
               <Label className="col-span-8 md:col-span-2" label={p?.trackLots ? 'Lot no.' : 'Lot no. (n/a)'}><Input value={l.lotNo} onChange={(e) => set({ lotNo: e.target.value })} required={!!p?.trackLots} disabled={p && !p.trackLots} /></Label>
               <Label className="col-span-6 md:col-span-2" label="Expiry"><Input type="date" value={l.expiry} onChange={(e) => set({ expiry: e.target.value })} disabled={p && !p.trackLots} /></Label>
               <Label className="col-span-6 md:col-span-2" label="Unit cost ₹"><Input type="number" min="0" step="0.01" value={l.unitCost} onChange={(e) => set({ unitCost: e.target.value })} /></Label>
             </div>
+            {adding?.line === i && (
+              <NewItemForm
+                key={adding.name} name={adding.name} isOwner={isOwner}
+                onCancel={() => setAdding(null)}
+                onCreated={(item) => { setExtra((x) => [...x, item]); set({ productId: String(item.id) }); setAdding(null); onDone(); }}
+              />
+            )}
+            </React.Fragment>
           );
         })}
         <div className="flex gap-2">

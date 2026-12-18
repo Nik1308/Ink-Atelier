@@ -7,7 +7,7 @@ const qty = (v) => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 
  * Pick a stock item by typing part of its name or code (instead of a long dropdown).
  * `items` are stock items ({ id, name, sku, onHand, imageUrl }); `value` is the chosen id.
  */
-export default function ItemSearch({ items, value, onChange, placeholder = 'Search name or code', limit = 8 }) {
+export default function ItemSearch({ items, value, onChange, placeholder = 'Search name or code', limit = 8, onCreate, createNote }) {
   const chosen = items.find((x) => String(x.id) === String(value));
   const [text, setText] = useState(chosen?.name ?? '');
   const [open, setOpen] = useState(false);
@@ -52,11 +52,17 @@ export default function ItemSearch({ items, value, onChange, placeholder = 'Sear
   }, [items, text, chosen, limit]);
 
   const pick = (x) => { onChange(String(x.id)); setText(x.name); setOpen(false); };
+  // "+ Add … as a new item" when what was typed isn't an item already (shown last, reachable by keyboard).
+  const typed = text.trim();
+  const canCreate = Boolean(onCreate) && typed.length >= 2 && (!chosen || text !== chosen.name) && !items.some((x) => x.name.toLowerCase() === typed.toLowerCase());
+  const create = () => { setOpen(false); onCreate(typed); };
+  const total = results.length + (canCreate ? 1 : 0);
 
   const keys = (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, results.length - 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, total - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
     else if (e.key === 'Enter' && open && results[active]) { e.preventDefault(); pick(results[active]); }
+    else if (e.key === 'Enter' && open && canCreate && active === results.length) { e.preventDefault(); create(); }
     else if (e.key === 'Escape') { setOpen(false); setText(chosen?.name ?? ''); }
   };
 
@@ -72,7 +78,7 @@ export default function ItemSearch({ items, value, onChange, placeholder = 'Sear
       />
       {open && place && createPortal(
         <ul ref={list} id={listId} role="listbox" style={{ position: 'fixed', ...place, zIndex: 60 }} className="max-h-80 overflow-y-auto rounded-lg border border-white/15 bg-neutral-950 text-white shadow-xl">
-          {results.length === 0 && <li className="px-3 py-2 text-sm text-white/60">No items match.</li>}
+          {results.length === 0 && <li className="px-3 py-2 text-sm text-white/60">No items match.{!onCreate && createNote ? ` ${createNote}` : ''}</li>}
           {results.map((x, i) => (
             <li
               key={x.id} role="option" aria-selected={i === active}
@@ -88,6 +94,16 @@ export default function ItemSearch({ items, value, onChange, placeholder = 'Sear
               <span className="text-xs text-white/60 whitespace-nowrap">{qty(x.onHand)} in stock</span>
             </li>
           ))}
+          {canCreate && (
+            <li
+              role="option" aria-selected={active === results.length}
+              onMouseDown={(e) => { e.preventDefault(); create(); }}
+              onMouseEnter={() => setActive(results.length)}
+              className={`px-3 py-2.5 cursor-pointer border-t border-white/10 text-sm font-medium ${active === results.length ? 'bg-white/10' : ''}`}
+            >
+              + Add “{typed}” as a new item
+            </li>
+          )}
         </ul>,
         box.current?.closest('[data-admin-theme]') || document.body, // stays inside the admin theme (light/dark)
       )}
