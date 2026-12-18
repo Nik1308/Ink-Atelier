@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
+import ItemSearch from '../components/ItemSearch';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
 import PhoneInput, { formatPhone, phoneLooksValid } from '../components/PhoneInput';
 import Expenses from '../components/Expenses';
@@ -36,6 +37,8 @@ export default function BillingTab({ role }) {
   );
 }
 
+const CATEGORY_LABEL = { piercing: 'Piercing', tattoo: 'Tattoo', pmu: 'PMU', jewelry: 'Jewellery', aftercare: 'Aftercare', other: 'Other' };
+
 function NewBill({ onIssued }) {
   const [matches, setMatches] = useState([]);
   const [customer, setCustomer] = useState(null);
@@ -45,6 +48,8 @@ function NewBill({ onIssued }) {
   const [fromForm, setFromForm] = useState(null); // the consent form this bill is for
   const [waitingKey, setWaitingKey] = useState(0);
   const [catalog, setCatalog] = useState([]);
+  const [stockItems, setStockItems] = useState([]); // photos and stock counts for products
+  const [pickKey, setPickKey] = useState(0);
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [lines, setLines] = useState([]);
@@ -59,6 +64,7 @@ function NewBill({ onIssued }) {
 
   useEffect(() => {
     api.get('/catalog').then(setCatalog).catch(setError);
+    api.get('/inventory/products').then(setStockItems).catch(() => setStockItems([]));
     api.get('/staff/performers').then(setPerformers).catch(() => setPerformers([]));
   }, []);
 
@@ -159,6 +165,13 @@ function NewBill({ onIssued }) {
     }
   };
 
+  // Services and products to bill, with each product's photo and stock (services first).
+  const stockById = new Map(stockItems.map((p) => [p.id, p]));
+  const ORDER = ['piercing', 'tattoo', 'pmu', 'jewelry', 'aftercare', 'other'];
+  const billable = catalog
+    .map((c) => { const p = c.productId ? stockById.get(c.productId) : null; return { ...c, imageUrl: p?.imageUrl ?? null, onHand: p ? p.available : null, sku: p?.sku }; })
+    .sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category) || a.name.localeCompare(b.name));
+
   return (
     <>
     <WaitingToBill onBill={billFromForm} reloadKey={waitingKey} activeId={fromForm?.id} />
@@ -205,18 +218,17 @@ function NewBill({ onIssued }) {
               </ul>
             )}
           </Label>
-          <Label label="Add an item">
-            <Select value="" onChange={(e) => addItem(e.target.value)}>
-              <option value="">Choose a service or product…</option>
-              {['piercing', 'tattoo', 'pmu', 'jewelry', 'aftercare', 'other'].map((cat) => {
-                const items = catalog.filter((c) => c.category === cat);
-                return items.length ? (
-                  <optgroup key={cat} label={cat[0].toUpperCase() + cat.slice(1)}>
-                    {items.map((i) => <option key={i.id} value={i.id}>{i.name} · {rupees(i.price)}</option>)}
-                  </optgroup>
-                ) : null;
-              })}
-            </Select>
+          <Label label="Add an item" hint="Type a service or product, e.g. helix, labret, aftercare">
+            <ItemSearch
+              key={pickKey}
+              items={billable}
+              value=""
+              placeholder="Search services and products"
+              searchText={(i) => `${i.name} ${CATEGORY_LABEL[i.category] || i.category} ${i.sku || ''}`}
+              subtitle={(i) => [CATEGORY_LABEL[i.category] || i.category, i.sku].filter(Boolean).join(' · ')}
+              meta={(i) => <>{rupees(i.price)}{i.onHand != null && <span className={`block ${Number(i.onHand) > 0 ? 'text-white/50' : 'text-rose-300'}`}>{Number(i.onHand) > 0 ? `${Number(i.onHand)} in stock` : 'none in stock'}</span>}</>}
+              onChange={(id) => { if (id) { addItem(id); setPickKey((k) => k + 1); } }}
+            />
           </Label>
         </div>
 

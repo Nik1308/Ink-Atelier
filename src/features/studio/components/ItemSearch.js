@@ -7,7 +7,16 @@ const qty = (v) => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 
  * Pick a stock item by typing part of its name or code (instead of a long dropdown).
  * `items` are stock items ({ id, name, sku, onHand, imageUrl }); `value` is the chosen id.
  */
-export default function ItemSearch({ items, value, onChange, placeholder = 'Search name or code', limit = 8, onCreate, createNote }) {
+const defaults = {
+  searchText: (x) => `${x.name} ${x.sku ?? ''}`,
+  subtitle: (x) => x.sku,
+  meta: (x) => (x.onHand != null ? `${qty(x.onHand)} in stock` : ''),
+};
+
+export default function ItemSearch({
+  items, value, onChange, placeholder = 'Search name or code', limit = 8, onCreate, createNote,
+  searchText = defaults.searchText, subtitle = defaults.subtitle, meta = defaults.meta, autoFocus,
+}) {
   const chosen = items.find((x) => String(x.id) === String(value));
   const [text, setText] = useState(chosen?.name ?? '');
   const [open, setOpen] = useState(false);
@@ -48,8 +57,8 @@ export default function ItemSearch({ items, value, onChange, placeholder = 'Sear
   const results = useMemo(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     const typing = !chosen || text !== chosen.name;
-    return items.filter((x) => !typing || words.every((w) => `${x.name} ${x.sku}`.toLowerCase().includes(w))).slice(0, limit);
-  }, [items, text, chosen, limit]);
+    return items.filter((x) => !typing || words.every((w) => searchText(x).toLowerCase().includes(w))).slice(0, limit);
+  }, [items, text, chosen, limit, searchText]);
 
   const pick = (x) => { onChange(String(x.id)); setText(x.name); setOpen(false); };
   // "+ Add … as a new item" when what was typed isn't an item already (shown last, reachable by keyboard).
@@ -69,7 +78,7 @@ export default function ItemSearch({ items, value, onChange, placeholder = 'Sear
   return (
     <div ref={box} className="relative">
       <input
-        type="text" role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
+        type="text" role="combobox" autoFocus={autoFocus} aria-expanded={open} aria-controls={listId} aria-autocomplete="list"
         value={text} placeholder={placeholder}
         onChange={(e) => { setText(e.target.value); setOpen(true); setActive(0); if (value) onChange(''); }}
         onFocus={(e) => { setOpen(true); e.target.select(); }}
@@ -89,9 +98,9 @@ export default function ItemSearch({ items, value, onChange, placeholder = 'Sear
               {x.imageUrl ? <img src={x.imageUrl} alt="" className="w-8 h-8 object-contain rounded bg-white shrink-0" /> : <div className="w-8 h-8 rounded bg-white/5 shrink-0" />}
               <span className="flex-1 min-w-0">
                 <span className="block text-sm leading-snug">{x.name}</span>
-                <span className="block truncate text-xs text-white/50 font-mono">{x.sku}</span>
+                {subtitle(x) && <span className="block truncate text-xs text-white/50">{subtitle(x)}</span>}
               </span>
-              <span className="text-xs text-white/60 whitespace-nowrap">{qty(x.onHand)} in stock</span>
+              <span className="text-xs text-white/60 whitespace-nowrap text-right">{meta(x)}</span>
             </li>
           ))}
           {canCreate && (
