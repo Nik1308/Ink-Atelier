@@ -510,8 +510,8 @@ function FollowUpSettings() {
   const save = async (e) => {
     e.preventDefault();
     try {
-      const { enabled, autoSend, lapsedDays, pmuRefreshMonths, birthday, callList, minGapDays } = s;
-      setS(await api.put('/retention/settings', { enabled, autoSend, birthday, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
+      const { enabled, autoSend, lapsedDays, pmuRefreshMonths, birthday, birthdayAuto, callList, minGapDays } = s;
+      setS(await api.put('/retention/settings', { enabled, autoSend, birthday, birthdayAuto, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
       setNotice('Saved.');
     } catch (err) { setError(err); }
   };
@@ -527,6 +527,7 @@ function FollowUpSettings() {
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           {check('enabled', 'Check every morning')}
           {check('birthday', 'Birthday wishes')}
+          {s.birthday && check('birthdayAuto', 'Send birthday wishes by themselves on the day (WhatsApp)')}
           {check('callList', 'Suggest calls')}
           {check('autoSend', 'Send messages without asking me')}
         </div>
