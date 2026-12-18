@@ -15,10 +15,11 @@ import BillingTab from '../../studio/tabs/BillingTab';
 import InventoryTab from '../../studio/tabs/InventoryTab';
 import ConsentReviewTab from '../../studio/tabs/ConsentReviewTab';
 import StudioSettingsTab from '../../studio/tabs/StudioSettingsTab';
+import StaffTab from '../../studio/tabs/StaffTab';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
-  admin: ['dashboard', 'billing', 'consent-forms', 'inventory', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'settings'],
+  admin: ['dashboard', 'billing', 'consent-forms', 'inventory', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'staff', 'settings'],
   manager: ['billing', 'consent-forms', 'inventory', 'leads', 'consents', 'payments', 'messages'],
   front_desk: ['billing', 'consent-forms', 'inventory', 'leads', 'consents', 'messages'],
   artist: ['consent-forms', 'inventory'],
@@ -111,6 +112,7 @@ const AdminPage = () => {
           {activeTab === 'billing' && allowedTabs.includes('billing') && <BillingTab role={userData?.role} />}
           {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}
           {activeTab === 'consent-forms' && allowedTabs.includes('consent-forms') && <ConsentReviewTab role={userData?.role} />}
+          {activeTab === 'staff' && allowedTabs.includes('staff') && <StaffTab />}
           {activeTab === 'settings' && allowedTabs.includes('settings') && <StudioSettingsTab />}
         </div>
       </div>

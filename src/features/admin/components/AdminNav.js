@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Drawer } from '../../../shared';
-import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar } from 'react-icons/fi';
+import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar, FiBriefcase } from 'react-icons/fi';
 
 const NAV_LINKS = [
   { label: 'Dashboard', key: 'dashboard', icon: <FiHome /> },
@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { label: 'Payments', key: 'payments', icon: <FiCreditCard /> },
   { label: 'Bookings', key: 'bookings', icon: <FiCalendar /> },
   { label: 'Messages', key: 'messages', icon: <FiMessageCircle /> },
+  { label: 'Staff', key: 'staff', icon: <FiBriefcase /> },
   { label: 'Settings', key: 'settings', icon: <FiSettings /> },
 ];
 

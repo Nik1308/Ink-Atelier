@@ -75,11 +75,13 @@ function NewBill({ onIssued }) {
   const [issued, setIssued] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loyalty, setLoyalty] = useState(null);
+  const [performers, setPerformers] = useState([]);
   const [redeemable, setRedeemable] = useState(null);
 
   useEffect(() => {
     api.get('/customer').then(setCustomers).catch(setError);
     api.get('/catalog').then(setCatalog).catch(setError);
+    api.get('/staff/performers').then(setPerformers).catch(() => setPerformers([]));
   }, []);
 
   useEffect(() => {
@@ -123,7 +125,7 @@ function NewBill({ onIssued }) {
   const addItem = (id) => {
     const item = catalog.find((c) => String(c.id) === String(id));
     if (!item) return;
-    setLines((l) => [...l, { key: Date.now(), catalogItemId: item.id, name: item.name, description: '', unitPrice: String(Number(item.price)), quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct }]);
+    setLines((l) => [...l, { key: Date.now(), catalogItemId: item.id, name: item.name, description: '', unitPrice: String(Number(item.price)), quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct, employeeId: '' }]);
   };
   const updateLine = (key, patch) => setLines((l) => l.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
@@ -197,6 +199,12 @@ function NewBill({ onIssued }) {
                   <div className="col-span-12 md:col-span-4">
                     <div className="text-sm font-medium">{l.name} {l.rate != null && <span className="text-white/50 text-xs">· GST {Number(l.rate)}%</span>}</div>
                     <Input className="mt-1" placeholder="Printed description (optional)" value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
+                    {l.kind === 'service' && performers.length > 0 && (
+                      <Select className="mt-1" value={l.employeeId} onChange={(e) => updateLine(l.key, { employeeId: e.target.value })} aria-label={`Who did the ${l.name}`}>
+                        <option value="">Done by…</option>
+                        {performers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </Select>
+                    )}
                   </div>
                   <Label className="col-span-4 md:col-span-2" label="Price"><Input type="number" min="0" step="0.01" value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Label>
                   <Label className="col-span-3 md:col-span-1" label="Qty"><Input type="number" min="1" step="1" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} /></Label>
@@ -260,6 +268,7 @@ const toLine = (l) => ({
   ...(l.unitPrice !== '' ? { unitPrice: Number(l.unitPrice) } : {}),
   quantity: Number(l.quantity) || 1,
   ...(Number(l.discount) > 0 ? { discount: Number(l.discount) } : {}),
+  ...(l.employeeId ? { employeeId: Number(l.employeeId) } : {}),
 });
 
 const Row = ({ k, v }) => (
