@@ -79,7 +79,8 @@ export const Notice = ({ children }) => (
   <div className="rounded-lg border border-emerald-300/40 bg-emerald-500/15 text-emerald-100 px-4 py-3 text-sm">{children}</div>
 );
 
-export const DataTable = ({ columns, rows, empty = 'Nothing here yet.', onRowClick }) => (
+/** A table. With expandedId and renderExpanded, the matching row opens its details right below it. */
+export const DataTable = ({ columns, rows, empty = 'Nothing here yet.', onRowClick, expandedId, renderExpanded }) => (
   <div className="overflow-x-auto -mx-2">
     <table className="min-w-full text-sm">
       <thead>
@@ -95,19 +96,29 @@ export const DataTable = ({ columns, rows, empty = 'Nothing here yet.', onRowCli
             <td colSpan={columns.length} className="px-2 py-6 text-center text-white/50">{empty}</td>
           </tr>
         )}
-        {rows.map((r, i) => (
-          <tr
-            key={r.id ?? i}
-            onClick={onRowClick ? () => onRowClick(r) : undefined}
-            className={`border-b border-white/10 ${onRowClick ? 'cursor-pointer hover:bg-white/5' : ''}`}
-          >
-            {columns.map((c) => (
-              <td key={c.key} className={`px-2 py-2 align-top ${c.right ? 'text-right tabular-nums' : ''}`}>
-                {c.render ? c.render(r) : r[c.key]}
-              </td>
-            ))}
-          </tr>
-        ))}
+        {rows.map((r, i) => {
+          const open = renderExpanded && expandedId != null && r.id === expandedId;
+          return (
+            <React.Fragment key={r.id ?? i}>
+              <tr
+                onClick={onRowClick ? () => onRowClick(r) : undefined}
+                aria-expanded={renderExpanded ? Boolean(open) : undefined}
+                className={`border-b border-white/10 ${onRowClick ? 'cursor-pointer hover:bg-white/5' : ''} ${open ? 'bg-white/5' : ''}`}
+              >
+                {columns.map((c) => (
+                  <td key={c.key} className={`px-2 py-2 align-top ${c.right ? 'text-right tabular-nums' : ''}`}>
+                    {c.render ? c.render(r) : r[c.key]}
+                  </td>
+                ))}
+              </tr>
+              {open && (
+                <tr className="border-b border-white/10">
+                  <td colSpan={columns.length} className="px-2 pb-4 pt-1">{renderExpanded(r)}</td>
+                </tr>
+              )}
+            </React.Fragment>
+          );
+        })}
       </tbody>
     </table>
   </div>

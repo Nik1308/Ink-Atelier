@@ -71,7 +71,9 @@ export default function InventoryTab({ role }) {
       }>
         <DataTable
           rows={shownStock.slice((stockPage - 1) * PER_PAGE, stockPage * PER_PAGE)}
-          onRowClick={(r) => setSelected(r.id)}
+          onRowClick={(r) => setSelected(selected === r.id ? null : r.id)}
+          expandedId={selected}
+          renderExpanded={(r) => <ProductDetail key={r.id} id={r.id} inline canManage={canManage} onClose={() => setSelected(null)} onChanged={load} />}
           empty={find ? "No items match." : "No stock items yet. Upload a supplier bill above, or add items in Settings and record a delivery below."}
           columns={[
             {
@@ -104,7 +106,6 @@ export default function InventoryTab({ role }) {
 
       {canManage && <StockReview onRan={load} />}
 
-      {selected && <ProductDetail id={selected} canManage={canManage} onClose={() => setSelected(null)} onChanged={load} />}
 
       <ReceiveDelivery products={products} orders={orders} onDone={load} />
 
@@ -113,7 +114,7 @@ export default function InventoryTab({ role }) {
   );
 }
 
-function ProductDetail({ id, canManage, onClose, onChanged }) {
+function ProductDetail({ id, canManage, onClose, onChanged, inline }) {
   const [product, setProduct] = useState(null);
   const [movements, setMovements] = useState([]);
   const [count, setCount] = useState({ countedQty: '', lotId: '' });
@@ -159,8 +160,8 @@ function ProductDetail({ id, canManage, onClose, onChanged }) {
       </Label>
     );
 
-  return (
-    <Panel title={product.name} actions={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+  const close = <Button variant="secondary" onClick={onClose}>Close</Button>;
+  const content = (
       <div className="space-y-5">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
@@ -225,7 +226,15 @@ function ProductDetail({ id, canManage, onClose, onChanged }) {
           />
         </div>
       </div>
-    </Panel>
+  );
+  // Opened under its row in the list (inline), or as its own panel.
+  return inline ? (
+    <div className="rounded-xl border border-white/15 bg-black/30 p-4 cursor-default" onClick={(e) => e.stopPropagation()}>
+      <div className="flex justify-end mb-2">{close}</div>
+      {content}
+    </div>
+  ) : (
+    <Panel title={product.name} actions={close}>{content}</Panel>
   );
 }
 
