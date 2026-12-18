@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, rupees } from '../api';
+import { api, todayIndia } from '../api';
 import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 
@@ -98,104 +98,206 @@ function TaxRates() {
   );
 }
 
-function Catalog() {
-  const [items, setItems] = useState([]);
-  const [rates, setRates] = useState([]);
-  const [products, setProducts] = useState([]);
-  const blank = { kind: 'service', category: 'piercing', name: '', sacHsn: '', price: '', taxRateId: '', area: '', piercing: '', procedure: '' };
-  const [form, setForm] = useState(blank);
-  // The same choices as the consent forms, so service names match what clients pick (and bills find them).
+/** Options on the consent forms, so the services list shows everything a client can ask for. */
+function useFormChoices() {
   const [choices, setChoices] = useState({ areas: {}, pmu: [] });
   useEffect(() => {
     api.get('/consents/templates').then((ts) => {
       const latest = (type) => ts.filter((t) => t.type === type && t.status === 'published').sort((a, b) => b.version - a.version)[0];
-      const fieldsOf = (t) => (t?.schema?.sections || []).flatMap((s) => s.fields).flatMap((f) => (f.type === 'group' ? f.fields || [] : [f]));
+      const fieldsOf = (t) => (t?.schema?.sections || []).flatMap((x) => x.fields).flatMap((f) => (f.type === 'group' ? f.fields || [] : [f]));
       const piercing = fieldsOf(latest('piercing')).find((f) => f.id === 'piercingType');
+      const areaOrder = fieldsOf(latest('piercing')).find((f) => f.id === 'piercingArea')?.options || [];
+      const byArea = piercing?.optionsByField?.options || {};
+      // In the form's own order (Ear, Nose, Lip and mouth…), not the order the database keeps the list in.
+      const areas = Object.fromEntries([...areaOrder, ...Object.keys(byArea).filter((a) => !areaOrder.includes(a))].filter((a) => byArea[a]).map((a) => [a, byArea[a]]));
       const proc = fieldsOf(latest('pmu')).find((f) => f.id === 'procedure');
-      setChoices({ areas: piercing?.optionsByField?.options || {}, pmu: (proc?.options || []).filter((o) => o !== 'Other') });
+      setChoices({ areas, pmu: (proc?.options || []).filter((o) => o !== 'Other') });
     }).catch(() => {});
   }, []);
-  const have = (name) => items.some((i) => i.kind === 'service' && i.name.toLowerCase() === name.toLowerCase());
-  const setCategory = (category) => setForm({ ...blank, category, taxRateId: form.taxRateId, sacHsn: form.sacHsn, name: category === 'tattoo' ? 'Tattoo' : '' });
-  const tattoo = form.category === 'tattoo';
+  return choices;
+}
+
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Every service a client can choose on the forms (tattoo, each piercing, each PMU procedure), offered or not, each
+ * editable in place; plus any other services. Prices, names, SAC/HSN and GST are changed here.
+ */
+function Catalog() {
+  const [items, setItems] = useState([]);
+  const [rates, setRates] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [show, setShow] = useState('all'); // all | offered | missing
+  const [defaults, setDefaults] = useState({ sacHsn: '', taxRateId: '' });
   const [supplyFor, setSupplyFor] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
+  const choices = useFormChoices();
   const load = useCallback(() => {
     api.get('/catalog?includeInactive=true').then(setItems).catch(setError);
     api.get('/settings/tax-rates').then((r) => setRates(r.filter((x) => x.active))).catch(setError);
     api.get('/inventory/products').then(setProducts).catch(setError);
   }, []);
   useEffect(() => { load(); }, [load]);
+  const services = items.filter((r) => r.kind === 'service');
 
-  const add = async (e) => {
-    e.preventDefault();
-    setError(null);
-    try {
-      await api.post('/catalog', {
-        kind: 'service', category: form.category, name: form.name.trim(), sacHsn: form.sacHsn,
-        // Tattoos have no set price: it's agreed per design and typed on each bill.
-        price: tattoo ? 0 : Number(form.price), taxRateId: Number(form.taxRateId),
-      });
-      setForm({ ...blank, category: form.category, taxRateId: form.taxRateId, sacHsn: form.sacHsn, name: tattoo ? 'Tattoo' : '' }); load();
-    } catch (err) { setError(err); }
-  };
+  // Defaults for new rows: what most existing services use.
+  useEffect(() => {
+    if (defaults.sacHsn || !services.length) return;
+    const most = (xs) => Object.entries(xs.reduce((m, x) => ({ ...m, [x]: (m[x] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+    setDefaults({ sacHsn: most(services.map((x) => x.sacHsn)), taxRateId: most(services.map((x) => String(x.currentTaxRate?.id || '')).filter(Boolean)) });
+  }, [services.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Groups: each form option with its service (if offered), then services not on the forms.
+  const used = new Set();
+  const find = (cat, name) => { const it = services.find((x) => x.category === cat && same(x.name, name)); if (it) used.add(it.id); return it; };
+  const tattoo = services.filter((x) => x.category === 'tattoo');
+  tattoo.forEach((x) => used.add(x.id));
+  const groups = [
+    { title: 'Tattoo', note: 'One service is enough: the price is agreed per design and typed on each bill.', rows: tattoo.length ? tattoo.map((it) => ({ key: `t${it.id}`, category: 'tattoo', name: it.name, item: it })) : [{ key: 'tattoo', category: 'tattoo', name: 'Tattoo' }] },
+    ...Object.entries(choices.areas).map(([area, list]) => ({
+      title: `Piercing: ${area}`,
+      rows: list.map((p) => ({ key: `p-${p}`, category: 'piercing', name: `${p} piercing`, item: find('piercing', `${p} piercing`) || find('piercing', p) })),
+    })),
+    ...(choices.pmu.length ? [{ title: 'PMU', rows: choices.pmu.map((p) => ({ key: `m-${p}`, category: 'pmu', name: p, item: find('pmu', p) })) }] : []),
+  ];
+  const others = services.filter((x) => !used.has(x.id));
+  if (others.length) groups.push({ title: 'Other services', rows: others.map((it) => ({ key: `o${it.id}`, category: it.category, name: it.name, item: it })) });
+
+  const keep = (r) => (show === 'all' ? true : show === 'offered' ? Boolean(r.item) : !r.item);
+  const counts = { all: groups.reduce((n, g) => n + g.rows.length, 0), offered: groups.reduce((n, g) => n + g.rows.filter((r) => r.item).length, 0) };
+  const done = (msg) => { setNotice(msg); setError(null); load(); };
 
   return (
     <Panel title="Services you bill" actions={<span className="text-xs text-white/50">Products for sale (jewellery, aftercare) are under Stock</span>}>
-      <div className="space-y-3">
+      <div className="space-y-4">
         <ErrorBox error={error} />
-        <DataTable rows={items.filter((r) => r.kind === 'service')} empty="No services yet. Add your tattoo, piercing and PMU services below." columns={[
-          { key: 'name', label: 'Name', render: (r) => <>{r.name}{!r.active && <span className="ml-2"><Badge>Hidden</Badge></span>}</> },
-          { key: 'category', label: 'Category' },
-          { key: 'sacHsn', label: 'SAC/HSN', render: (r) => <span className="font-mono">{r.sacHsn}</span> },
-          { key: 'tax', label: 'GST', render: (r) => r.currentTaxRate?.name },
-          { key: 'price', label: 'Price', right: true, render: (r) => (Number(r.price) > 0 ? rupees(r.price) : <span className="text-white/60">Set on each bill</span>) },
-          {
-            key: 'a', label: '', render: (r) => (
-              <div className="flex gap-2 justify-end">
-                <Button variant="secondary" onClick={() => setSupplyFor(r)}>Supplies</Button>
-                <Button variant="secondary" onClick={() => api.patch(`/catalog/${r.id}`, { active: !r.active }).then(load).catch(setError)}>{r.active ? 'Hide' : 'Show'}</Button>
+        {notice && <Notice>{notice}</Notice>}
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
+            {[['all', `All (${counts.all})`], ['offered', `Offered (${counts.offered})`], ['missing', `Not offered yet (${counts.all - counts.offered})`]].map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}
+                className={`px-3 py-1.5 rounded-lg text-sm border ${show === k ? 'bg-white text-black border-white' : 'bg-white/5 border-white/15 hover:bg-white/15'}`}>{label}</button>
+            ))}
+          </div>
+          <span className="flex-1" />
+          <span className="text-sm text-white/60 pb-2">For new services:</span>
+          <Label label="SAC / HSN"><Input className="!w-28 !py-1.5" value={defaults.sacHsn} onChange={(e) => setDefaults({ ...defaults, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
+          <Label label="GST"><Select className="!w-32 !py-1.5" value={defaults.taxRateId} onChange={(e) => setDefaults({ ...defaults, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
+        </div>
+
+        {groups.map((g) => {
+          const rows = g.rows.filter(keep);
+          if (!rows.length) return null;
+          return (
+            <div key={g.title} className="rounded-xl border border-white/10">
+              <div className="px-3 py-2 border-b border-white/10 flex flex-wrap items-baseline gap-2">
+                <h3 className="font-semibold">{g.title}</h3>
+                {g.note && <span className="text-xs text-white/50">{g.note}</span>}
               </div>
-            ),
-          },
-        ]} />
+              <div className="divide-y divide-white/10">
+                {rows.map((r) => (
+                  <ServiceRow key={r.key + (r.item?.id || '')} row={r} rates={rates} defaults={defaults} onDone={done} onError={setError} onSupplies={setSupplyFor} />
+                ))}
+              </div>
+            </div>
+          );
+        })}
         {supplyFor && <Supplies item={supplyFor} products={products} onClose={() => setSupplyFor(null)} />}
-        <form onSubmit={add} className="grid md:grid-cols-4 gap-3 items-end bg-black/20 rounded-lg p-3">
-          <Label label="Category"><Select value={form.category} onChange={(e) => setCategory(e.target.value)}>{[['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU'], ['other', 'Other']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Label>
-          {form.category === 'piercing' && Object.keys(choices.areas).length > 0 && (
-            <>
-              <Label label="Area">
-                <Select value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value, piercing: '', name: '' })}>
-                  <option value="">Choose…</option>
-                  {Object.keys(choices.areas).map((a) => <option key={a} value={a}>{a}</option>)}
-                </Select>
-              </Label>
-              <Label label="Piercing">
-                <Select value={form.piercing} onChange={(e) => setForm({ ...form, piercing: e.target.value, name: e.target.value ? `${e.target.value} piercing` : '' })} disabled={!form.area}>
-                  <option value="">Choose…</option>
-                  {(choices.areas[form.area] || []).map((p) => <option key={p} value={p}>{p}{have(`${p} piercing`) ? ' ✓ already added' : ''}</option>)}
-                </Select>
-              </Label>
-            </>
-          )}
-          {form.category === 'pmu' && choices.pmu.length > 0 && (
-            <Label label="Procedure">
-              <Select value={form.procedure} onChange={(e) => setForm({ ...form, procedure: e.target.value, name: e.target.value })}>
-                <option value="">Choose…</option>
-                {choices.pmu.map((p) => <option key={p} value={p}>{p}{have(p) ? ' ✓ already added' : ''}</option>)}
-              </Select>
-            </Label>
-          )}
-          <Label label="Name on the bill" hint={tattoo && have('Tattoo') ? 'You already have a tattoo service; one is usually enough.' : undefined}><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Label>
-          <Label label="SAC / HSN code"><Input value={form.sacHsn} onChange={(e) => setForm({ ...form, sacHsn: e.target.value })} required pattern="[0-9]{4,8}" /></Label>
-          {tattoo
-            ? <div className="text-sm text-white/70 pb-2">Price: <strong>set on each bill</strong>, agreed with the artist per design.</div>
-            : <Label label="Price ₹"><Input type="number" min="1" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></Label>}
-          <Label label="GST rate"><Select value={form.taxRateId} onChange={(e) => setForm({ ...form, taxRateId: e.target.value })} required><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
-          <Button type="submit">Add service</Button>
-        </form>
+
+        {adding
+          ? <NewService rates={rates} defaults={defaults} onDone={(m) => { setAdding(false); done(m); }} onCancel={() => setAdding(false)} onError={setError} />
+          : <Button variant="secondary" onClick={() => setAdding(true)}>+ Add a service that isn't listed</Button>}
       </div>
     </Panel>
+  );
+}
+
+/** One service: offered (edit and save, hide/show, supplies) or not offered yet (fill in and offer). */
+function ServiceRow({ row, rates, defaults, onDone, onError, onSupplies }) {
+  const it = row.item;
+  // Tattoo services are priced on each bill, unless one already has a set price (then it stays editable).
+  const quoted = row.category === 'tattoo' && !(it && Number(it.price) > 0);
+  const start = it
+    ? { name: it.name, sacHsn: it.sacHsn, price: Number(it.price) || '', taxRateId: String(it.currentTaxRate?.id || '') }
+    : { name: row.name, sacHsn: defaults.sacHsn, price: '', taxRateId: defaults.taxRateId };
+  const [f, setF] = useState(start);
+  const [busy, setBusy] = useState(false);
+  // New rows follow the defaults until they're edited.
+  useEffect(() => { if (!it) setF((x) => ({ ...x, sacHsn: x.sacHsn || defaults.sacHsn, taxRateId: x.taxRateId || defaults.taxRateId })); }, [defaults, it]);
+  const changed = it && (f.name !== start.name || f.sacHsn !== start.sacHsn || String(f.price) !== String(start.price) || f.taxRateId !== start.taxRateId);
+  const ready = f.name.trim().length >= 2 && /^\d{4,8}$/.test(f.sacHsn) && f.taxRateId && (quoted || Number(f.price) > 0);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      if (!it) {
+        await api.post('/catalog', { kind: 'service', category: row.category, name: f.name.trim(), sacHsn: f.sacHsn, price: quoted ? 0 : Number(f.price), taxRateId: Number(f.taxRateId) });
+        onDone(`${f.name.trim()} is now offered.`);
+      } else {
+        const patch = {};
+        if (f.name !== start.name) patch.name = f.name.trim();
+        if (f.sacHsn !== start.sacHsn) patch.sacHsn = f.sacHsn;
+        if (!quoted && String(f.price) !== String(start.price)) patch.price = Number(f.price);
+        if (Object.keys(patch).length) await api.patch(`/catalog/${it.id}`, patch);
+        if (f.taxRateId !== start.taxRateId) await api.put(`/catalog/${it.id}/tax-rate`, { taxRateId: Number(f.taxRateId), effectiveFrom: todayIndia() });
+        onDone(`${f.name.trim()} saved.${f.taxRateId !== start.taxRateId ? ' The new GST rate applies from today.' : ''}`);
+      }
+    } catch (e) { onError(e); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className={`px-3 py-2 grid grid-cols-12 gap-2 items-center ${it && !it.active ? 'opacity-60' : ''}`}>
+      <div className="col-span-12 md:col-span-3 flex items-center gap-2">
+        <Input className="!py-1.5" aria-label="Name on the bill" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        {!it && <Badge>Not offered</Badge>}
+        {it && !it.active && <Badge>Hidden</Badge>}
+      </div>
+      <Input className="col-span-4 md:col-span-2 !py-1.5" aria-label="SAC / HSN" placeholder="SAC/HSN" value={f.sacHsn} onChange={(e) => setF({ ...f, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} />
+      {quoted
+        ? <span className="col-span-4 md:col-span-2 text-xs text-white/60">Price on each bill</span>
+        : <Input className="col-span-4 md:col-span-2 !py-1.5 text-right" type="number" min="1" aria-label="Price" placeholder="Price ₹" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}
+      <Select className="col-span-4 md:col-span-2 !py-1.5" aria-label="GST" value={f.taxRateId} onChange={(e) => setF({ ...f, taxRateId: e.target.value })}>
+        <option value="">GST…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+      </Select>
+      <div className="col-span-12 md:col-span-3 flex flex-nowrap gap-1.5 justify-end">
+        {!it && <Button className="!py-1.5 !px-3 text-sm" busy={busy} disabled={!ready || busy} onClick={save}>Offer</Button>}
+        {it && changed && <Button className="!py-1.5 !px-3 text-sm" busy={busy} disabled={!ready || busy} onClick={save}>Save</Button>}
+        {it && !changed && <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => onSupplies(it)}>Supplies</Button>}
+        {it && !changed && (
+          <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => api.patch(`/catalog/${it.id}`, { active: !it.active }).then(() => onDone(it.active ? `${it.name} hidden.` : `${it.name} offered again.`)).catch(onError)}>{it.active ? 'Hide' : 'Show'}</Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A service that isn't one of the form's options (e.g. jewellery change, piercing removal). */
+function NewService({ rates, defaults, onDone, onCancel, onError }) {
+  const [f, setF] = useState({ category: 'piercing', name: '', sacHsn: defaults.sacHsn, price: '', taxRateId: defaults.taxRateId });
+  const quoted = f.category === 'tattoo';
+  const add = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/catalog', { kind: 'service', category: f.category, name: f.name.trim(), sacHsn: f.sacHsn, price: quoted ? 0 : Number(f.price), taxRateId: Number(f.taxRateId) });
+      onDone(`${f.name.trim()} added.`);
+    } catch (err) { onError(err); }
+  };
+  return (
+    <form onSubmit={add} className="grid md:grid-cols-6 gap-3 items-end bg-black/20 rounded-lg p-3">
+      <Label label="Category"><Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{[['piercing', 'Piercing'], ['tattoo', 'Tattoo'], ['pmu', 'PMU'], ['other', 'Other']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Label>
+      <Label label="Name on the bill" className="md:col-span-2"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Jewellery change" required /></Label>
+      <Label label="SAC / HSN"><Input value={f.sacHsn} onChange={(e) => setF({ ...f, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} required pattern="[0-9]{4,8}" /></Label>
+      {quoted
+        ? <div className="text-xs text-white/60 pb-2">Price on each bill</div>
+        : <Label label="Price ₹"><Input type="number" min="1" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} required /></Label>}
+      <Label label="GST"><Select value={f.taxRateId} onChange={(e) => setF({ ...f, taxRateId: e.target.value })} required><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
+      <div className="md:col-span-6 flex gap-2">
+        <Button type="submit">Add service</Button>
+        <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
   );
 }
 
