@@ -197,6 +197,7 @@ function ClientProfile({ id, role, onBack }) {
           ]} />
           {p.oldConsents.length > 0 && <p className="text-xs text-white/50 mt-2">Tap an old-system form to open it. New forms are reviewed in the Forms tab.</p>}
         </Panel>
+        {loyalty && <div className="xl:col-span-2"><LoyaltyHistory loyalty={loyalty} onError={setError} /></div>}
         <Panel title="Advances">
           <DataTable rows={p.advances} empty="No advances. Record one from the appointment." columns={[
             { key: 'createdAt', label: 'Paid', render: (r) => when(r.createdAt) },
@@ -216,5 +217,55 @@ function ClientProfile({ id, role, onBack }) {
         </Panel>
       </div>
     </div>
+  );
+}
+
+const POINT_KIND = {
+  earn: 'Earned on a bill',
+  first_visit: 'First-visit bonus',
+  new_category: 'Bonus: new kind of service',
+  referral: 'Referral bonus',
+  redeem: 'Used on a bill',
+  reversal: 'Taken back',
+  expire: 'Expired',
+  adjust: 'Adjusted by staff',
+};
+
+/** How and when the client earned and used points, newest first, with the bill each came from. */
+function LoyaltyHistory({ loyalty: l, onError }) {
+  const now = Date.now();
+  const bill = (r) => (r.invoice
+    ? <button type="button" className="underline" onClick={() => openSignedLink(`/billing/invoices/${r.invoice.id}/pdf-link`).catch(onError)}>{r.invoice.number}</button>
+    : r.creditNote ? r.creditNote.number : null);
+  return (
+    <Panel title="Loyalty points">
+      <div className="grid sm:grid-cols-4 gap-3 mb-4">
+        <Stat label="Available now" value={`${l.available} pts`} />
+        <Stat label="Pending" value={`${l.pending} pts`} />
+        <Stat label="Tier" value={l.tier.name} />
+        <Stat label="Next to expire" value={l.nextExpiry ? `${l.nextExpiry.points} on ${day(String(l.nextExpiry.on).slice(0, 10))}` : '–'} />
+      </div>
+      {l.nextTier && <p className="text-xs text-white/60 mb-3">Spent {rupees(l.rollingSpend)} in the last 12 months (before tax). {rupees(l.nextTier.spendNeeded)} more to reach {l.nextTier.name}.</p>}
+      <DataTable rows={l.history} empty="No points yet." columns={[
+        { key: 'createdAt', label: 'Date', render: (r) => when(r.createdAt) },
+        { key: 'kind', label: 'What', render: (r) => (
+          <span>
+            {POINT_KIND[r.kind] || r.kind}
+            {r.note && <span className="text-white/50"> · {r.note}</span>}
+          </span>
+        ) },
+        { key: 'bill', label: 'Bill', render: (r) => (
+          <span>{bill(r)}{r.invoice && r.kind === 'earn' && <span className="text-white/50"> · {rupees(r.invoice.total)}</span>}{r.invoice?.status === 'cancelled' && <span className="ml-1"><Badge tone="warn">Cancelled</Badge></span>}</span>
+        ) },
+        { key: 'points', label: 'Points', right: true, render: (r) => <span className={`tabular-nums font-medium ${r.points > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{r.points > 0 ? '+' : ''}{r.points}</span> },
+        { key: 'status', label: 'Usable', render: (r) => {
+          if (r.points <= 0) return null;
+          if (new Date(r.availableAt).getTime() > now) return <Badge tone="info">From {day(String(r.availableAt).slice(0, 10))}</Badge>;
+          if (r.remaining <= 0) return <span className="text-xs text-white/50">All used</span>;
+          return <span className="text-xs text-white/70">{r.remaining} left{r.expiresAt ? `, expire ${day(String(r.expiresAt).slice(0, 10))}` : ''}</span>;
+        } },
+      ]} />
+      {l.history.length >= 50 && <p className="text-xs text-white/50 mt-2">Showing the latest 50 entries.</p>}
+    </Panel>
   );
 }
