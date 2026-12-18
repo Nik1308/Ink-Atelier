@@ -108,7 +108,7 @@ export default function InventoryTab({ role }) {
           rows={shownStock.slice((stockPage - 1) * PER_PAGE, stockPage * PER_PAGE)}
           onRowClick={(r) => setSelected(selected === r.id ? null : r.id)}
           expandedId={selected}
-          renderExpanded={(r) => <ProductDetail key={r.id} id={r.id} inline canManage={canManage} onClose={() => setSelected(null)} onChanged={load} />}
+          renderExpanded={(r) => <ProductDetail key={r.id} id={r.id} inline canManage={canManage} isOwner={role === 'admin'} onClose={() => setSelected(null)} onChanged={load} />}
           empty={find || show !== 'all' || type ? "No items match." : "No stock items yet. Upload a bill under Supplier bills, or record a delivery below."}
           columns={[
             {
@@ -154,6 +154,47 @@ export default function InventoryTab({ role }) {
   );
 }
 
+/** How a stock item is sold to clients: price, GST and HSN, on sale or hidden; the owner can change it or put it on sale. */
+function ForSale({ product, isOwner, onSaved, onError }) {
+  const sale = product.soldAs;
+  const [price, setPrice] = useState(sale ? Number(sale.price) : '');
+  const [setup, setSetup] = useState(null); // { price, taxRateId, hsn } when putting it on sale
+  const [rates, setRates] = useState([]);
+  useEffect(() => { if (setup) api.get('/settings/tax-rates').then((r) => setRates(r.filter((x) => x.active))).catch(() => {}); }, [setup]);
+  const category = product.category === 'jewelry' ? 'jewelry' : product.category === 'aftercare' ? 'aftercare' : 'other';
+  const run = async (fn, msg) => { try { await fn(); onSaved(msg); } catch (e) { onError(e); } };
+  if (sale) {
+    const gst = sale.taxRates?.[0]?.taxRate?.name;
+    return (
+      <div className="text-sm space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2 text-white/70">
+          <span>Sold to clients at <strong className="text-white">{rupees(sale.price)}</strong>{gst ? ` · ${gst}` : ''} · HSN {sale.sacHsn}</span>
+          {sale.active ? <Badge tone="ok">On sale</Badge> : <Badge>Hidden from billing</Badge>}
+        </div>
+        {isOwner && (
+          <div className="flex flex-wrap items-end gap-2">
+            <Label label="Client price ₹"><Input type="number" min="0" step="1" className="!w-28 !py-1" value={price} onChange={(e) => setPrice(e.target.value)} /></Label>
+            <Button variant="secondary" className="!py-1.5" disabled={Number(price) === Number(sale.price) || !(Number(price) > 0)} onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { price: Number(price) }), `Client price now ${rupees(price)}.`)}>Save price</Button>
+            <Button variant="secondary" className="!py-1.5" onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { active: !sale.active }), sale.active ? 'Hidden from billing.' : 'Back on sale.')}>{sale.active ? 'Hide from billing' : 'Put back on sale'}</Button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (!isOwner) return <p className="text-sm text-white/50">Not sold to clients.</p>;
+  if (!setup) return <div className="text-sm text-white/60 flex items-center gap-2">Not sold to clients. <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => setSetup({ price: '', taxRateId: '', hsn: category === 'jewelry' ? '7117' : '' })}>Sell to clients</Button></div>;
+  return (
+    <div className="flex flex-wrap items-end gap-2 text-sm">
+      <Label label="Client price ₹"><Input type="number" min="1" className="!w-28 !py-1" value={setup.price} onChange={(e) => setSetup({ ...setup, price: e.target.value })} /></Label>
+      <Label label="GST"><Select className="!w-36 !py-1" value={setup.taxRateId} onChange={(e) => setSetup({ ...setup, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
+      <Label label="HSN"><Input className="!w-24 !py-1" value={setup.hsn} onChange={(e) => setSetup({ ...setup, hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
+      <Button className="!py-1.5" disabled={!(Number(setup.price) > 0) || !setup.taxRateId || !/^\d{4,8}$/.test(setup.hsn)}
+        onClick={() => run(() => api.post('/catalog', { kind: 'product', category, name: product.name, sacHsn: setup.hsn, price: Number(setup.price), taxRateId: Number(setup.taxRateId), productId: product.id }), 'Now on sale in Billing.')}>Put on sale</Button>
+      <Button variant="secondary" className="!py-1.5" onClick={() => setSetup(null)}>Cancel</Button>
+    </div>
+  );
+}
+
 /** When to reorder an item and how many: drives the automatic draft orders (the owner still approves them). */
 function ReorderSettings({ product, onSaved, onError }) {
   const [level, setLevel] = useState(Number(product.reorderPoint) || '');
@@ -189,7 +230,7 @@ function ReorderSettings({ product, onSaved, onError }) {
   );
 }
 
-function ProductDetail({ id, canManage, onClose, onChanged, inline }) {
+function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline }) {
   const [product, setProduct] = useState(null);
   const [movements, setMovements] = useState([]);
   const [count, setCount] = useState({ countedQty: '', lotId: '' });
@@ -249,6 +290,7 @@ function ProductDetail({ id, canManage, onClose, onChanged, inline }) {
           <div className="text-sm text-white/60 space-y-2">
             <div>{product.sku}{product.supplier ? ` · ${product.supplier.name}` : ''}</div>
             {canManage && <ReorderSettings product={product} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
+            <ForSale product={product} isOwner={isOwner} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3">

@@ -126,20 +126,19 @@ function Catalog() {
   };
 
   return (
-    <Panel title="Services and products you bill">
+    <Panel title="Services you bill" actions={<span className="text-xs text-white/50">Products for sale (jewellery, aftercare) are under Stock</span>}>
       <div className="space-y-3">
         <ErrorBox error={error} />
-        <DataTable rows={items} columns={[
+        <DataTable rows={items.filter((r) => r.kind === 'service')} empty="No services yet. Add your tattoo, piercing and PMU services below." columns={[
           { key: 'name', label: 'Name', render: (r) => <>{r.name}{!r.active && <span className="ml-2"><Badge>Hidden</Badge></span>}</> },
           { key: 'category', label: 'Category' },
           { key: 'sacHsn', label: 'SAC/HSN', render: (r) => <span className="font-mono">{r.sacHsn}</span> },
           { key: 'tax', label: 'GST', render: (r) => r.currentTaxRate?.name },
           { key: 'price', label: 'Price', right: true, render: (r) => rupees(r.price) },
-          { key: 'stock', label: 'Stock item', render: (r) => (r.productId ? products.find((p) => p.id === r.productId)?.sku : '') },
           {
             key: 'a', label: '', render: (r) => (
               <div className="flex gap-2 justify-end">
-                {r.kind === 'service' && <Button variant="secondary" onClick={() => setSupplyFor(r)}>Supplies</Button>}
+                <Button variant="secondary" onClick={() => setSupplyFor(r)}>Supplies</Button>
                 <Button variant="secondary" onClick={() => api.patch(`/catalog/${r.id}`, { active: !r.active }).then(load).catch(setError)}>{r.active ? 'Hide' : 'Show'}</Button>
               </div>
             ),
@@ -147,16 +146,12 @@ function Catalog() {
         ]} />
         {supplyFor && <Supplies item={supplyFor} products={products} onClose={() => setSupplyFor(null)} />}
         <form onSubmit={add} className="grid md:grid-cols-4 gap-3 items-end bg-black/20 rounded-lg p-3">
-          <Label label="Type"><Select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}><option value="service">Service</option><option value="product">Product</option></Select></Label>
-          <Label label="Category"><Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{['tattoo', 'piercing', 'pmu', 'jewelry', 'aftercare', 'other'].map((c) => <option key={c}>{c}</option>)}</Select></Label>
+          <Label label="Category"><Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{[['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU'], ['other', 'Other']].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Label>
           <Label label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Label>
           <Label label="SAC / HSN code"><Input value={form.sacHsn} onChange={(e) => setForm({ ...form, sacHsn: e.target.value })} required pattern="[0-9]{4,8}" /></Label>
           <Label label="Price ₹"><Input type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} required /></Label>
           <Label label="GST rate"><Select value={form.taxRateId} onChange={(e) => setForm({ ...form, taxRateId: e.target.value })} required><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
-          {form.kind === 'product' && (
-            <Label label="Deduct from stock item"><Select value={form.productId} onChange={(e) => setForm({ ...form, productId: e.target.value })}><option value="">None</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Label>
-          )}
-          <Button type="submit">Add to catalog</Button>
+          <Button type="submit">Add service</Button>
         </form>
       </div>
     </Panel>
