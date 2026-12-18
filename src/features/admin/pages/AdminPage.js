@@ -11,11 +11,19 @@ import BookingsTab from '../tabs/UpcomingBookingTab';
 import MessagesTab from '../tabs/MessagesTab';
 import LeadsTab from '../tabs/LeadsTab';
 import { useLazyAdminResources } from '../hooks/useLazyAdminResources';
+import BillingTab from '../../studio/tabs/BillingTab';
+import InventoryTab from '../../studio/tabs/InventoryTab';
+import ConsentReviewTab from '../../studio/tabs/ConsentReviewTab';
+import StudioSettingsTab from '../../studio/tabs/StudioSettingsTab';
 
+// What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
-  admin: ['dashboard', 'leads', 'customers', 'consents', 'payments', 'ledger', 'bookings', 'messages'],
-  manager: ['leads','consents', 'payments', 'messages'],
+  admin: ['dashboard', 'billing', 'consent-forms', 'inventory', 'leads', 'customers', 'consents', 'payments', 'bookings', 'messages', 'settings'],
+  manager: ['billing', 'consent-forms', 'inventory', 'leads', 'consents', 'payments', 'messages'],
+  front_desk: ['billing', 'consent-forms', 'inventory', 'leads', 'consents', 'messages'],
+  artist: ['consent-forms', 'inventory'],
 };
+const tabsForRole = (role) => ROLE_TAB_KEYS[role] || ['consent-forms'];
 
 const AdminPage = () => {
   const [userData, setUserData] = useState(null);
@@ -36,7 +44,7 @@ const AdminPage = () => {
   });
 
   // Only allow tabs for the user's role
-  const allowedTabs = userData?.role === 'manager' ? ROLE_TAB_KEYS.manager : ROLE_TAB_KEYS.admin;
+  const allowedTabs = tabsForRole(userData?.role);
 
   // (1) Always at top level — runs after allowedTabs is calculated
   useEffect(() => {
@@ -93,13 +101,17 @@ const AdminPage = () => {
         <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} />
         <div className="pt-20 max-w-7xl mx-auto px-2 sm:px-6">
           {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <DashboardTab />}
-          {activeTab === 'leads' && <LeadsTab />}
+          {activeTab === 'leads' && allowedTabs.includes('leads') && <LeadsTab />}
           {activeTab === 'customers' && allowedTabs.includes('customers') && <CustomersTab />}
-          {activeTab === 'consents' && <ConsentsTab />}
-          {activeTab === 'payments' && <PaymentsTab />}
+          {activeTab === 'consents' && allowedTabs.includes('consents') && <ConsentsTab />}
+          {activeTab === 'payments' && allowedTabs.includes('payments') && <PaymentsTab />}
           {/* {activeTab === 'ledger' && <LedgerTab />} */}
-          {activeTab === 'bookings' && <BookingsTab />}
-          {activeTab === 'messages' && <MessagesTab />}
+          {activeTab === 'bookings' && allowedTabs.includes('bookings') && <BookingsTab />}
+          {activeTab === 'messages' && allowedTabs.includes('messages') && <MessagesTab />}
+          {activeTab === 'billing' && allowedTabs.includes('billing') && <BillingTab role={userData?.role} />}
+          {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}
+          {activeTab === 'consent-forms' && allowedTabs.includes('consent-forms') && <ConsentReviewTab role={userData?.role} />}
+          {activeTab === 'settings' && allowedTabs.includes('settings') && <StudioSettingsTab />}
         </div>
       </div>
     </>

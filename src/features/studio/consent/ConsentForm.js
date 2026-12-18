@@ -1,0 +1,296 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { prepareImageForUpload } from '../../../shared/utils/imageUpload';
+import { Button, ErrorBox, Input, Label, Select, Textarea } from '../components/ui';
+import { todayIndia } from '../api';
+import SignaturePad from './SignaturePad';
+
+const visible = (field, answers) => {
+  if (!field.showIf) return true;
+  const v = answers[field.showIf.field];
+  const vals = Array.isArray(v) ? v : [v];
+  if (field.showIf.equals !== undefined) return vals.includes(field.showIf.equals);
+  if (field.showIf.in) return vals.some((x) => field.showIf.in.includes(x));
+  return false;
+};
+
+const optionsFor = (f, answers) =>
+  f.optionsByField ? f.optionsByField.options[answers[f.optionsByField.field]] || [] : f.options || [];
+
+const ageOn = (dob, on) => {
+  if (!dob) return null;
+  const [by, bm, bd] = dob.split('-').map(Number);
+  const [y, m, d] = on.split('-').map(Number);
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
+};
+
+function YesNo({ value, onChange, name }) {
+  return (
+    <div className="flex gap-2" role="radiogroup">
+      {[true, false].map((v) => (
+        <button
+          key={String(v)}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          name={name}
+          onClick={() => onChange(v)}
+          className={`px-5 py-2 rounded-lg border text-sm font-semibold transition ${
+            value === v ? 'bg-white text-black border-white' : 'bg-black/30 text-white border-white/25 hover:bg-white/10'
+          }`}
+        >
+          {v ? 'Yes' : 'No'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Renders a consent template and submits it. Used by the studio tablet and by home links.
+ * Props: template, client (api from clientApi), initialClient, serviceDate, artistName, onDone(result)
+ */
+export default function ConsentForm({ template, client, initialClient = {}, serviceDate, artistName, onDone }) {
+  const schema = template.schema;
+  const [person, setPerson] = useState({ name: '', phone: '', dateOfBirth: '', email: '', address: '', ...initialClient });
+  const [answers, setAnswers] = useState({});
+  const [acks, setAcks] = useState([]);
+  const [optIns, setOptIns] = useState({ photo: false, social: false, whatsapp: true });
+  const [guardian, setGuardian] = useState({ name: '', relationship: '', phone: '' });
+  const [products, setProducts] = useState({});
+  const [uploading, setUploading] = useState({});
+  const [previews, setPreviews] = useState({});
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const signature = useRef(null);
+  const guardianSignature = useRef(null);
+  const top = useRef(null);
+
+  const age = ageOn(person.dateOfBirth, serviceDate || todayIndia());
+  const isMinor = age !== null && age < 18;
+
+  const productCategories = useMemo(
+    () => [...new Set(schema.sections.flatMap((s) => s.fields).filter((f) => f.type === 'product').map((f) => f.productCategory || 'jewelry'))],
+    [schema],
+  );
+  useEffect(() => {
+    productCategories.forEach((cat) =>
+      client.products(cat).then((list) => setProducts((p) => ({ ...p, [cat]: list }))).catch(() => setProducts((p) => ({ ...p, [cat]: [] }))),
+    );
+  }, [client, productCategories]);
+
+  const set = (id, value) =>
+    setAnswers((a) => {
+      const next = { ...a, [id]: value };
+      // Clear answers to questions that just became hidden or whose options changed.
+      for (const f of schema.sections.flatMap((s) => s.fields)) {
+        if (!visible(f, next)) delete next[f.id];
+        if (f.optionsByField && f.optionsByField.field === id && !optionsFor(f, next).includes(next[f.id])) delete next[f.id];
+      }
+      return next;
+    });
+
+  const upload = async (fieldId, file) => {
+    if (!file) return;
+    setUploading((u) => ({ ...u, [fieldId]: true }));
+    setError(null);
+    try {
+      const prepared = await prepareImageForUpload(file);
+      const { key } = await client.upload(prepared);
+      set(fieldId, key);
+      setPreviews((p) => ({ ...p, [fieldId]: URL.createObjectURL(prepared) }));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setUploading((u) => ({ ...u, [fieldId]: false }));
+    }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError(null);
+    if (!signature.current || signature.current.isEmpty()) return fail('Please sign at the bottom of the form.');
+    if (isMinor && (!guardianSignature.current || guardianSignature.current.isEmpty())) return fail('A parent or guardian needs to sign.');
+    setBusy(true);
+    try {
+      const payload = {
+        templateId: template.id,
+        client: Object.fromEntries(Object.entries(person).filter(([, v]) => v !== '')),
+        answers,
+        acknowledgements: acks,
+        optIns,
+        signature: signature.current.toDataURL(),
+        ...(serviceDate ? { serviceDate } : {}),
+        ...(artistName ? { artistName } : {}),
+        ...(isMinor ? { guardian: { ...guardian, signature: guardianSignature.current.toDataURL() } } : {}),
+      };
+      onDone(await client.submit(payload));
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fail = (err) => {
+    setError(typeof err === 'string' ? new Error(err) : err);
+    top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const renderField = (f) => {
+    if (!visible(f, answers)) return null;
+    const value = answers[f.id];
+    const label = `${f.label}${f.required ? '' : ' (optional)'}`;
+    switch (f.type) {
+      case 'boolean':
+        return (
+          <div key={f.id} className="py-2">
+            <p className="text-sm text-white/90 mb-2">{label}</p>
+            <YesNo name={f.id} value={value} onChange={(v) => set(f.id, v)} />
+          </div>
+        );
+      case 'select':
+        return (
+          <Label key={f.id} label={label} hint={f.help}>
+            <Select value={value || ''} onChange={(e) => set(f.id, e.target.value || undefined)} required={f.required}>
+              <option value="">Choose…</option>
+              {optionsFor(f, answers).map((o) => <option key={o} value={o}>{o}</option>)}
+            </Select>
+          </Label>
+        );
+      case 'multiselect':
+        return (
+          <fieldset key={f.id} className="py-1">
+            <legend className="text-sm text-white/90 mb-2">{label}</legend>
+            <div className="grid sm:grid-cols-2 gap-2">
+              {optionsFor(f, answers).map((o) => {
+                const checked = (value || []).includes(o);
+                return (
+                  <label key={o} className="flex items-center gap-2 text-sm bg-black/25 rounded-lg px-3 py-2 border border-white/10">
+                    <input type="checkbox" checked={checked} onChange={() => set(f.id, checked ? value.filter((x) => x !== o) : [...(value || []), o])} />
+                    {o}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      case 'textarea':
+        return (
+          <Label key={f.id} label={label} hint={f.help}>
+            <Textarea value={value || ''} onChange={(e) => set(f.id, e.target.value)} required={f.required} maxLength={f.maxLength || 2000} />
+          </Label>
+        );
+      case 'date':
+        return (
+          <Label key={f.id} label={label}>
+            <Input type="date" value={value || ''} onChange={(e) => set(f.id, e.target.value)} required={f.required} />
+          </Label>
+        );
+      case 'number':
+        return (
+          <Label key={f.id} label={label}>
+            <Input type="number" value={value ?? ''} onChange={(e) => set(f.id, e.target.value === '' ? undefined : Number(e.target.value))} required={f.required} />
+          </Label>
+        );
+      case 'image':
+        return (
+          <Label key={f.id} label={label} hint={f.help || 'JPEG, PNG or WebP, up to 8 MB. iPhone photos are converted automatically.'}>
+            <Input type="file" accept="image/*,.heic,.heif" onChange={(e) => upload(f.id, e.target.files?.[0])} />
+            {uploading[f.id] && <span className="text-xs text-white/60">Uploading…</span>}
+            {previews[f.id] && <img src={previews[f.id]} alt="Uploaded" className="mt-2 max-h-48 rounded-lg" />}
+          </Label>
+        );
+      case 'product': {
+        const list = products[f.productCategory || 'jewelry'];
+        return (
+          <Label key={f.id} label={label} hint={f.help}>
+            <Select value={value ?? ''} onChange={(e) => set(f.id, e.target.value ? Number(e.target.value) : undefined)} required={f.required}>
+              <option value="">{list ? (list.length ? 'Choose with your piercer…' : 'Nothing in stock right now') : 'Loading…'}</option>
+              {(list || []).map((p) => (
+                <option key={p.id} value={p.id}>{p.name}{p.details?.gauge ? ` · ${p.details.gauge}` : ''}{p.details?.length ? ` · ${p.details.length}` : ''}</option>
+              ))}
+            </Select>
+          </Label>
+        );
+      }
+      default:
+        return (
+          <Label key={f.id} label={label} hint={f.help}>
+            <Input value={value || ''} onChange={(e) => set(f.id, e.target.value)} required={f.required} maxLength={f.maxLength || 200} />
+          </Label>
+        );
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-6" ref={top}>
+      <ErrorBox error={error} />
+
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">About you</h2>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Label label="Full name"><Input value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} required autoComplete="name" /></Label>
+          <Label label="Mobile number"><Input type="tel" value={person.phone} onChange={(e) => setPerson({ ...person, phone: e.target.value })} required autoComplete="tel" /></Label>
+          <Label label="Date of birth"><Input type="date" value={person.dateOfBirth} onChange={(e) => setPerson({ ...person, dateOfBirth: e.target.value })} required /></Label>
+          <Label label="Email (optional)"><Input type="email" value={person.email} onChange={(e) => setPerson({ ...person, email: e.target.value })} autoComplete="email" /></Label>
+        </div>
+        <Label label="Address (optional)"><Input value={person.address} onChange={(e) => setPerson({ ...person, address: e.target.value })} autoComplete="street-address" /></Label>
+      </section>
+
+      {schema.sections.map((s) => (
+        <section key={s.id} className="space-y-3">
+          <h2 className="text-xl font-semibold">{s.title}</h2>
+          {s.description && <p className="text-sm text-white/70">{s.description}</p>}
+          <div className="space-y-3">{s.fields.map(renderField)}</div>
+        </section>
+      ))}
+
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold">Please read and accept</h2>
+        <div className="space-y-2">
+          {schema.acknowledgements.map((a) => (
+            <label key={a.id} className="flex gap-3 text-sm bg-black/25 rounded-lg p-3 border border-white/10">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={acks.includes(a.id)}
+                onChange={() => setAcks((x) => (x.includes(a.id) ? x.filter((i) => i !== a.id) : [...x, a.id]))}
+                required={a.required}
+              />
+              <span>{a.text}</span>
+            </label>
+          ))}
+        </div>
+        <Button variant="secondary" onClick={() => setAcks(schema.acknowledgements.map((a) => a.id))}>I have read and accept all of the above</Button>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-xl font-semibold">Your choices</h2>
+        {[['photo', schema.optIns.photo], ['social', schema.optIns.social], ['whatsapp', schema.optIns.whatsapp]].map(([k, text]) => (
+          <label key={k} className="flex gap-3 text-sm">
+            <input type="checkbox" className="mt-1" checked={optIns[k]} onChange={(e) => setOptIns({ ...optIns, [k]: e.target.checked })} />
+            <span>{text}</span>
+          </label>
+        ))}
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-xl font-semibold">Signature</h2>
+        <SignaturePad ref={signature} label={`${person.name || 'Client'}: sign here`} />
+        {isMinor && (
+          <div className="space-y-3 rounded-xl border border-amber-300/40 bg-amber-400/10 p-4">
+            <p className="text-sm text-amber-100">You are under 18, so a parent or legal guardian must fill this in and sign. Please bring their ID.</p>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Label label="Guardian's name"><Input value={guardian.name} onChange={(e) => setGuardian({ ...guardian, name: e.target.value })} required /></Label>
+              <Label label="Relationship"><Input value={guardian.relationship} onChange={(e) => setGuardian({ ...guardian, relationship: e.target.value })} placeholder="Mother, father…" required /></Label>
+              <Label label="Guardian's mobile"><Input type="tel" value={guardian.phone} onChange={(e) => setGuardian({ ...guardian, phone: e.target.value })} required /></Label>
+            </div>
+            <SignaturePad ref={guardianSignature} label="Guardian: sign here" />
+          </div>
+        )}
+      </section>
+
+      <Button type="submit" busy={busy} className="w-full py-3 text-base">Sign and submit</Button>
+    </form>
+  );
+}

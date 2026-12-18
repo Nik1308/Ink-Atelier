@@ -1,0 +1,291 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { API_BASE_URL } from '../../../shared/api/endpoints';
+import { getAuthToken } from '../../../shared/utils/auth';
+import { api, day, openSignedLink, rupees, todayIndia } from '../api';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
+
+const METHODS = [['upi', 'UPI'], ['card', 'Card'], ['cash', 'Cash']];
+const REPORTS = [
+  ['sales-register', 'Sales register'],
+  ['gstr1-b2cs', 'GSTR-1 B2C'],
+  ['hsn-summary', 'HSN/SAC summary'],
+  ['credit-notes', 'Credit notes'],
+  ['payments-summary', 'Payments by method'],
+  ['expense-register', 'Expense register'],
+];
+
+export default function BillingTab({ role }) {
+  const isOwner = role === 'admin';
+  const [invoices, setInvoices] = useState([]);
+  const [error, setError] = useState(null);
+  const load = useCallback(() => api.get('/billing/invoices').then(setInvoices).catch(setError), []);
+  useEffect(() => { load(); }, [load]);
+
+  return (
+    <div className="space-y-6">
+      <NewBill onIssued={load} />
+      <Panel title="Recent invoices">
+        <ErrorBox error={error} />
+        <InvoiceList invoices={invoices} isOwner={isOwner} onChanged={load} />
+      </Panel>
+      {isOwner && <AccountantExports />}
+    </div>
+  );
+}
+
+function NewBill({ onIssued }) {
+  const [customers, setCustomers] = useState([]);
+  const [catalog, setCatalog] = useState([]);
+  const [search, setSearch] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const [lines, setLines] = useState([]);
+  const [payments, setPayments] = useState([{ method: 'upi', reference: '', amount: '' }]);
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState(null);
+  const [issued, setIssued] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.get('/customer').then(setCustomers).catch(setError);
+    api.get('/catalog').then(setCatalog).catch(setError);
+  }, []);
+
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    return customers.filter((c) => c.name?.toLowerCase().includes(q) || String(c.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '~')).slice(0, 8);
+  }, [customers, search]);
+  const customer = customers.find((c) => String(c.id) === String(customerId));
+
+  // Re-price whenever the lines change.
+  useEffect(() => {
+    if (!lines.length) { setPreview(null); return undefined; }
+    const t = setTimeout(() => {
+      api.post('/billing/invoices/preview', { lines: lines.map(toLine) }).then((p) => { setPreview(p); setError(null); }).catch(setError);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [lines]);
+
+  const total = preview ? Number(preview.totals.grandTotal) : 0;
+  const paid = payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const remaining = Math.round((total - paid) * 100) / 100;
+
+  const addItem = (id) => {
+    const item = catalog.find((c) => String(c.id) === String(id));
+    if (!item) return;
+    setLines((l) => [...l, { key: Date.now(), catalogItemId: item.id, name: item.name, description: '', unitPrice: String(Number(item.price)), quantity: '1', discount: '', kind: item.kind, rate: item.currentTaxRate?.ratePct }]);
+  };
+  const updateLine = (key, patch) => setLines((l) => l.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+
+  const issue = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const inv = await api.post('/billing/invoices', {
+        customerId: Number(customerId),
+        lines: lines.map(toLine),
+        payments: payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), ...(p.reference ? { reference: p.reference } : {}) })),
+      });
+      setIssued(inv);
+      setLines([]); setPayments([{ method: 'upi', reference: '', amount: '' }]); setCustomerId(''); setSearch('');
+      onIssued();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel title="New bill">
+      <div className="space-y-5">
+        {issued && (
+          <Notice>
+            Invoice <strong>{issued.number}</strong> issued for {rupees(issued.grandTotal)}.{' '}
+            <button type="button" className="underline" onClick={() => openSignedLink(`/billing/invoices/${issued.id}/pdf-link`).catch(setError)}>Open PDF</button>
+            <span className="text-white/70"> (ready a few seconds after issuing)</span>
+          </Notice>
+        )}
+        <ErrorBox error={error} />
+
+        <div className="grid md:grid-cols-2 gap-4">
+          <Label label="Client" hint={customer ? `${customer.name} · ${customer.phone}` : 'Search by name or phone'}>
+            <Input value={search} onChange={(e) => { setSearch(e.target.value); setCustomerId(''); }} placeholder="Search clients…" />
+            {!customerId && matches.length > 0 && (
+              <ul className="mt-1 rounded-lg bg-black/70 border border-white/15 divide-y divide-white/10">
+                {matches.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(c.name); }}>
+                      {c.name} <span className="text-white/50">· {c.phone}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Label>
+          <Label label="Add an item">
+            <Select value="" onChange={(e) => addItem(e.target.value)}>
+              <option value="">Choose a service or product…</option>
+              {['piercing', 'tattoo', 'pmu', 'jewelry', 'aftercare', 'other'].map((cat) => {
+                const items = catalog.filter((c) => c.category === cat);
+                return items.length ? (
+                  <optgroup key={cat} label={cat[0].toUpperCase() + cat.slice(1)}>
+                    {items.map((i) => <option key={i.id} value={i.id}>{i.name} · {rupees(i.price)}</option>)}
+                  </optgroup>
+                ) : null;
+              })}
+            </Select>
+          </Label>
+        </div>
+
+        {lines.length > 0 && (
+          <div className="space-y-2">
+            {lines.map((l, i) => {
+              const priced = preview?.lines?.[i];
+              return (
+                <div key={l.key} className="grid grid-cols-12 gap-2 items-end bg-black/20 rounded-lg p-3">
+                  <div className="col-span-12 md:col-span-4">
+                    <div className="text-sm font-medium">{l.name} {l.rate != null && <span className="text-white/50 text-xs">· GST {Number(l.rate)}%</span>}</div>
+                    <Input className="mt-1" placeholder="Printed description (optional)" value={l.description} onChange={(e) => updateLine(l.key, { description: e.target.value })} />
+                  </div>
+                  <Label className="col-span-4 md:col-span-2" label="Price"><Input type="number" min="0" step="0.01" value={l.unitPrice} onChange={(e) => updateLine(l.key, { unitPrice: e.target.value })} /></Label>
+                  <Label className="col-span-3 md:col-span-1" label="Qty"><Input type="number" min="1" step="1" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} /></Label>
+                  <Label className="col-span-5 md:col-span-2" label="Discount ₹"><Input type="number" min="0" step="0.01" value={l.discount} onChange={(e) => updateLine(l.key, { discount: e.target.value })} /></Label>
+                  <div className="col-span-8 md:col-span-2 text-right tabular-nums">{priced ? rupees(priced.lineTotal) : '…'}</div>
+                  <div className="col-span-4 md:col-span-1 text-right">
+                    <Button variant="secondary" onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))} aria-label={`Remove ${l.name}`}>Remove</Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {preview && (
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <h3 className="font-semibold">Payment</h3>
+              {payments.map((p, i) => (
+                <div key={i} className="grid grid-cols-12 gap-2">
+                  <Select className="col-span-3" value={p.method} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}>
+                    {METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                  </Select>
+                  <Input className="col-span-5" placeholder={p.method === 'cash' ? 'Reference (optional)' : p.method === 'upi' ? 'UPI reference' : 'Card slip no.'} value={p.reference} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, reference: e.target.value } : x)))} />
+                  <Input className="col-span-4" type="number" min="0" step="0.01" placeholder="Amount" value={p.amount} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                </div>
+              ))}
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => setPayments(payments.map((p, i) => (i === payments.length - 1 ? { ...p, amount: String(Math.max(0, Number(p.amount || 0) + remaining)) } : p)))}>Fill remaining</Button>
+                <Button variant="secondary" onClick={() => setPayments([...payments, { method: 'cash', reference: '', amount: '' }])}>Split payment</Button>
+              </div>
+            </div>
+            <div className="space-y-1 text-sm tabular-nums">
+              <Row k="Taxable value" v={rupees(preview.totals.taxableTotal)} />
+              <Row k="CGST" v={rupees(preview.totals.cgstTotal)} />
+              <Row k="SGST" v={rupees(preview.totals.sgstTotal)} />
+              {Number(preview.totals.roundOff) !== 0 && <Row k="Round off" v={rupees(preview.totals.roundOff)} />}
+              <Row k={<strong>Total</strong>} v={<strong className="text-lg">{rupees(total)}</strong>} />
+              <Row k="Paid" v={rupees(paid)} />
+              {remaining !== 0 && <Row k={remaining > 0 ? 'Still to collect' : 'Overpaid by'} v={<span className="text-amber-200">{rupees(Math.abs(remaining))}</span>} />}
+              <Button className="w-full mt-3" busy={busy} disabled={!customerId || remaining !== 0} onClick={issue}>
+                {!customerId ? 'Choose a client' : remaining !== 0 ? 'Payments must match the total' : `Issue invoice for ${rupees(total)}`}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+const toLine = (l) => ({
+  catalogItemId: l.catalogItemId,
+  ...(l.description.trim() ? { description: l.description.trim() } : {}),
+  ...(l.unitPrice !== '' ? { unitPrice: Number(l.unitPrice) } : {}),
+  quantity: Number(l.quantity) || 1,
+  ...(Number(l.discount) > 0 ? { discount: Number(l.discount) } : {}),
+});
+
+const Row = ({ k, v }) => (
+  <div className="flex justify-between gap-4"><span className="text-white/70">{k}</span><span>{v}</span></div>
+);
+
+function InvoiceList({ invoices, isOwner, onChanged }) {
+  const [cancelling, setCancelling] = useState(null);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState(null);
+
+  const cancel = async () => {
+    try {
+      await api.post(`/billing/invoices/${cancelling}/cancel`, { reason });
+      setCancelling(null); setReason('');
+      onChanged();
+    } catch (e) {
+      setError(e);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <ErrorBox error={error} />
+      {cancelling && (
+        <div className="flex flex-wrap gap-2 items-end bg-rose-500/10 border border-rose-300/30 rounded-lg p-3">
+          <Label className="flex-1 min-w-[240px]" label="Why is this invoice being cancelled?"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Label>
+          <Button variant="danger" disabled={reason.trim().length < 5} onClick={cancel}>Cancel invoice</Button>
+          <Button variant="secondary" onClick={() => setCancelling(null)}>Keep it</Button>
+        </div>
+      )}
+      <DataTable
+        rows={invoices}
+        empty="No invoices yet."
+        columns={[
+          { key: 'number', label: 'Invoice', render: (r) => <span className="font-mono">{r.number}</span> },
+          { key: 'date', label: 'Date', render: (r) => day(r.invoiceDate) },
+          { key: 'client', label: 'Client', render: (r) => r.customerSnapshot?.name },
+          { key: 'total', label: 'Total', right: true, render: (r) => rupees(r.grandTotal) },
+          { key: 'paid', label: 'Paid by', render: (r) => r.payments.map((p) => p.method.toUpperCase()).join(' + ') },
+          { key: 'status', label: '', render: (r) => (r.status === 'cancelled' ? <Badge tone="danger">Cancelled</Badge> : null) },
+          {
+            key: 'actions', label: '', render: (r) => (
+              <div className="flex gap-2 justify-end">
+                <Button variant="secondary" onClick={() => openSignedLink(`/billing/invoices/${r.id}/pdf-link`).catch(setError)}>PDF</Button>
+                {isOwner && r.status === 'issued' && <Button variant="secondary" onClick={() => setCancelling(r.id)}>Cancel</Button>}
+              </div>
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+function AccountantExports() {
+  const [month, setMonth] = useState(todayIndia().slice(0, 7));
+  const [error, setError] = useState(null);
+  const download = async (kind) => {
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/reports/accountant/${kind}?month=${month}`, { headers: { Authorization: `Bearer ${getAuthToken()}` } });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Could not download the report');
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${kind}-${month}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Panel title="Files for the accountant">
+      <div className="space-y-3">
+        <ErrorBox error={error} />
+        <Label label="Month" className="max-w-xs"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Label>
+        <div className="flex flex-wrap gap-2">
+          {REPORTS.map(([k, t]) => <Button key={k} variant="secondary" onClick={() => download(k)}>{t} (CSV)</Button>)}
+        </div>
+      </div>
+    </Panel>
+  );
+}

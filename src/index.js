@@ -17,5 +17,10 @@ root.render(
 // or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
 reportWebVitals();
 
-// Register service worker for PWA
-serviceWorkerRegistration.register();
+// Register the service worker in production only. In development, remove any left over from an
+// earlier production build on localhost, otherwise it keeps serving a stale copy of the app.
+if (process.env.NODE_ENV === 'production') {
+  serviceWorkerRegistration.register();
+} else {
+  serviceWorkerRegistration.unregister();
+}

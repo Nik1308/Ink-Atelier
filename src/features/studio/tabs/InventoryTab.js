@@ -1,0 +1,292 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { api, day } from '../api';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
+
+const CATEGORY = { jewelry: 'Jewelry', needle: 'Needles', ink: 'Ink', pmu_pigment: 'PMU pigment', consumable: 'Consumables', aftercare: 'Aftercare' };
+const REASON = { receipt: 'Delivery', sale: 'Sold', service_use: 'Used in service', adjustment: 'Adjustment', wastage: 'Wastage', return: 'Return', count: 'Count correction', cancellation: 'Invoice cancelled' };
+const PO_TONE = { draft: 'warn', approved: 'info', sent: 'info', partially_received: 'info', received: 'ok', cancelled: 'neutral' };
+
+const qty = (v) => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+
+export default function InventoryTab({ role }) {
+  const canManage = role === 'admin' || role === 'manager';
+  const [products, setProducts] = useState([]);
+  const [alerts, setAlerts] = useState(null);
+  const [orders, setOrders] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [p, a] = await Promise.all([api.get('/inventory/products'), api.get('/inventory/alerts')]);
+      setProducts(p);
+      setAlerts(a);
+      if (canManage) setOrders(await api.get('/inventory/purchase-orders'));
+    } catch (e) {
+      setError(e);
+    }
+  }, [canManage]);
+  useEffect(() => { load(); }, [load]);
+
+  return (
+    <div className="space-y-6">
+      <ErrorBox error={error} />
+      {alerts && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-white">
+          <Stat label="Stock items" value={products.length} />
+          <Stat label="Low stock" value={alerts.lowStock.length} tone={alerts.lowStock.length ? 'warn' : undefined} />
+          <Stat label="Lots expiring in 60 days" value={alerts.expiring.length} tone={alerts.expiring.length ? 'warn' : undefined} />
+          <Stat label="Need a recount" value={alerts.negativeStock.length} tone={alerts.negativeStock.length ? 'danger' : undefined} />
+        </div>
+      )}
+
+      {alerts?.expiring?.length > 0 && (
+        <Panel title="Expiring soon">
+          <DataTable
+            rows={alerts.expiring}
+            columns={[
+              { key: 'product', label: 'Item', render: (r) => r.product.name },
+              { key: 'lotNo', label: 'Lot' },
+              { key: 'expiry', label: 'Expires', render: (r) => (r.expired ? <Badge tone="danger">Expired {day(r.expiry)}</Badge> : day(r.expiry)) },
+              { key: 'balance', label: 'Left', right: true, render: (r) => qty(r.balance) },
+            ]}
+          />
+        </Panel>
+      )}
+
+      <Panel title="Stock">
+        <DataTable
+          rows={products}
+          onRowClick={(r) => setSelected(r.id)}
+          empty="No stock items yet. Add them in Settings, then record a delivery below."
+          columns={[
+            { key: 'name', label: 'Item', render: (r) => <><div>{r.name}</div><div className="text-xs text-white/50 font-mono">{r.sku}</div></> },
+            { key: 'category', label: 'Type', render: (r) => CATEGORY[r.category] },
+            { key: 'onHand', label: 'On hand', right: true, render: (r) => qty(r.onHand) },
+            { key: 'reserved', label: 'Held', right: true, render: (r) => (Number(r.reserved) ? qty(r.reserved) : '') },
+            { key: 'available', label: 'Available', right: true, render: (r) => qty(r.available) },
+            {
+              key: 'status', label: '', render: (r) =>
+                Number(r.onHand) < 0 ? <Badge tone="danger">Recount</Badge> : r.low ? <Badge tone="warn">Low</Badge> : null,
+            },
+          ]}
+        />
+      </Panel>
+
+      {selected && <ProductDetail id={selected} canManage={canManage} onClose={() => setSelected(null)} onChanged={load} />}
+
+      <ReceiveDelivery products={products} orders={orders} onDone={load} />
+
+      {canManage && <PurchaseOrders orders={orders} isOwner={role === 'admin'} onChanged={load} />}
+    </div>
+  );
+}
+
+function ProductDetail({ id, canManage, onClose, onChanged }) {
+  const [product, setProduct] = useState(null);
+  const [movements, setMovements] = useState([]);
+  const [count, setCount] = useState({ countedQty: '', lotId: '' });
+  const [adjust, setAdjust] = useState({ quantity: '', reason: 'wastage', note: '', lotId: '' });
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const load = useCallback(() => {
+    api.get(`/inventory/products/${id}`).then(setProduct).catch(setError);
+    api.get(`/inventory/products/${id}/movements`).then(setMovements).catch(setError);
+  }, [id]);
+  useEffect(() => { load(); }, [load]);
+
+  const submitCount = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api.post(`/inventory/products/${id}/count`, { countedQty: Number(count.countedQty), ...(count.lotId ? { lotId: Number(count.lotId) } : {}) });
+      setNotice(Number(r.difference) === 0 ? 'Count matches the records.' : `Recorded. Difference: ${qty(r.difference)}.`);
+      setCount({ countedQty: '', lotId: '' });
+      load(); onChanged();
+    } catch (err) { setError(err); }
+  };
+  const submitAdjust = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post(`/inventory/products/${id}/adjustments`, {
+        quantity: Number(adjust.quantity), reason: adjust.reason, note: adjust.note, ...(adjust.lotId ? { lotId: Number(adjust.lotId) } : {}),
+      });
+      setNotice('Adjustment recorded.');
+      setAdjust({ quantity: '', reason: 'wastage', note: '', lotId: '' });
+      load(); onChanged();
+    } catch (err) { setError(err); }
+  };
+
+  if (!product) return null;
+  const lotSelect = (value, onChange) =>
+    product.trackLots && (
+      <Label label="Lot">
+        <Select value={value} onChange={(e) => onChange(e.target.value)} required>
+          <option value="">Choose a lot…</option>
+          {product.lots.map((l) => <option key={l.id} value={l.id}>{l.lotNo}{l.expiry ? ` · exp ${day(l.expiry)}` : ''} · {qty(l.balance)} left</option>)}
+        </Select>
+      </Label>
+    );
+
+  return (
+    <Panel title={product.name} actions={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+      <div className="space-y-5">
+        <ErrorBox error={error} />
+        {notice && <Notice>{notice}</Notice>}
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label="On hand" value={qty(product.onHand)} />
+          <Stat label="Held for clients" value={qty(product.reserved)} />
+          <Stat label="Available" value={qty(product.available)} />
+        </div>
+        {product.trackLots && (
+          <DataTable
+            rows={product.lots}
+            columns={[
+              { key: 'lotNo', label: 'Lot' },
+              { key: 'expiry', label: 'Expires', render: (r) => day(r.expiry) },
+              { key: 'balance', label: 'Left', right: true, render: (r) => qty(r.balance) },
+            ]}
+          />
+        )}
+        <div className="grid md:grid-cols-2 gap-4">
+          <form onSubmit={submitCount} className="space-y-2 bg-black/20 rounded-lg p-3">
+            <h3 className="font-semibold">Shelf count</h3>
+            {lotSelect(count.lotId, (v) => setCount({ ...count, lotId: v }))}
+            <Label label="Counted on the shelf"><Input type="number" min="0" step="1" value={count.countedQty} onChange={(e) => setCount({ ...count, countedQty: e.target.value })} required /></Label>
+            <Button type="submit">Save count</Button>
+          </form>
+          {canManage && (
+            <form onSubmit={submitAdjust} className="space-y-2 bg-black/20 rounded-lg p-3">
+              <h3 className="font-semibold">Adjust stock</h3>
+              {lotSelect(adjust.lotId, (v) => setAdjust({ ...adjust, lotId: v }))}
+              <div className="grid grid-cols-2 gap-2">
+                <Label label="Change (−1 removes one)"><Input type="number" step="1" value={adjust.quantity} onChange={(e) => setAdjust({ ...adjust, quantity: e.target.value })} required /></Label>
+                <Label label="Reason">
+                  <Select value={adjust.reason} onChange={(e) => setAdjust({ ...adjust, reason: e.target.value })}>
+                    <option value="wastage">Wastage</option><option value="adjustment">Adjustment</option><option value="return">Return</option>
+                  </Select>
+                </Label>
+              </div>
+              <Label label="Note"><Input value={adjust.note} onChange={(e) => setAdjust({ ...adjust, note: e.target.value })} required minLength={3} placeholder="What happened?" /></Label>
+              <Button type="submit">Record adjustment</Button>
+            </form>
+          )}
+        </div>
+        <div>
+          <h3 className="font-semibold mb-2">History</h3>
+          <DataTable
+            rows={movements.slice(0, 30)}
+            columns={[
+              { key: 'createdAt', label: 'When', render: (r) => new Date(r.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) },
+              { key: 'reason', label: 'What', render: (r) => REASON[r.reason] || r.reason },
+              { key: 'lot', label: 'Lot', render: (r) => r.lot?.lotNo || '' },
+              { key: 'quantity', label: 'Change', right: true, render: (r) => <span className={Number(r.quantity) < 0 ? 'text-rose-200' : 'text-emerald-200'}>{Number(r.quantity) > 0 ? '+' : ''}{qty(r.quantity)}</span> },
+              { key: 'note', label: 'Note', render: (r) => <span className="text-white/60">{r.note || (r.refType === 'invoice' ? `Invoice #${r.refId}` : '')}</span> },
+            ]}
+          />
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function ReceiveDelivery({ products, orders, onDone }) {
+  const blank = { productId: '', quantity: '', lotNo: '', expiry: '', unitCost: '' };
+  const [lines, setLines] = useState([blank]);
+  const [poId, setPoId] = useState('');
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const openOrders = orders.filter((o) => ['approved', 'sent', 'partially_received'].includes(o.status));
+
+  const pickOrder = (id) => {
+    setPoId(id);
+    const po = orders.find((o) => String(o.id) === String(id));
+    if (po) setLines(po.lines.map((l) => ({ ...blank, productId: String(l.productId), quantity: String(Math.max(0, Number(l.quantity) - Number(l.receivedQty))) })));
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.post('/inventory/receipts', {
+        ...(poId ? { purchaseOrderId: Number(poId) } : {}),
+        lines: lines.filter((l) => l.productId && Number(l.quantity) > 0).map((l) => ({
+          productId: Number(l.productId), quantity: Number(l.quantity),
+          ...(l.lotNo ? { lotNo: l.lotNo } : {}), ...(l.expiry ? { expiry: l.expiry } : {}), ...(l.unitCost ? { unitCost: Number(l.unitCost) } : {}),
+        })),
+      });
+      setNotice('Delivery recorded.');
+      setLines([blank]); setPoId('');
+      onDone();
+    } catch (err) { setError(err); }
+  };
+
+  return (
+    <Panel title="Record a delivery">
+      <form onSubmit={submit} className="space-y-3">
+        <ErrorBox error={error} />
+        {notice && <Notice>{notice}</Notice>}
+        {openOrders.length > 0 && (
+          <Label label="For purchase order (optional)" className="max-w-sm">
+            <Select value={poId} onChange={(e) => pickOrder(e.target.value)}>
+              <option value="">Not on an order</option>
+              {openOrders.map((o) => <option key={o.id} value={o.id}>{o.number} · {o.supplier.name}</option>)}
+            </Select>
+          </Label>
+        )}
+        {lines.map((l, i) => {
+          const p = products.find((x) => String(x.id) === String(l.productId));
+          const set = (patch) => setLines(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+          return (
+            <div key={i} className="grid grid-cols-12 gap-2 items-end">
+              <Label className="col-span-12 md:col-span-4" label="Item">
+                <Select value={l.productId} onChange={(e) => set({ productId: e.target.value })} required>
+                  <option value="">Choose…</option>
+                  {products.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </Select>
+              </Label>
+              <Label className="col-span-4 md:col-span-2" label="Quantity"><Input type="number" min="1" step="1" value={l.quantity} onChange={(e) => set({ quantity: e.target.value })} required /></Label>
+              <Label className="col-span-8 md:col-span-2" label={p?.trackLots ? 'Lot no.' : 'Lot no. (n/a)'}><Input value={l.lotNo} onChange={(e) => set({ lotNo: e.target.value })} required={!!p?.trackLots} disabled={p && !p.trackLots} /></Label>
+              <Label className="col-span-6 md:col-span-2" label="Expiry"><Input type="date" value={l.expiry} onChange={(e) => set({ expiry: e.target.value })} disabled={p && !p.trackLots} /></Label>
+              <Label className="col-span-6 md:col-span-2" label="Unit cost ₹"><Input type="number" min="0" step="0.01" value={l.unitCost} onChange={(e) => set({ unitCost: e.target.value })} /></Label>
+            </div>
+          );
+        })}
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={() => setLines([...lines, blank])}>Add another item</Button>
+          <Button type="submit">Save delivery</Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function PurchaseOrders({ orders, isOwner, onChanged }) {
+  const [error, setError] = useState(null);
+  const act = (id, action) => api.post(`/inventory/purchase-orders/${id}/${action}`).then(onChanged).catch(setError);
+  return (
+    <Panel title="Purchase orders">
+      <ErrorBox error={error} />
+      <DataTable
+        rows={orders}
+        empty="No purchase orders. Low stock creates a draft here automatically."
+        columns={[
+          { key: 'number', label: 'Order', render: (r) => <span className="font-mono">{r.number}</span> },
+          { key: 'supplier', label: 'Supplier', render: (r) => r.supplier.name },
+          { key: 'lines', label: 'Items', render: (r) => r.lines.map((l) => `${l.product.name} × ${qty(l.quantity)}`).join(', ') },
+          { key: 'by', label: 'Created by', render: (r) => (r.createdByType === 'user' ? 'Staff' : 'Automatic') },
+          { key: 'status', label: 'Status', render: (r) => <Badge tone={PO_TONE[r.status]}>{r.status.replace('_', ' ')}</Badge> },
+          {
+            key: 'actions', label: '', render: (r) => (
+              <div className="flex gap-2 justify-end">
+                {isOwner && r.status === 'draft' && <Button variant="success" onClick={() => act(r.id, 'approve')}>Approve</Button>}
+                {r.status === 'approved' && <Button variant="secondary" onClick={() => act(r.id, 'mark-sent')}>Mark sent</Button>}
+                {isOwner && ['draft', 'approved', 'sent'].includes(r.status) && <Button variant="secondary" onClick={() => act(r.id, 'cancel')}>Cancel</Button>}
+              </div>
+            ),
+          },
+        ]}
+      />
+    </Panel>
+  );
+}

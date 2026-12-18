@@ -1,0 +1,142 @@
+import React from 'react';
+
+/** Small set of controls for the studio screens, matching the admin's dark glass look. */
+
+export const Panel = ({ title, actions, children, className = '' }) => (
+  <section className={`bg-black/55 backdrop-blur-lg border border-white/15 rounded-2xl p-4 sm:p-6 text-white ${className}`}>
+    {(title || actions) && (
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        {title && <h2 className="text-lg font-semibold">{title}</h2>}
+        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      </div>
+    )}
+    {children}
+  </section>
+);
+
+const tone = {
+  primary: 'bg-white text-black hover:bg-white/90',
+  secondary: 'bg-white/10 text-white border border-white/20 hover:bg-white/20',
+  danger: 'bg-rose-600 text-white hover:bg-rose-700',
+  success: 'bg-emerald-600 text-white hover:bg-emerald-700',
+};
+
+export const Button = ({ variant = 'primary', className = '', busy, children, ...props }) => (
+  <button
+    type="button"
+    {...props}
+    disabled={props.disabled || busy}
+    className={`px-4 py-2 rounded-lg text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-50 disabled:cursor-not-allowed ${tone[variant]} ${className}`}
+  >
+    {busy ? 'Working…' : children}
+  </button>
+);
+
+const field = 'w-full rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/50';
+
+export const Label = ({ label, hint, children, className = '' }) => (
+  <label className={`block text-sm ${className}`}>
+    <span className="block mb-1 text-white/80">{label}</span>
+    {children}
+    {hint && <span className="block mt-1 text-xs text-white/50">{hint}</span>}
+  </label>
+);
+
+export const Input = React.forwardRef(({ className = '', ...props }, ref) => <input ref={ref} {...props} className={`${field} ${className}`} />);
+export const Textarea = ({ className = '', ...props }) => <textarea rows={3} {...props} className={`${field} ${className}`} />;
+export const Select = ({ className = '', children, ...props }) => (
+  <select {...props} className={`${field} ${className}`}>
+    {children}
+  </select>
+);
+
+const badgeTone = {
+  neutral: 'bg-white/15 text-white',
+  warn: 'bg-amber-400/20 text-amber-200 border border-amber-300/40',
+  danger: 'bg-rose-500/20 text-rose-200 border border-rose-300/40',
+  ok: 'bg-emerald-500/20 text-emerald-200 border border-emerald-300/40',
+  info: 'bg-sky-500/20 text-sky-200 border border-sky-300/40',
+};
+export const Badge = ({ tone: t = 'neutral', children }) => (
+  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${badgeTone[t]}`}>{children}</span>
+);
+
+export const ErrorBox = ({ error }) => {
+  if (!error) return null;
+  const lines = error.messages || String(error.message || error).split('\n');
+  return (
+    <div role="alert" className="rounded-lg border border-rose-300/40 bg-rose-500/15 text-rose-100 px-4 py-3 text-sm">
+      {lines.length > 1 ? (
+        <ul className="list-disc pl-5 space-y-1">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+      ) : (
+        lines[0]
+      )}
+    </div>
+  );
+};
+
+export const Notice = ({ children }) => (
+  <div className="rounded-lg border border-emerald-300/40 bg-emerald-500/15 text-emerald-100 px-4 py-3 text-sm">{children}</div>
+);
+
+export const DataTable = ({ columns, rows, empty = 'Nothing here yet.', onRowClick }) => (
+  <div className="overflow-x-auto -mx-2">
+    <table className="min-w-full text-sm">
+      <thead>
+        <tr className="text-left text-white/60 border-b border-white/15">
+          {columns.map((c) => (
+            <th key={c.key} className={`px-2 py-2 font-medium whitespace-nowrap ${c.right ? 'text-right' : ''}`}>{c.label}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 && (
+          <tr>
+            <td colSpan={columns.length} className="px-2 py-6 text-center text-white/50">{empty}</td>
+          </tr>
+        )}
+        {rows.map((r, i) => (
+          <tr
+            key={r.id ?? i}
+            onClick={onRowClick ? () => onRowClick(r) : undefined}
+            className={`border-b border-white/10 ${onRowClick ? 'cursor-pointer hover:bg-white/5' : ''}`}
+          >
+            {columns.map((c) => (
+              <td key={c.key} className={`px-2 py-2 align-top ${c.right ? 'text-right tabular-nums' : ''}`}>
+                {c.render ? c.render(r) : r[c.key]}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+export const Stat = ({ label, value, tone: t }) => (
+  <div className="rounded-xl bg-black/30 border border-white/10 p-3">
+    <div className="text-xs text-white/60">{label}</div>
+    <div className={`text-xl font-semibold tabular-nums ${t === 'warn' ? 'text-amber-200' : t === 'danger' ? 'text-rose-200' : ''}`}>{value}</div>
+  </div>
+);
+
+/** Copies text, falling back to selecting it when the clipboard is blocked. */
+export function CopyField({ value, label = 'Copy' }) {
+  const ref = React.useRef(null);
+  const [copied, setCopied] = React.useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      ref.current?.select();
+    }
+  };
+  return (
+    <div className="flex gap-2">
+      <Input ref={ref} readOnly value={value} onFocus={(e) => e.target.select()} />
+      <Button variant="secondary" onClick={copy}>{copied ? 'Copied' : label}</Button>
+    </div>
+  );
+}

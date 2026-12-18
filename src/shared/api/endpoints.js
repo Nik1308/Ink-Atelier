@@ -1,7 +1,12 @@
 import { INSTAGRAM_USER_ID, ACCESS_TOKEN } from "../../utils/secrets";
 
 // API Base URL
-export const API_BASE_URL = "https://inkatelier-backend-production.up.railway.app";
+// Set REACT_APP_API_BASE_URL per environment (staging, production). Local development
+// defaults to the local backend so `npm start` can never write to live data by accident.
+const PRODUCTION_API = "https://inkatelier-backend-production.up.railway.app";
+export const API_BASE_URL =
+  process.env.REACT_APP_API_BASE_URL ||
+  (process.env.NODE_ENV === "development" ? "http://localhost:3001" : PRODUCTION_API);
 
 // Instagram API
 export const INSTAGRAM_API_URL = `https://graph.facebook.com/${INSTAGRAM_USER_ID}/media?fields=id,caption,media_url,permalink,media_type,thumbnail_url,timestamp&access_token=${ACCESS_TOKEN}&limit=12`;

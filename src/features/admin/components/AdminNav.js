@@ -1,16 +1,20 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Drawer } from '../../../shared';
-import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus } from 'react-icons/fi';
+import { FiHome, FiUsers, FiFileText, FiCreditCard, FiMessageCircle, FiLogOut, FiMenu, FiUserPlus, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiCalendar } from 'react-icons/fi';
 
 const NAV_LINKS = [
   { label: 'Dashboard', key: 'dashboard', icon: <FiHome /> },
-  { label: 'Leads & More', key: 'leads', icon: <FiUserPlus /> },
+  { label: 'Billing', key: 'billing', icon: <FiShoppingBag /> },
+  { label: 'Forms', key: 'consent-forms', icon: <FiEdit3 /> },
+  { label: 'Stock', key: 'inventory', icon: <FiPackage /> },
+  { label: 'Leads', key: 'leads', icon: <FiUserPlus /> },
   { label: 'Customers', key: 'customers', icon: <FiUsers /> },
-  { label: 'Consents', key: 'consents', icon: <FiFileText /> },
+  { label: 'Old consents', key: 'consents', icon: <FiFileText /> },
   { label: 'Payments', key: 'payments', icon: <FiCreditCard /> },
-  // { label: 'Ledger', key: 'ledger', icon: <FiBarChart2 /> },
-  { label: 'Messages', key: 'messages', icon: <FiMessageCircle /> }
+  { label: 'Bookings', key: 'bookings', icon: <FiCalendar /> },
+  { label: 'Messages', key: 'messages', icon: <FiMessageCircle /> },
+  { label: 'Settings', key: 'settings', icon: <FiSettings /> },
 ];
 
 const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs }) => {
@@ -53,13 +57,13 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs }) => {
           </Link>
         </div>
         {/* Nav Tabs - always centered on desktop (flex-1) */}
-        <nav className="hidden md:flex flex-1 justify-center gap-1 lg:gap-3">
+        <nav className="hidden md:flex flex-1 justify-start xl:justify-center gap-1 overflow-x-auto whitespace-nowrap">
           {filteredLinks.map(link => (
             <button
               type="button"
               key={link.key}
               onClick={() => onTabChange(link.key)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-white/80 font-semibold transition hover:bg-white/10 hover:text-white focus:text-white focus:bg-white/10
+              className={`flex shrink-0 items-center gap-2 px-3 py-2 rounded-lg text-white/80 font-semibold transition hover:bg-white/10 hover:text-white focus:text-white focus:bg-white/10
                 ${activeTab === link.key ? 'bg-white/20 text-white shadow font-bold' : ''}`}
               aria-current={activeTab === link.key ? 'page' : undefined}
             >

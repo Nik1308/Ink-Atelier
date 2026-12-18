@@ -1,5 +1,5 @@
 // Names of the caches used in this version of the service worker.
-const CACHE_NAME = 'ink-atelier-cache-v1';
+const CACHE_NAME = 'ink-atelier-cache-v2';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -28,10 +28,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
 self.addEventListener('fetch', (event) => {
-  event.respondWith(
-    caches.match(event.request).then((response) => {
-      return response || fetch(event.request);
-    })
-  );
+  const { request } = event;
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+
+  // Pages: always try the network first so a new deploy shows up immediately; use the cache only offline.
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).catch(() => caches.match('/index.html')));
+    return;
+  }
+
+  // Static assets: cache first (file names change on every build, so this never goes stale).
+  event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
 }); 
