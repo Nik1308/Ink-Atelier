@@ -466,12 +466,14 @@ function LoyaltyRules() {
   const save = async (e) => {
     e.preventDefault();
     setError(null);
-    const ints = ['pointsPer100', 'firstVisitBonus', 'newCategoryBonus', 'referralBonus', 'referralMinBill', 'referralYearlyCap', 'redeemMinPoints', 'redeemMaxPctOfBill', 'pendingDays', 'expiryMonths'];
+    const ints = ['firstVisitBonus', 'newCategoryBonus', 'referralBonus', 'referralMinBill', 'referralYearlyCap', 'redeemMinPoints', 'redeemMaxPctOfBill', 'pendingDays', 'expiryMonths'];
     try {
       setForm(await api.put('/loyalty/settings', {
         enabled: form.enabled,
         ...Object.fromEntries(ints.map((k) => [k, Number(form[k])])),
         birthdayMultiplier: Number(form.birthdayMultiplier),
+        earnPercent: Number(form.earnPercent),
+        pointValue: Number(form.pointValue),
         tiers: form.tiers.map((t) => ({ ...t, minSpend: Number(t.minSpend), multiplier: Number(t.multiplier) })),
       }));
       setSaved(true);
@@ -484,8 +486,22 @@ function LoyaltyRules() {
         <ErrorBox error={error} />
         {saved && <Notice>Saved. New rules apply to bills from now on.</Notice>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Loyalty points switched on</label>
+        {(() => {
+          // A worked example so the two settings read clearly together.
+          const pct = Number(form.earnPercent) || 0; const val = Number(form.pointValue) || 0;
+          const pts = val > 0 ? Math.floor((1000 * pct) / 100 / val) : 0;
+          return (
+            <div className="grid md:grid-cols-4 gap-3 items-start">
+              <Label label="Clients earn (% of the bill before tax)" hint="e.g. 5 = 5% back"><Input type="number" min="0" max="50" step="0.5" value={form.earnPercent} onChange={num('earnPercent')} /></Label>
+              <Label label="1 point is worth ₹" hint="What a point takes off a bill"><Input type="number" min="0.01" step="0.01" value={form.pointValue} onChange={num('pointValue')} /></Label>
+              <p className="md:col-span-2 text-sm text-white/70 md:pt-7">
+                A ₹1,000 bill earns <b>{pts} points</b>, worth <b>₹{Math.round(pts * val * 100) / 100}</b> on a later bill (before tier and birthday multipliers).
+                Bonuses and the minimum below are in points.
+              </p>
+            </div>
+          );
+        })()}
         <div className="grid md:grid-cols-4 gap-3">
-          {field('pointsPer100', 'Points per ₹100 (before tax)', '5 = about 5% back')}
           {field('birthdayMultiplier', 'Birthday month multiplier')}
           {field('pendingDays', 'Days before points can be used', 'Covers the refund window')}
           {field('expiryMonths', 'Points expire after (months)')}

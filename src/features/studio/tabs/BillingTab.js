@@ -234,8 +234,9 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
 
   const applyPoints = () => {
     const others = payments.filter((p) => p.method !== 'points');
-    const rest = Math.max(0, total - redeemable.max);
-    setPayments([{ method: 'points', reference: '', amount: String(redeemable.max) }, ...(others.length ? others : [{ method: 'upi', reference: '', amount: '' }]).map((p, i) => (i === 0 ? { ...p, amount: String(rest) } : p))]);
+    const rupees = redeemable.maxRupees ?? redeemable.max;
+    const rest = Math.max(0, Math.round((total - rupees) * 100) / 100);
+    setPayments([{ method: 'points', reference: '', amount: String(rupees) }, ...(others.length ? others : [{ method: 'upi', reference: '', amount: '' }]).map((p, i) => (i === 0 ? { ...p, amount: String(rest) } : p))]);
   };
 
 
@@ -384,7 +385,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                   <Select className="col-span-3" value={p.method} disabled={p.method === 'advance'} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))}>
                     {p.method === 'advance' ? <option value="advance">Advance</option> : METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </Select>
-                  <Input className="col-span-5" disabled={p.method === 'points' || p.method === 'advance'} placeholder={p.method === 'advance' ? `Advance #${p.advanceId}` : p.method === 'points' ? '1 point = ₹1' : p.method === 'cash' ? 'Reference (optional)' : p.method === 'upi' ? 'UPI reference' : 'Card slip no.'} value={p.reference} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, reference: e.target.value } : x)))} />
+                  <Input className="col-span-5" disabled={p.method === 'points' || p.method === 'advance'} placeholder={p.method === 'advance' ? `Advance #${p.advanceId}` : p.method === 'points' ? `1 point = ₹${redeemable?.pointValueRupees ?? 1}` : p.method === 'cash' ? 'Reference (optional)' : p.method === 'upi' ? 'UPI reference' : 'Card slip no.'} value={p.reference} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, reference: e.target.value } : x)))} />
                   <Input className="col-span-4" type="number" min="0" step="0.01" placeholder="Amount" value={p.amount} onChange={(e) => setPayments(payments.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
                 </div>
               ))}
@@ -395,7 +396,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                   <Button key={a.id} variant="secondary" onClick={() => applyAdvance(a)}>Use advance {rupees(a.left)}</Button>
                 ))}
                 {redeemable?.max > 0 && !payments.some((p) => p.method === 'points') && (
-                  <Button variant="secondary" onClick={applyPoints}>Use {redeemable.max} points (₹{redeemable.max})</Button>
+                  <Button variant="secondary" onClick={applyPoints}>Use {redeemable.max} points (₹{redeemable.maxRupees ?? redeemable.max})</Button>
                 )}
               </div>
               {redeemable && redeemable.available > 0 && redeemable.max === 0 && (
