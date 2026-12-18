@@ -25,7 +25,7 @@ const PRESETS = [
   { key: 'fy', label: 'This financial year', range: (t) => [fyStart(t), t] },
 ];
 
-const LABELS = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'Permanent makeup', jewelry: 'Jewellery', aftercare: 'Aftercare', other: 'Other', upi: 'UPI', card: 'Card', cash: 'Cash' };
+const LABELS = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'Permanent makeup', jewelry: 'Jewellery', aftercare: 'Aftercare', other: 'Other', wages: 'Wages (not on payroll)', salary: 'Salaries (payroll)', professional_fees: 'Accountant and other fees', utilities: 'Electricity, water, internet', upi: 'UPI', card: 'Card', cash: 'Cash' };
 const nice = (k) => LABELS[k] || k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ');
 const shortRupees = (v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`);
 const whole = (v) => `₹${Math.round(v).toLocaleString('en-IN')}`;
