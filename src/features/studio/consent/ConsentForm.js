@@ -56,7 +56,8 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
   const [person, setPerson] = useState({ name: '', phone: '', dateOfBirth: '', email: '', address: '', ...initialClient });
   const [answers, setAnswers] = useState({});
   const [acks, setAcks] = useState([]);
-  const [optIns, setOptIns] = useState({ photo: false, social: false, whatsapp: true });
+  // Ticked by default at the studio's request; the client can untick any of them before signing.
+  const [optIns, setOptIns] = useState({ photo: true, social: true, whatsapp: true });
   const [guardian, setGuardian] = useState({ name: '', relationship: '', phone: '' });
   const [products, setProducts] = useState({});
   const [uploading, setUploading] = useState({});
