@@ -5,6 +5,16 @@ import PhoneInput from '../components/PhoneInput';
 import { todayIndia } from '../api';
 import SignaturePad from './SignaturePad';
 
+/** Same choices (and stored values) as the old consent forms, so the records stay comparable. */
+const HEARD_ABOUT_US = [
+  ['social-media', 'Social media (Instagram / Facebook)'],
+  ['google-search', 'Google search'],
+  ['friend-recommendation', 'Friend or family recommendation'],
+  ['walk-in', 'Walk-in'],
+  ['online-advertisement', 'Online advertisement'],
+  ['other', 'Other'],
+];
+
 const visible = (field, answers) => {
   if (!field.showIf) return true;
   const v = answers[field.showIf.field];
@@ -53,7 +63,7 @@ function YesNo({ value, onChange, name }) {
  */
 export default function ConsentForm({ template, client, initialClient = {}, returning = null, onNotMe, serviceDate, artistName, onDone }) {
   const schema = template.schema;
-  const [person, setPerson] = useState({ name: '', phone: '', dateOfBirth: '', email: '', address: '', ...initialClient });
+  const [person, setPerson] = useState({ name: '', phone: '', dateOfBirth: '', email: '', address: '', heardAboutUs: '', referralPhone: '', ...initialClient });
   const [answers, setAnswers] = useState({});
   const [acks, setAcks] = useState([]);
   // Ticked by default at the studio's request; the client can untick any of them before signing.
@@ -345,6 +355,21 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
           <Label label="Email (optional)"><Input type="email" value={person.email} onChange={(e) => setPerson({ ...person, email: e.target.value })} autoComplete="email" /></Label>
         </div>
         <Label label="Address (optional)"><Input value={person.address} onChange={(e) => setPerson({ ...person, address: e.target.value })} autoComplete="street-address" /></Label>
+        {!returning && (
+          <>
+            <Label label="How did you hear about us?">
+              <Select value={person.heardAboutUs} onChange={(e) => setPerson({ ...person, heardAboutUs: e.target.value, ...(e.target.value !== 'friend-recommendation' ? { referralPhone: '' } : {}) })} required>
+                <option value="">Choose…</option>
+                {HEARD_ABOUT_US.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              </Select>
+            </Label>
+            {person.heardAboutUs === 'friend-recommendation' && (
+              <Label label="Your friend's mobile number" hint="If they're already a client of ours, you both get referral points after your visit.">
+                <PhoneInput value={person.referralPhone} onChange={(v) => setPerson({ ...person, referralPhone: v })} required />
+              </Label>
+            )}
+          </>
+        )}
       </section>
       )}
 
