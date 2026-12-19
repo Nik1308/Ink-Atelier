@@ -9,6 +9,66 @@ const BUTTONS = [['BOOK_NOW', 'Book now'], ['LEARN_MORE', 'Learn more'], ['CONTA
 const WA_BUTTONS = [['WHATSAPP_MESSAGE', 'Send WhatsApp message'], ['BOOK_NOW', 'Book now'], ['LEARN_MORE', 'Learn more'], ['GET_QUOTE', 'Get quote'], ['CONTACT_US', 'Contact us'], ['GET_OFFER', 'Get offer'], ['SHOP_NOW', 'Shop now'], ['ORDER_NOW', 'Order now'], ['SIGN_UP', 'Sign up'], ['APPLY_NOW', 'Apply now'], ['SUBSCRIBE', 'Subscribe']];
 const PREVIEW_FORMATS = [['INSTAGRAM_STANDARD', 'Instagram feed'], ['INSTAGRAM_STORY', 'Story'], ['INSTAGRAM_REELS', 'Reels'], ['MOBILE_FEED_STANDARD', 'Facebook feed']];
 
+const fmtSize = (n) => (n == null ? '' : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M people` : n >= 1e3 ? `${Math.round(n / 1e3)}K people` : `${n} people`);
+
+/**
+ * "Suggest targeting": AI researches who books this service and what targeting works (with sources), weighs it
+ * against the studio's own ad sets, and offers ages, gender, distance and real Meta interests to apply in one click.
+ */
+function TargetingAdvisor({ draft, studioLocation, onApply }) {
+  const [t, setT] = useState(draft.targetingSuggestion || null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [applied, setApplied] = useState(false);
+  const run = async () => {
+    setBusy(true); setError(null); setApplied(false);
+    try { setT(await api.post(`/ads/drafts/${draft.id}/suggest-targeting`)); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-sm font-medium">Suggest targeting</div>
+          <div className="text-xs text-white/50">AI researches who books {draft.service === 'pmu' ? 'permanent makeup' : draft.service === 'general' ? 'this kind of service' : draft.service + 's'} and what targeting works, and checks it against your own past ads. About ₹10–20, takes up to a minute.</div>
+        </div>
+        <Button variant="secondary" busy={busy} onClick={run}>{t ? 'Suggest again' : 'Suggest targeting'}</Button>
+      </div>
+      {busy && <p className="text-sm text-white/60">Researching… this takes up to a minute.</p>}
+      <ErrorBox error={error} />
+      {t && !busy && (
+        <div className="space-y-3 text-sm">
+          <p className="text-white/85">{t.summary}</p>
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-white/80">
+            <span><span className="text-white/50">Ages </span>{t.ageMin}–{t.ageMax}</span>
+            <span><span className="text-white/50">Gender </span>{t.gender === 'all' ? 'All' : t.gender === 'women' ? 'Women' : 'Men'}</span>
+            <span><span className="text-white/50">Distance </span>{t.radiusKm} km around the studio{!studioLocation && ' (set the map location to use it)'}</span>
+            <span><span className="text-white/50">Advantage+ audience </span>{t.advantageAudience ? 'On' : 'Off'}</span>
+          </div>
+          {t.interests.length > 0 && (
+            <ul className="space-y-1">
+              {t.interests.map((i) => (
+                <li key={i.id}><span className="inline-block rounded-full bg-white/10 px-2 py-0.5 mr-2">{i.name}</span><span className="text-xs text-white/50">{fmtSize(i.size)}{i.why ? ` · ${i.why}` : ''}</span></li>
+              ))}
+            </ul>
+          )}
+          {t.notFound?.length > 0 && <p className="text-xs text-white/50">Left out (not a Meta interest, or too few people): {t.notFound.join(', ')}</p>}
+          {t.fromOwnAds && <p className="text-xs text-white/70"><span className="text-white/50">From your own ads: </span>{t.fromOwnAds}</p>}
+          {t.notes?.length > 0 && <ul className="list-disc pl-5 text-xs text-white/70 space-y-0.5">{t.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+          {t.sources?.length > 0 && (
+            <details className="text-xs text-white/50"><summary className="cursor-pointer">Sources ({t.sources.length})</summary>
+              <ul className="mt-1 space-y-0.5">{t.sources.map((x) => <li key={x.url}><a className="underline hover:text-white" href={x.url} target="_blank" rel="noopener noreferrer">{x.title || x.url}</a></li>)}</ul>
+            </details>
+          )}
+          <div className="flex items-center gap-3">
+            <Button onClick={() => { onApply(t); setApplied(true); }}>Use these settings</Button>
+            {applied && <span className="text-xs text-emerald-300">Applied below; adjust anything before publishing.</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The ad as Meta will show it, before publishing: the media, text and chosen button, in each placement. */
 function PublishPreview({ draftId, body }) {
   const [open, setOpen] = useState(false);
@@ -262,6 +322,11 @@ export default function AdPublish({ draft, onDone, setError }) {
                 {plan.endMode === 'date' && <Input type="date" className="!w-48" value={plan.endDate || ''} onChange={(e) => set({ endDate: e.target.value })} />}
               </div>
             </div>
+            <TargetingAdvisor draft={draft} studioLocation={ctx.studioLocation} onApply={(t) => set({
+              ageMin: t.ageMin, ageMax: t.ageMax, gender: t.gender, advantageAudience: t.advantageAudience,
+              interests: t.interests.map((i) => ({ id: i.id, name: i.name })),
+              ...(ctx.studioLocation ? { location: 'studio', radiusKm: t.radiusKm } : {}),
+            })} />
             <div className="space-y-2">
               <span className="block text-sm text-white/80">Location</span>
               <div className="flex flex-wrap items-center gap-3">
