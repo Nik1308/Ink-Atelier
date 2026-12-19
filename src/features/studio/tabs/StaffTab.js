@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
-import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Stat, Textarea } from '../components/ui';
+import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 
 const ROLES = { owner: 'Studio owner', artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
@@ -281,26 +281,60 @@ function Leave({ p, policies, onSaved, onError }) {
       onSaved(r.warning);
     } catch (err) { onError(err); }
   };
+  const active = policies.filter((x) => x.active);
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {p.leaveBalances.map((b) => <Stat key={b.policyId} label={`${b.name} left`} value={b.available} tone={b.available < 0 ? 'danger' : undefined} />)}
+    <div className="space-y-5">
+      {/* What's left: monthly allowances show this month and when they reset. */}
+      <div className="grid sm:grid-cols-2 gap-3">
+        {[...p.leaveBalances].sort((a, b) => (a.period === 'month' ? 0 : 1) - (b.period === 'month' ? 0 : 1) || a.name.localeCompare(b.name)).map((b) => (
+          <div key={b.policyId} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+            <div className="text-sm text-white/60">{b.name}</div>
+            <div className="mt-0.5 flex items-baseline gap-1.5">
+              <span className={`text-2xl font-semibold ${b.available < 0 ? 'text-rose-300' : ''}`}>{b.available}</span>
+              <span className="text-sm text-white/60">{b.period === 'month' ? `of ${b.accrued} left this month` : 'left this year'}</span>
+            </div>
+            {b.period === 'month' && b.resetsOn && <div className="text-xs text-white/40 mt-1">Fresh {b.accrued} on {day(b.resetsOn)}</div>}
+          </div>
+        ))}
       </div>
-      <form onSubmit={save} className="grid md:grid-cols-6 gap-2 items-end bg-black/20 rounded-lg p-3">
-        <Label label="Type"><Select value={f.policyId} onChange={(e) => setF({ ...f, policyId: e.target.value })} required><option value="">Choose…</option>{policies.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Label>
-        <Label label="From"><Input type="date" value={f.fromDate} onChange={(e) => setF({ ...f, fromDate: e.target.value })} required /></Label>
-        <Label label="To"><Input type="date" value={f.toDate} min={f.fromDate} disabled={f.halfDay} onChange={(e) => setF({ ...f, toDate: e.target.value })} /></Label>
-        <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={f.halfDay} onChange={(e) => setF({ ...f, halfDay: e.target.checked })} /> Half day</label>
-        <Label label="Note"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Label>
-        <Button type="submit">Record leave</Button>
+
+      <form onSubmit={save} className="rounded-xl border border-white/10 p-4 space-y-3">
+        <h3 className="font-semibold">Record leave</h3>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Label label="Type"><Select value={f.policyId} onChange={(e) => setF({ ...f, policyId: e.target.value })} required><option value="">Choose…</option>{active.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Label>
+          <div className="flex items-end gap-2">
+            <div className="flex rounded-lg border border-white/15 overflow-hidden text-sm" role="group" aria-label="Length">
+              {[[false, 'Full day(s)'], [true, 'Half day']].map(([v, t]) => (
+                <button key={t} type="button" aria-pressed={f.halfDay === v} onClick={() => setF({ ...f, halfDay: v, toDate: v ? '' : f.toDate })}
+                  className={`px-3 py-2 ${f.halfDay === v ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{t}</button>
+              ))}
+            </div>
+          </div>
+          <Label label={f.halfDay ? 'Date' : 'From'}><Input type="date" value={f.fromDate} onChange={(e) => setF({ ...f, fromDate: e.target.value })} required /></Label>
+          {!f.halfDay && <Label label="To (leave empty for one day)"><Input type="date" value={f.toDate} min={f.fromDate} onChange={(e) => setF({ ...f, toDate: e.target.value })} /></Label>}
+          <Label label="Note (optional)" className={f.halfDay ? '' : 'sm:col-span-2'}><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Family function" /></Label>
+        </div>
+        <div className="flex justify-end"><Button type="submit">Record leave</Button></div>
       </form>
-      <DataTable rows={p.leaves} empty="No leave recorded." columns={[
-        { key: 'type', label: 'Type', render: (r) => <>{r.policy.name}{!r.policy.paid && <span className="ml-1"><Badge tone="warn">unpaid</Badge></span>}</> },
-        { key: 'dates', label: 'Dates', render: (r) => (r.fromDate === r.toDate ? day(r.fromDate) : `${day(r.fromDate)} to ${day(r.toDate)}`) },
-        { key: 'days', label: 'Days', right: true, render: (r) => Number(r.days) },
-        { key: 'note', label: '', render: (r) => <span className="text-white/60">{r.note}</span> },
-        { key: 'a', label: '', render: (r) => <Button variant="secondary" onClick={() => api.post(`/staff/leave/${r.id}/cancel`).then(() => onSaved('Leave cancelled.')).catch(onError)}>Cancel</Button> },
-      ]} />
+
+      <div>
+        <h3 className="font-semibold mb-2">Recent leave</h3>
+        {p.leaves.length === 0
+          ? <p className="text-sm text-white/50">No leave recorded yet.</p>
+          : (
+            <ul className="divide-y divide-white/10 rounded-xl border border-white/10">
+              {p.leaves.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                  <span className="min-w-[9rem]">{r.fromDate === r.toDate ? day(r.fromDate) : `${day(r.fromDate)} – ${day(r.toDate)}`}</span>
+                  <span className="text-white/70">{r.policy.name}{!r.policy.paid && <span className="ml-1"><Badge tone="warn">unpaid</Badge></span>}</span>
+                  <span className="text-white/50">{Number(r.days) === 0.5 ? 'half day' : `${Number(r.days)} day${Number(r.days) === 1 ? '' : 's'}`}</span>
+                  {r.note && <span className="text-white/40 truncate max-w-[14rem]">· {r.note}</span>}
+                  <button type="button" className="ml-auto text-xs underline text-white/50 hover:text-white" onClick={() => api.post(`/staff/leave/${r.id}/cancel`).then(() => onSaved('Leave cancelled.')).catch(onError)}>cancel</button>
+                </li>
+              ))}
+            </ul>
+          )}
+      </div>
     </div>
   );
 }
