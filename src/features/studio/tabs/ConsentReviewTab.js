@@ -16,9 +16,12 @@ export default function ConsentReviewTab({ role }) {
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState(null);
 
+  // Health checks happen on the tablet before signing; only forms filled at home can still need an artist.
+  const [toCheck, setToCheck] = useState([]);
   const load = useCallback(() => {
+    api.get('/consents?needsReview=true').then(setToCheck).catch(() => setToCheck([]));
     if (filter === 'old') return;
-    const q = filter === 'review' ? '?needsReview=true' : filter === 'today' ? `?from=${todayIndia()}&to=${todayIndia()}` : '';
+    const q = filter === 'today' ? `?from=${todayIndia()}&to=${todayIndia()}` : '';
     api.get(`/consents${q}`).then(setRows).catch(setError);
   }, [filter]);
   useEffect(() => { load(); }, [load]);
@@ -30,17 +33,24 @@ export default function ConsentReviewTab({ role }) {
         actions={
           <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-auto">
             <option value="today">Today's appointments</option>
-            <option value="review">Waiting for an artist</option>
             <option value="all">All recent</option>
             <option value="old">Old system (before the switch)</option>
           </Select>
         }
       >
         <ErrorBox error={error} />
+        {toCheck.length > 0 && (
+          <div className="mb-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm">
+            Filled at home, health answers still to check with an artist:{' '}
+            {toCheck.map((r, i) => (
+              <span key={r.id}>{i > 0 && ', '}<button type="button" className="underline" onClick={() => setSelected(r.id)}>{r.customer.name} ({TYPE[r.type]}, {day(r.serviceDate)})</button></span>
+            ))}
+          </div>
+        )}
         {filter === 'old' ? <OldConsentList /> : <DataTable
           rows={rows}
           onRowClick={(r) => setSelected(r.id)}
-          empty={filter === 'review' ? 'Nothing waiting for review.' : filter === 'today' ? 'No forms for today\'s appointments yet.' : 'No forms.'}
+          empty={filter === 'today' ? 'No forms for today\'s appointments yet.' : 'No forms.'}
           columns={[
             { key: 'signed', label: 'Signed', render: (r) => new Date(r.signedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) },
             { key: 'client', label: 'Client', render: (r) => <><div>{r.customer.name}</div><div className="text-xs text-white/50">{formatPhone(r.customer.phone)}</div></> },
