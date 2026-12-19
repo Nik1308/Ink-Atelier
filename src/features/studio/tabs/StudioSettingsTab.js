@@ -167,7 +167,8 @@ function Catalog() {
   const [show, setShow] = useState('all'); // all | offered | missing
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('piercing'); // tattoo | piercing | pmu | other
-  const [openGroups, setOpenGroups] = useState({}); // group title -> open
+  const [area, setArea] = useState(null); // piercing area shown on the right
+  const [showDefaults, setShowDefaults] = useState(false);
   const [defaults, setDefaults] = useState({ sacHsn: '', taxRateId: '' });
   const [supplyFor, setSupplyFor] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -208,76 +209,90 @@ function Catalog() {
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const keep = (r) => (show === 'all' ? true : show === 'offered' ? Boolean(r.item) : !r.item) && words.every((w) => r.name.toLowerCase().includes(w));
-  // One category at a time (a search looks through all of them).
-  const inView = groups.filter((g) => words.length > 0 || g.cat === cat);
-  const allOpen = inView.length > 0 && inView.every((g) => openGroups[g.title]);
-  const catCount = (c) => { const gs = groups.filter((g) => g.cat === c); return [gs.reduce((n, g) => n + g.rows.filter((r) => r.item).length, 0), gs.reduce((n, g) => n + g.rows.length, 0)]; };
-  const counts = { all: groups.reduce((n, g) => n + g.rows.length, 0), offered: groups.reduce((n, g) => n + g.rows.filter((r) => r.item).length, 0) };
+  const CATS = [['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU'], ['other', 'Other']].filter(([c]) => groups.some((g) => g.cat === c));
+  const catGroups = groups.filter((g) => g.cat === cat);
+  const offeredIn = (gs) => gs.reduce((n, g) => n + g.rows.filter((r) => r.item).length, 0);
+  const totalIn = (gs) => gs.reduce((n, g) => n + g.rows.length, 0);
+  // A search looks through every category; otherwise one category, and for piercing one area at a time.
+  const searching = words.length > 0;
+  const many = !searching && catGroups.length > 1;
+  const current = many ? (catGroups.find((g) => g.title === area) || catGroups[0]) : null;
+  const shown = searching ? groups : many ? [current] : catGroups;
   const done = (msg) => { setNotice(msg); setError(null); load(); };
 
-  return (
-    <Panel title="Services you bill" actions={<span className="text-xs text-white/50">Products for sale (jewellery, aftercare) are under Stock</span>}>
-      <div className="space-y-2.5">
-        <ErrorBox error={error} />
-        {notice && <Notice>{notice}</Notice>}
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
-            {[['all', `All (${counts.all})`], ['offered', `Offered (${counts.offered})`], ['missing', `Not offered yet (${counts.all - counts.offered})`]].map(([k, label]) => (
-              <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}
-                className={`px-3 py-1.5 rounded-lg text-sm border ${show === k ? 'bg-white text-black border-white' : 'bg-white/5 border-white/15 hover:bg-white/15'}`}>{label}</button>
-            ))}
-          </div>
-          <Input className="!w-56 !py-1.5" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search services" aria-label="Search services" />
-          <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => setOpenGroups(allOpen ? {} : Object.fromEntries(inView.map((g) => [g.title, true])))}>{allOpen ? 'Close all' : 'Open all'}</Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-white/60">
-          <span>New services start with SAC/HSN</span>
-          <Input className="!w-24 !py-1 text-sm" aria-label="SAC / HSN for new services" value={defaults.sacHsn} onChange={(e) => setDefaults({ ...defaults, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} />
-          <span>and</span>
-          <Select className="!w-28 !py-1 text-sm" aria-label="GST for new services" value={defaults.taxRateId} onChange={(e) => setDefaults({ ...defaults, taxRateId: e.target.value })}><option value="">GST…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select>
-        </div>
-
-        {!words.length && (
-          <div className="flex flex-wrap gap-1 border-b border-white/10" role="tablist">
-            {[['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU'], ['other', 'Other']].filter(([c]) => groups.some((g) => g.cat === c)).map(([c, label]) => {
-              const [on, all] = catCount(c);
-              return (
-                <button key={c} type="button" role="tab" aria-selected={cat === c} onClick={() => setCat(c)}
-                  className={`px-3 py-2 text-sm -mb-px border-b-2 ${cat === c ? 'border-white text-white font-semibold' : 'border-transparent text-white/60 hover:text-white'}`}>
-                  {label} <span className="text-white/50 font-normal">{on}/{all}</span>
-                </button>
-              );
-            })}
+  const table = (g) => {
+    const rows = g.rows.filter(keep);
+    return (
+      <div key={g.title} className="rounded-xl border border-white/10 overflow-hidden">
+        {(searching || !many) && (
+          <div className="px-4 py-2 border-b border-white/10 flex flex-wrap items-baseline gap-2">
+            <span className="font-medium">{g.title}</span>
+            <span className="text-xs text-white/50">{g.rows.filter((r) => r.item).length} of {g.rows.length} offered</span>
+            {g.note && <span className="text-xs text-white/50 w-full">{g.note}</span>}
           </div>
         )}
-        {inView.map((g) => {
-          const rows = g.rows.filter(keep);
-          if (!rows.length) return null;
-          // Folded to one line unless opened (a search opens the groups it finds things in).
-          const open = Boolean(openGroups[g.title]) || words.length > 0 || inView.length === 1;
-          const offered = g.rows.filter((r) => r.item).length;
-          return (
-            <div key={g.title} className="rounded-xl border border-white/10">
-              <button type="button" aria-expanded={open} onClick={() => setOpenGroups({ ...openGroups, [g.title]: !openGroups[g.title] })}
-                className={`w-full px-3 py-1.5 flex flex-wrap items-baseline gap-2 text-left text-sm hover:bg-white/5 ${open ? 'border-b border-white/10' : ''}`}>
-                <span className="text-white/50 w-4">{open ? '▾' : '▸'}</span>
-                <span className="font-medium">{g.title}</span>
-                <span className="text-white/60">{offered} of {g.rows.length} offered</span>
-                {g.note && open && <span className="text-xs text-white/50">{g.note}</span>}
-              </button>
-              {open && <div className="divide-y divide-white/10">
-                {rows.map((r) => (
-                  <ServiceRow key={r.key + (r.item?.id || '')} row={r} rates={rates} defaults={defaults} onDone={done} onError={setError} onSupplies={setSupplyFor} />
-                ))}
-              </div>}
-            </div>
-          );
-        })}
-        {supplyFor && <Supplies item={supplyFor} products={products} onClose={() => setSupplyFor(null)} />}
+        <div className="hidden md:grid grid-cols-12 gap-2 px-3 py-1.5 text-xs text-white/45 border-b border-white/10">
+          <span className="col-span-6">Service (name on the bill)</span><span className="col-span-2 text-right pr-1">Price ₹</span><span className="col-span-2">GST %</span><span className="col-span-2" />
+        </div>
+        {rows.length
+          ? <div className="divide-y divide-white/10">{rows.map((r) => <ServiceRow key={r.key + (r.item?.id || '')} row={r} rates={rates} defaults={defaults} onDone={done} onError={setError} onSupplies={setSupplyFor} />)}</div>
+          : <p className="px-4 py-3 text-sm text-white/50">Nothing here{show !== 'all' ? ' with this filter' : ''}.</p>}
+      </div>
+    );
+  };
 
-        {adding
-          ? <NewService rates={rates} defaults={defaults} onDone={(m) => { setAdding(false); done(m); }} onCancel={() => setAdding(false)} onError={setError} />
-          : <Button variant="secondary" onClick={() => setAdding(true)}>+ Add a service that isn't listed</Button>}
+  return (
+    <Panel title="Services you bill" actions={!adding && <Button className="!py-1.5 !px-3 text-sm" onClick={() => setAdding(true)}>+ Add a service</Button>}>
+      <div className="space-y-4">
+        <ErrorBox error={error} />
+        {notice && <Notice>{notice}</Notice>}
+        {adding && <NewService rates={rates} defaults={defaults} onDone={(m) => { setAdding(false); done(m); }} onCancel={() => setAdding(false)} onError={setError} />}
+
+        {/* Category tabs, then one toolbar */}
+        <div className="flex flex-wrap gap-1 border-b border-white/10" role="tablist">
+          {CATS.map(([c, label]) => {
+            const gs = groups.filter((g) => g.cat === c);
+            return (
+              <button key={c} type="button" role="tab" aria-selected={!searching && cat === c} onClick={() => { setCat(c); setQuery(''); }}
+                className={`px-3 py-2 text-sm -mb-px border-b-2 ${!searching && cat === c ? 'border-white text-white font-semibold' : 'border-transparent text-white/60 hover:text-white'}`}>
+                {label} <span className="text-xs font-normal text-white/45">{offeredIn(gs)}/{totalIn(gs)}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input className="flex-1 min-w-[12rem] !py-1.5" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all services…" aria-label="Search services" />
+          <Select className="!w-44 !py-1.5" value={show} onChange={(e) => setShow(e.target.value)} aria-label="Show">
+            <option value="all">All</option><option value="offered">Offered</option><option value="missing">Not offered yet</option>
+          </Select>
+          <Button variant="secondary" className="!py-1.5 !px-3 text-sm" aria-expanded={showDefaults} onClick={() => setShowDefaults(!showDefaults)}>Defaults</Button>
+        </div>
+        {showDefaults && (
+          <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 flex flex-wrap items-center gap-3 text-sm">
+            <span className="text-white/70">New services start with</span>
+            <Label label="SAC/HSN"><Input className="!w-28 !py-1.5" aria-label="SAC / HSN for new services" value={defaults.sacHsn} onChange={(e) => setDefaults({ ...defaults, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
+            <Label label="GST"><Select className="!w-32 !py-1.5" aria-label="GST for new services" value={defaults.taxRateId} onChange={(e) => setDefaults({ ...defaults, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
+          </div>
+        )}
+
+        {many ? (
+          <div className="grid md:grid-cols-[13rem_minmax(0,1fr)] gap-4 items-start">
+            <div className="rounded-xl border border-white/10 p-1.5 md:sticky md:top-4">
+              {catGroups.map((g) => (
+                <button key={g.title} type="button" aria-current={g === current ? 'true' : undefined} onClick={() => setArea(g.title)}
+                  className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-left ${g === current ? 'bg-white/15 font-semibold' : 'hover:bg-white/5'}`}>
+                  <span>{g.title}</span><span className="text-xs text-white/45 font-normal">{g.rows.filter((r) => r.item).length}/{g.rows.length}</span>
+                </button>
+              ))}
+            </div>
+            {table(current)}
+          </div>
+        ) : (
+          <div className="space-y-4">{shown.filter((g) => !searching || g.rows.some(keep)).map(table)}</div>
+        )}
+        {searching && !groups.some((g) => g.rows.some(keep)) && <p className="text-sm text-white/50">No service matches “{query}”.</p>}
+        {supplyFor && <Supplies item={supplyFor} products={products} onClose={() => setSupplyFor(null)} />}
+        <p className="text-xs text-white/40">Products for sale (jewellery, aftercare) are managed under Stock.</p>
       </div>
     </Panel>
   );
@@ -317,26 +332,28 @@ function ServiceRow({ row, rates, defaults, onDone, onError, onSupplies }) {
   };
 
   return (
-    <div className={`px-3 py-2 grid grid-cols-12 gap-2 items-center ${it && !it.active ? 'opacity-60' : ''}`}>
-      <div className="col-span-12 md:col-span-3 flex items-center gap-2">
-        <Input className="!py-1.5" aria-label="Name on the bill" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        {!it && <Badge>Not offered</Badge>}
-        {it && !it.active && <Badge>Hidden</Badge>}
+    <div className={`px-3 py-2.5 grid grid-cols-12 gap-x-2 gap-y-1 items-start ${!it ? 'bg-white/[0.02]' : ''} ${it && !it.active ? 'opacity-60' : ''}`}>
+      <div className="col-span-12 md:col-span-6 space-y-1">
+        <Input className={`!py-1.5 ${!it ? 'text-white/70' : ''}`} aria-label="Name on the bill" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/50">
+          <label className="flex items-center gap-1">SAC/HSN
+            <input className="w-20 bg-transparent border-b border-white/20 focus:border-white/60 outline-none text-white/80 px-0.5 py-0" aria-label="SAC / HSN" value={f.sacHsn} onChange={(e) => setF({ ...f, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} />
+          </label>
+          {!it && <span className="text-amber-200/80">Not offered yet</span>}
+          {it && !it.active && <span>Hidden from bills</span>}
+          {it && !changed && <button type="button" className="underline hover:text-white" onClick={() => onSupplies(it)}>Supplies</button>}
+          {it && !changed && <button type="button" className="underline hover:text-white" onClick={() => api.patch(`/catalog/${it.id}`, { active: !it.active }).then(() => onDone(it.active ? `${it.name} hidden.` : `${it.name} offered again.`)).catch(onError)}>{it.active ? 'Hide' : 'Show again'}</button>}
+        </div>
       </div>
-      <Input className="col-span-4 md:col-span-2 !py-1.5" aria-label="SAC / HSN" placeholder="SAC/HSN" value={f.sacHsn} onChange={(e) => setF({ ...f, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} />
       {quoted
-        ? <span className="col-span-4 md:col-span-2 text-xs text-white/60">Price on each bill</span>
-        : <Input className="col-span-4 md:col-span-2 !py-1.5 text-right" type="number" min="1" aria-label="Price" placeholder="Price ₹" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}
+        ? <span className="col-span-4 md:col-span-2 text-xs text-white/60 pt-2">Set on each bill</span>
+        : <Input className="col-span-4 md:col-span-2 !py-1.5 text-right" type="number" min="1" aria-label="Price" placeholder="₹" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}
       <Select className="col-span-4 md:col-span-2 !py-1.5" aria-label="GST" value={f.taxRateId} onChange={(e) => setF({ ...f, taxRateId: e.target.value })}>
-        <option value="">GST…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        <option value="">GST…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name.replace(/^GST\s*/i, '')}</option>)}
       </Select>
-      <div className="col-span-12 md:col-span-3 flex flex-nowrap gap-1.5 justify-end">
+      <div className="col-span-4 md:col-span-2 flex justify-end">
         {!it && <Button className="!py-1.5 !px-3 text-sm" busy={busy} disabled={!ready || busy} onClick={save}>Offer</Button>}
         {it && changed && <Button className="!py-1.5 !px-3 text-sm" busy={busy} disabled={!ready || busy} onClick={save}>Save</Button>}
-        {it && !changed && <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => onSupplies(it)}>Supplies</Button>}
-        {it && !changed && (
-          <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => api.patch(`/catalog/${it.id}`, { active: !it.active }).then(() => onDone(it.active ? `${it.name} hidden.` : `${it.name} offered again.`)).catch(onError)}>{it.active ? 'Hide' : 'Show'}</Button>
-        )}
       </div>
     </div>
   );
