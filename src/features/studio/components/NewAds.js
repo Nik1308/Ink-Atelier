@@ -61,7 +61,7 @@ async function uploadMedia(id, file) {
   return out;
 }
 
-function ReviewResult({ review, onUse }) {
+function ReviewResult({ review, onUse, fromIg }) {
   const [tone, label] = VERDICT[review.verdict] || ['neutral', review.verdict];
   return (
     <div className="space-y-4">
@@ -90,12 +90,12 @@ function ReviewResult({ review, onUse }) {
       )}
       {review.formatNotes && <p className="text-sm text-white/70"><span className="font-semibold text-white">Format: </span>{review.formatNotes}</p>}
       <div className="space-y-2">
-        <h4 className="text-sm font-semibold">Suggested text</h4>
+        <h4 className="text-sm font-semibold">{fromIg ? 'Caption ideas (for your next post, or to upload it as a new ad)' : 'Suggested text'}</h4>
         {[{ angle: 'Suggested', ...review.suggestedCopy }, ...review.alternatives].map((c, k) => (
           <div key={k} className="rounded-lg border border-white/10 p-3 text-sm space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-white/50">{c.angle}</span>
-              <button type="button" className="text-xs underline text-white/70 hover:text-white" onClick={() => onUse(c)}>Use this text</button>
+              {!fromIg && <button type="button" className="text-xs underline text-white/70 hover:text-white" onClick={() => onUse(c)}>Use this text</button>}
             </div>
             <p className="whitespace-pre-line">{c.primaryText}</p>
             <p className="font-medium">{c.headline}</p>
@@ -106,42 +106,126 @@ function ReviewResult({ review, onUse }) {
   );
 }
 
+const PLACEMENTS = [['all', 'Everywhere (Meta chooses, usually best)'], ['reels_stories', 'Reels and Stories only'], ['feeds', 'Feeds only']];
+
+/** Publishing: the recommended setup (its own campaign and ad set), editable, or an existing ad set. */
 function Publish({ draft, onDone, setError }) {
+  const [rec, setRec] = useState(null);
+  const [setup, setSetup] = useState(null);
+  const [mode, setMode] = useState('new');
   const [sets, setSets] = useState(null);
-  const [mode, setMode] = useState('existing');
   const [adsetId, setAdsetId] = useState('');
-  const [budget, setBudget] = useState('300');
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get('/ads/drafts/adsets').then((s) => { setSets(s); setAdsetId(s.find((x) => x.status === 'ACTIVE')?.id || s[0]?.id || ''); }).catch(setError); }, [setError]);
+  useEffect(() => { api.get(`/ads/drafts/${draft.id}/setup`).then((r) => { setRec(r); setSetup(r.setup); }).catch(setError); }, [draft.id, draft.reviewedAt, setError]);
+  useEffect(() => {
+    if (mode === 'existing' && !sets) api.get('/ads/drafts/adsets').then((s) => { setSets(s); setAdsetId(s.find((x) => x.status === 'ACTIVE')?.id || s[0]?.id || ''); }).catch(setError);
+  }, [mode, sets, setError]);
   const mustLeft = (draft.review?.issues || []).filter((i) => i.severity === 'must').length;
+  const num = (k) => (e) => setSetup({ ...setup, [k]: Number(e.target.value) });
   const publish = async () => {
     if (mustLeft && !window.confirm(`The last review found ${mustLeft} thing${mustLeft === 1 ? '' : 's'} that must be fixed. Publish anyway?`)) return;
     if (active && !window.confirm('The ad will start spending straight away. Continue?')) return;
     setBusy(true); setError(null);
-    try { onDone(await api.post(`/ads/drafts/${draft.id}/publish`, { mode, adsetId, active, ...(mode === 'copy' ? { dailyBudget: Number(budget) } : {}) })); } catch (e) { setError(e); } finally { setBusy(false); }
+    try { onDone(await api.post(`/ads/drafts/${draft.id}/publish`, mode === 'new' ? { mode, setup, active } : { mode, adsetId, active })); } catch (e) { setError(e); } finally { setBusy(false); }
   };
-  if (!sets) return <p className="text-sm text-white/50">Loading ad sets…</p>;
-  const chosen = sets.find((s) => s.id === adsetId);
+  if (!rec || !setup) return <p className="text-sm text-white/50">Loading the setup…</p>;
+  const total = setup.dailyBudget * setup.days;
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="inline-flex rounded-lg border border-white/20 overflow-hidden text-sm">
-        {[['existing', 'Add to an ad set'], ['copy', 'New ad set like…']].map(([k, l]) => (
+        {[['new', 'Recommended setup'], ['existing', 'Into an existing ad set']].map(([k, l]) => (
           <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={`px-3 py-1.5 ${mode === k ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{l}</button>
         ))}
       </div>
-      <Label label={mode === 'copy' ? 'Copy the audience and settings of' : 'Ad set'}>
-        <Select value={adsetId} onChange={(e) => setAdsetId(e.target.value)}>
-          {sets.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.campaignName} · {s.status === 'ACTIVE' ? 'running' : 'paused'}{s.dailyBudget ? ` · ${rupees(s.dailyBudget)}/day` : ''}</option>)}
-        </Select>
-      </Label>
-      {mode === 'copy' && <Label label="Daily budget for the new ad set (₹)"><Input className="!w-40" type="number" min="100" value={budget} onChange={(e) => setBudget(e.target.value)} /></Label>}
+      {mode === 'new' ? (
+        <div className="space-y-3">
+          {rec.why && <p className="text-sm text-white/80"><span className="text-white/50">Why: </span>{rec.why}</p>}
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Label label="Age">
+              <span className="flex items-center gap-2"><Input className="!w-20" type="number" min="18" max="64" value={setup.ageMin} onChange={num('ageMin')} /> to <Input className="!w-20" type="number" min="19" max="65" value={setup.ageMax} onChange={num('ageMax')} /></span>
+            </Label>
+            <Label label="Who">
+              <Select value={setup.gender} onChange={(e) => setSetup({ ...setup, gender: e.target.value })}><option value="all">Everyone</option><option value="women">Women</option><option value="men">Men</option></Select>
+            </Label>
+            <Label label="Within (km of the studio)" hint={rec.studioLocation ? undefined : 'The studio\'s map location isn\'t set (Settings → Studio details), so it will show across Bengaluru.'}>
+              <Input className="!w-24" type="number" min="1" max="50" value={setup.radiusKm} disabled={!rec.studioLocation} onChange={num('radiusKm')} />
+            </Label>
+            <Label label="Where it shows"><Select value={setup.placements} onChange={(e) => setSetup({ ...setup, placements: e.target.value })}>{PLACEMENTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>
+            <Label label="Daily budget (₹)" hint={`Your limit is ${rupees(rec.maxDailyBudget)} a day`}><Input className="!w-32" type="number" min="100" max={rec.maxDailyBudget} value={setup.dailyBudget} onChange={num('dailyBudget')} /></Label>
+            <Label label="Run for (days)" hint={`About ${rupees(total)} in all, then it stops`}><Input className="!w-24" type="number" min="3" max="30" value={setup.days} onChange={num('days')} /></Label>
+          </div>
+          <p className="text-xs text-white/50">{rec.fixed}.</p>
+        </div>
+      ) : !sets ? <p className="text-sm text-white/50">Loading ad sets…</p> : (
+        <Label label="Ad set" hint="The ad takes that ad set's audience and budget as they are.">
+          <Select value={adsetId} onChange={(e) => setAdsetId(e.target.value)}>
+            {sets.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.campaignName} · {s.status === 'ACTIVE' ? 'running' : 'paused'}{s.dailyBudget ? ` · ${rupees(s.dailyBudget)}/day` : ''}</option>)}
+          </Select>
+        </Label>
+      )}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Start running straight away (otherwise it's created paused for you to check in Ads Manager)</label>
-      {mode === 'existing' && chosen && chosen.status !== 'ACTIVE' && active && <p className="text-xs text-amber-200">This ad set is paused, so the ad won't run until you switch the ad set on in Ads Manager.</p>}
       {mustLeft > 0 && <p className="text-xs text-amber-200">The last review found {mustLeft} must-fix issue{mustLeft === 1 ? '' : 's'}. Fix and review again before publishing.</p>}
-      <Button busy={busy} disabled={!adsetId} onClick={publish}>Publish to Meta</Button>
+      <Button busy={busy} disabled={mode === 'existing' && !adsetId} onClick={publish}>Publish to Meta</Button>
     </div>
   );
+}
+
+/** Picks one of the studio's Instagram posts or reels to run as an ad. */
+function InstagramPicker({ onPicked, onClose }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(null);
+  useEffect(() => { api.get('/ads/drafts/instagram-posts').then(setData).catch(setError); }, []);
+  const pick = async (p) => {
+    if (p.draftId) { onPicked(p.draftId); return; }
+    setBusy(p.id); setError(null);
+    try { onPicked((await api.post('/ads/drafts/from-instagram', { mediaId: p.id })).id); } catch (e) { setError(e); } finally { setBusy(null); }
+  };
+  return (
+    <Drawer title="Run an Instagram post as an ad" onClose={onClose}>
+      <div className="space-y-4">
+        <p className="text-sm text-white/60">The post runs as it is (its likes and comments stay with it), with a WhatsApp "Send message" button.</p>
+        <ErrorBox error={error} />
+        {!data && !error && <p className="text-sm text-white/50">Loading your posts…</p>}
+        {data && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {data.posts.map((p) => (
+              <button key={p.id} type="button" disabled={!!busy} onClick={() => pick(p)} className="text-left rounded-xl border border-white/10 hover:border-white/40 bg-white/5 overflow-hidden disabled:opacity-50">
+                <div className="aspect-[4/5] bg-black/40 flex items-center justify-center">
+                  {p.thumbnail ? <img src={p.thumbnail} alt="" className="w-full h-full object-cover" /> : <span className="text-xs text-white/40">{p.isReel ? 'Reel' : 'Post'}</span>}
+                </div>
+                <div className="p-2 space-y-1">
+                  <div className="flex items-center justify-between text-xs text-white/50">
+                    <span>{p.isReel ? 'Reel' : p.mediaType === 'CAROUSEL_ALBUM' ? 'Carousel' : 'Post'}{p.postedAt ? ` · ${new Date(p.postedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</span>
+                    <span>{p.likes ?? 0} ♥ · {p.comments ?? 0} 💬</span>
+                  </div>
+                  <p className="text-xs line-clamp-2">{p.caption || <span className="text-white/40">No caption</span>}</p>
+                  {busy === p.id && <p className="text-xs text-white/60">Saving the post…</p>}
+                  {p.draftId && <p className="text-xs text-emerald-200">Already in New ads</p>}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </Drawer>
+  );
+}
+
+/** Frames from the saved video, taken in the browser (for reels started from Instagram). */
+async function framesFromUrl(id, url) {
+  const res = await fetch(url);
+  const blob = await res.blob();
+  const info = await framesOf(new File([blob], 'video.mp4', { type: blob.type || 'video/mp4' }));
+  const form = new FormData();
+  form.append('width', String(info.width)); form.append('height', String(info.height));
+  if (info.duration) form.append('duration', String(info.duration));
+  for (const f of info.frames) form.append('frame', f.blob, `frame-${f.at}.jpg`);
+  const up = await fetch(`${API_BASE_URL}/ads/drafts/${id}/frames`, { method: 'POST', headers: { Authorization: `Bearer ${getAuthToken()}` }, body: form });
+  const out = await up.json().catch(() => ({}));
+  if (!up.ok) throw new Error(out.message || 'Could not save the frames');
+  return out;
 }
 
 function Builder({ id, onClose, onChanged }) {
@@ -150,11 +234,20 @@ function Builder({ id, onClose, onChanged }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
-  const load = useCallback(() => api.get(`/ads/drafts/${id}`).then((x) => { setD(x); setForm({ name: x.name, service: x.service, goal: x.goal || '', primaryText: x.primaryText, headline: x.headline }); }).catch(setError), [id]);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => api.get(`/ads/drafts/${id}`).then((x) => { setD(x); setForm({ name: x.name, service: x.service, goal: x.goal || '', primaryText: x.primaryText, headline: x.headline }); return x; }).catch(setError), [id]);
+  useEffect(() => {
+    // A reel from Instagram arrives with its cover only; take frames across the video for the review.
+    load().then((x) => {
+      if (x && x.source === 'instagram' && x.mediaType === 'video' && x.mediaUrl && (x.frames || []).length <= 1 && x.status !== 'published') {
+        setBusy('frames');
+        framesFromUrl(x.id, x.mediaUrl).then((r) => setD(r)).catch(() => setNotice('Couldn\'t take frames from the reel here, so the review will look at its cover only.')).finally(() => setBusy(null));
+      }
+    });
+  }, [load]);
   if (!d || !form) return <Drawer title="Loading…" onClose={onClose}><ErrorBox error={error} /></Drawer>;
 
   const published = d.status === 'published';
+  const fromIg = d.source === 'instagram';
   const dirty = form.name !== d.name || form.service !== d.service || form.goal !== (d.goal || '') || form.primaryText !== d.primaryText || form.headline !== d.headline;
   const run = async (key, fn, message) => {
     setBusy(key); setError(null); setNotice(null);
@@ -178,6 +271,7 @@ function Builder({ id, onClose, onChanged }) {
 
         <section className="space-y-3">
           <h3 className="font-semibold">1. The ad</h3>
+          {fromIg && <p className="text-sm text-white/70">Runs your Instagram {d.mediaType === 'video' ? 'reel' : 'post'} as it is{d.igPermalink ? <> · <a className="underline" href={d.igPermalink} target="_blank" rel="noopener noreferrer">see it on Instagram</a></> : null}.</p>}
           <div className="grid sm:grid-cols-2 gap-3">
             <Label label="Name (only you see it)"><Input value={form.name} disabled={published} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Label>
             <Label label="Service"><Select value={form.service} disabled={published} onChange={(e) => setForm({ ...form, service: e.target.value })}>{SERVICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>
@@ -189,35 +283,44 @@ function Builder({ id, onClose, onChanged }) {
               : <img src={d.mediaUrl} alt="The ad" className="w-48 rounded-lg border border-white/10" />)}
             <div className="text-sm space-y-2">
               {d.mediaType && <p className="text-white/60">{d.mediaType === 'video' ? `Video, ${Number(d.durationSec || 0).toFixed(1)} s` : 'Picture'}{d.mediaWidth ? `, ${d.mediaWidth}×${d.mediaHeight}` : ''}</p>}
-              {!published && (
+              {busy === 'frames' && <p className="text-white/60">Taking frames from the reel…</p>}
+              {!published && !fromIg && (
                 <label className="inline-block px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 border border-white/20 hover:bg-white/20 cursor-pointer">
                   {busy === 'upload' ? 'Uploading…' : d.mediaKey ? 'Replace picture or video' : 'Upload picture or video'}
                   <input type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" className="hidden" disabled={busy === 'upload'}
                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run('upload', () => uploadMedia(id, f), 'Uploaded.'); }} />
                 </label>
               )}
-              <p className="text-xs text-white/45">JPEG or PNG, or MP4/MOV video up to 250 MB. Vertical 9:16 suits Reels and Stories.</p>
+              {!fromIg && <p className="text-xs text-white/45">JPEG or PNG, or MP4/MOV video up to 250 MB. Vertical 9:16 suits Reels and Stories.</p>}
             </div>
           </div>
         </section>
 
         <section className="space-y-3">
           <h3 className="font-semibold">2. The text</h3>
-          <Label label="Primary text" hint={`${form.primaryText.length} characters · the first 125 show before "more"`}>
-            <Textarea rows={5} value={form.primaryText} disabled={published} maxLength={2200} onChange={(e) => setForm({ ...form, primaryText: e.target.value })} />
-          </Label>
-          <Label label="Headline" hint={`${form.headline.length}/40 recommended`}><Input value={form.headline} disabled={published} maxLength={100} onChange={(e) => setForm({ ...form, headline: e.target.value })} /></Label>
+          {fromIg ? (
+            <Label label="Caption (the ad text)" hint="The post runs as it is, so its caption can't be changed here.">
+              <Textarea rows={5} value={form.primaryText} disabled />
+            </Label>
+          ) : (
+            <>
+              <Label label="Primary text" hint={`${form.primaryText.length} characters · the first 125 show before "more"`}>
+                <Textarea rows={5} value={form.primaryText} disabled={published} maxLength={2200} onChange={(e) => setForm({ ...form, primaryText: e.target.value })} />
+              </Label>
+              <Label label="Headline" hint={`${form.headline.length}/40 recommended`}><Input value={form.headline} disabled={published} maxLength={100} onChange={(e) => setForm({ ...form, headline: e.target.value })} /></Label>
+            </>
+          )}
           {!published && <Button variant="secondary" disabled={!dirty} busy={busy === 'save'} onClick={() => run('save', save, 'Saved.')}>Save</Button>}
         </section>
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">3. Review</h3>
-            {!published && <Button busy={busy === 'review'} disabled={!d.mediaKey || !form.primaryText.trim()} onClick={review}>{d.review ? 'Review again' : 'Review with AI'}</Button>}
+            {!published && <Button busy={busy === 'review'} disabled={!d.mediaKey || busy === 'frames' || (!fromIg && !form.primaryText.trim())} onClick={review}>{d.review ? 'Review again' : 'Review with AI'}</Button>}
           </div>
           <p className="text-xs text-white/45">Checks Meta's rules, the first seconds, format and text against what has worked for your ads. Each review costs about ₹10{d.reviewCount ? ` · ${d.reviewCount} so far, about ₹${Math.round(d.reviewCostCents * 0.85)}` : ''}.</p>
           {busy === 'review' && <p className="text-sm text-white/60">Reviewing… this takes up to a minute.</p>}
-          {d.review && <ReviewResult review={d.review} onUse={(c) => setForm({ ...form, primaryText: c.primaryText, headline: c.headline })} />}
+          {d.review && <ReviewResult review={d.review} fromIg={fromIg} onUse={(c) => setForm({ ...form, primaryText: c.primaryText, headline: c.headline })} />}
         </section>
 
         {!published && d.review && (
@@ -243,6 +346,7 @@ export default function NewAds() {
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [name, setName] = useState('');
   const load = useCallback(() => api.get('/ads/drafts').then(setRows).catch(setError), []);
   useEffect(() => { load(); }, [load]);
@@ -255,7 +359,10 @@ export default function NewAds() {
     : d.review ? <Badge tone={VERDICT[d.review.verdict]?.[0]}>Reviewed {d.review.score}/100</Badge>
     : <Badge>Draft</Badge>);
   return (
-    <Panel title="New ads" actions={<Button onClick={() => setAdding(!adding)}>+ New ad</Button>}>
+    <Panel title="New ads" actions={<>
+      <Button variant="secondary" onClick={() => setPicking(true)}>From an Instagram post</Button>
+      <Button onClick={() => setAdding(!adding)}>+ Upload a new ad</Button>
+    </>}>
       <div className="space-y-3">
         <p className="text-sm text-white/60">Upload a picture or video with its text, get it reviewed against Meta's rules and what works for your ads, then publish it to an ad set.</p>
         <ErrorBox error={error} />
@@ -268,12 +375,13 @@ export default function NewAds() {
         {rows && (
           <DataTable rows={rows} onRowClick={(d) => setOpen(d.id)} empty="No new ads yet."
             columns={[
-              { key: 'name', label: 'Ad', render: (d) => <div><div className="font-medium">{d.name}</div><div className="text-xs text-white/50">{SERVICES.find(([k]) => k === d.service)?.[1]}{d.mediaType ? ` · ${d.mediaType}` : ''}</div></div> },
+              { key: 'name', label: 'Ad', render: (d) => <div><div className="font-medium">{d.name}</div><div className="text-xs text-white/50">{d.source === 'instagram' ? 'Instagram post · ' : ''}{SERVICES.find(([k]) => k === d.service)?.[1]}{d.mediaType ? ` · ${d.mediaType}` : ''}</div></div> },
               { key: 'status', label: 'Status', render: status },
               { key: 'updatedAt', label: 'Changed', right: true, render: (d) => new Date(d.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) },
             ]} />
         )}
       </div>
+      {picking && <InstagramPicker onClose={() => setPicking(false)} onPicked={(draftId) => { setPicking(false); load(); setOpen(draftId); }} />}
       {open && <Builder id={open} onClose={() => { setOpen(null); load(); }} onChanged={load} />}
     </Panel>
   );

@@ -73,6 +73,13 @@ function StudioDetails() {
     setError(null);
     const keys = ['legalName', 'tradeName', 'gstin', 'addressLine1', 'addressLine2', 'city', 'pincode', 'phone', 'email', 'invoicePrefix', 'creditNotePrefix', 'pricesIncludeTax', 'invoiceFooter'];
     const body = Object.fromEntries(keys.filter((k) => form[k] !== null && form[k] !== undefined && form[k] !== '').map((k) => [k, form[k]]));
+    // Map location: "12.9716, 77.6411" as copied from Google Maps (right-click the pin).
+    const pin = String(form.mapPin ?? (form.latitude != null ? `${form.latitude}, ${form.longitude}` : '')).trim();
+    if (!pin) { body.latitude = null; body.longitude = null; } else {
+      const m = pin.match(/^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/);
+      if (!m) { setError(new Error('Map location: paste it as "12.9716, 77.6411" (in Google Maps, right-click the studio and click the numbers)')); return; }
+      body.latitude = Number(m[1]); body.longitude = Number(m[2]);
+    }
     try { setForm(await api.put('/settings/studio', body)); setSaved(true); } catch (err) { setError(err); }
   };
   return (
@@ -88,6 +95,9 @@ function StudioDetails() {
           <Label label="Address line 2"><Input value={form.addressLine2 || ''} onChange={set('addressLine2')} /></Label>
           <Label label="City"><Input value={form.city || ''} onChange={set('city')} /></Label>
           <Label label="PIN code"><Input value={form.pincode || ''} onChange={set('pincode')} /></Label>
+          <Label label="Map location" hint="For ads shown to people near the studio. In Google Maps, right-click the studio and click the numbers to copy them.">
+            <Input value={form.mapPin ?? (form.latitude != null ? `${Number(form.latitude)}, ${Number(form.longitude)}` : '')} onChange={set('mapPin')} placeholder="12.9716, 77.6411" />
+          </Label>
           <Label label="Phone"><Input value={form.phone || ''} onChange={set('phone')} /></Label>
           <Label label="Email"><Input value={form.email || ''} onChange={set('email')} /></Label>
           <Label label="Invoice prefix" hint="e.g. IA gives IA/26-27/0001"><Input value={form.invoicePrefix || ''} onChange={set('invoicePrefix')} /></Label>
