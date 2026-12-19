@@ -249,7 +249,7 @@ function Builder({ id, onClose, onChanged }) {
             {d.adsManagerUrl && <a className="underline" href={d.adsManagerUrl} target="_blank" rel="noopener noreferrer">Open in Ads Manager</a>}
           </Notice>
         )}
-        {d.status === 'failed' && d.publishError && <p className="text-sm text-rose-200">Last publish failed: {d.publishError}</p>}
+        {d.status === 'failed' && d.publishError && !error && <p className="text-sm text-rose-200">Last publish failed: {d.publishError}</p>}
 
         <section className="space-y-3">
           <h3 className="font-semibold">1. The ad</h3>

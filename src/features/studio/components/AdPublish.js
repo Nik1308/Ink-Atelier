@@ -402,9 +402,10 @@ export default function AdPublish({ draft, onDone, setError }) {
                         <div key={i} className="space-y-1.5 rounded-lg border border-white/10 p-2">
                           <Input maxLength={80} value={q} placeholder={`Quick question ${i + 1}`} aria-label={`Quick question ${i + 1}`}
                             onChange={(e) => setGreeting({ ...greeting, questions: greeting.questions.map((x, j) => (j === i ? e.target.value : x)) })} />
-                          <Textarea rows={2} maxLength={500} value={greeting.answers[i]} disabled={!q.trim()} aria-label={`Automatic reply to quick question ${i + 1}`}
+                          <Textarea rows={2} maxLength={300} value={greeting.answers[i]} disabled={!q.trim()} aria-label={`Automatic reply to quick question ${i + 1}`}
                             placeholder={q.trim() ? 'Automatic reply (optional)' : 'Type a question first'}
                             onChange={(e) => setGreeting({ ...greeting, answers: greeting.answers.map((x, j) => (j === i ? e.target.value : x)) })} />
+                          {greeting.answers[i] && <p className="text-[11px] text-white/40 text-right">{greeting.answers[i].length}/300</p>}
                         </div>
                       ))}
                     </div>
