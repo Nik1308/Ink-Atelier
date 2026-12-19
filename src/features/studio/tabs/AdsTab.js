@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, todayIndia } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
 import AdIdeas from '../components/AdIdeas';
-import AdDetail from '../components/AdDetail';
+import AdDetail, { statusLabel } from '../components/AdDetail';
 
 const whole = (v) => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
 const KIND = {
@@ -32,6 +32,7 @@ function presetRange(key) {
   }
   return { from: shiftDay(y, -(Number(key) - 1)), to: y };
 }
+const shortDay = (at) => new Date(at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: '2-digit' });
 const longDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Meta ads judged by what they bring to the studio: bookings and takings, not clicks. Owner only. */
@@ -122,7 +123,7 @@ export default function AdsTab() {
           )}
           {perf && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
-              {[['all', 'All'], ['active', 'Running'], ['paused', 'Paused']].map(([k, l]) => (
+              {[['all', 'All'], ['active', 'Running'], ['paused', 'Not running']].map(([k, l]) => (
                 <button key={k} type="button" aria-pressed={show === k} onClick={() => { setShow(k); setPage(1); }}
                   className={`px-3 py-1.5 rounded-lg text-sm border ${show === k ? 'bg-white text-black border-white' : 'border-white/20 text-white/70 hover:bg-white/10'}`}>{l} ({counts[k]})</button>
               ))}
@@ -132,10 +133,11 @@ export default function AdsTab() {
             <DataTable
               rows={rows}
               onRowClick={(a) => setOpen(a)}
-              empty={show === 'all' ? 'No ad spend in these dates.' : `No ${show === 'active' ? 'running' : 'paused'} ads with spend in these dates.`}
+              empty={show === 'all' ? 'No ad spend in these dates.' : `No ${show === 'active' ? 'running' : 'stopped'} ads with spend in these dates.`}
               columns={[
                 { key: 'adName', label: 'Ad', render: (a) => <div><div className="font-medium">{a.adName}</div><div className="text-xs text-white/50">{a.adsetName}</div></div> },
-                { key: 'status', label: 'Status', render: (a) => <Badge tone={a.status === 'ACTIVE' ? 'ok' : 'neutral'}>{a.status === 'ACTIVE' ? 'Running' : 'Paused'}</Badge> },
+                { key: 'started', label: 'Started', render: (a) => (a.startedAt ? <span className="whitespace-nowrap">{shortDay(a.startedAt)}</span> : '–') },
+                { key: 'status', label: 'Status', render: (a) => <Badge tone={a.status === 'ACTIVE' ? 'ok' : 'neutral'}>{statusLabel(a.status)}</Badge> },
                 { key: 'spend', label: 'Spent', right: true, render: (a) => whole(a.spend) },
                 { key: 'conversations', label: 'Chats', right: true },
                 { key: 'cpc', label: 'Per chat', right: true, render: (a) => (a.conversations ? whole(a.spend / a.conversations) : '–') },

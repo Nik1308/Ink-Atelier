@@ -4,10 +4,21 @@ import { Badge, Drawer, ErrorBox, Stat } from './ui';
 import { Interactions, VideoInsights } from './VideoAds';
 import { chartColors, useAdminTheme } from '../theme';
 
+/** Meta's ad status in plain words. */
+export const statusLabel = (s) => (s === 'ACTIVE' ? 'Running' : s === 'ARCHIVED' ? 'Archived' : ['PAUSED', 'ADSET_PAUSED', 'CAMPAIGN_PAUSED'].includes(s) ? 'Paused' : s === 'UNKNOWN' || s === 'DELETED' ? 'Removed' : 'Not running');
+
 const n = (v) => Math.round(v || 0).toLocaleString('en-IN');
 const rupees = (v) => `₹${n(v)}`;
 const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const range = (from, to) => `${new Date(`${from}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} – ${new Date(`${to}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+
+/** e.g. "18 Dec 2026 (3 months ago)". */
+function started(at) {
+  const d = new Date(at);
+  const days = Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+  const ago = days === 0 ? 'today' : days < 31 ? `${days} day${days === 1 ? '' : 's'} ago` : days < 365 ? `${Math.round(days / 30.4)} month${Math.round(days / 30.4) === 1 ? '' : 's'} ago` : `${(days / 365).toFixed(1)} years ago`;
+  return `${d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })} (${ago})`;
+}
 
 /** Spend per day (per week for long ranges) as bars; hover a bar for the day's spend and chats. */
 function SpendChart({ daily }) {
@@ -94,10 +105,11 @@ export default function AdDetail({ adId, name, from, to, onClose }) {
             {ad.thumbnail && <img src={ad.thumbnail} alt="" className="w-24 h-24 rounded-lg object-cover border border-white/10 shrink-0" />}
             <div className="min-w-0 space-y-1 text-sm">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={ad.status === 'ACTIVE' ? 'ok' : 'neutral'}>{ad.status === 'ACTIVE' ? 'Running' : 'Paused'}</Badge>
+                <Badge tone={ad.status === 'ACTIVE' ? 'ok' : 'neutral'}>{statusLabel(ad.status)}</Badge>
                 <span className="text-white/60">{ad.isVideo ? `Video${ad.lengthSec ? `, ${ad.lengthSec} s` : ''}` : 'Image or carousel'}</span>
               </div>
               <p className="text-white/70">{ad.campaignName} › {ad.adsetName}{ad.adsetBudget ? ` · ${rupees(ad.adsetBudget)} a day` : ''}</p>
+              {ad.startedAt && <p className="text-white/70">Started {started(ad.startedAt)}</p>}
               {ad.title && <p className="font-medium">{ad.title}</p>}
               {ad.body && <p className="text-white/70 whitespace-pre-line line-clamp-4">{ad.body}</p>}
               <p className="text-xs text-white/45">{range(ad.from, ad.to)}</p>
