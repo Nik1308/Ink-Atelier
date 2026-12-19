@@ -10,6 +10,7 @@ const SETTINGS = [
     { key: 'studio', label: 'Studio details', hint: 'Name, address, GSTIN, invoice numbers', render: () => <StudioDetails /> },
     { key: 'tax', label: 'Tax rates', hint: 'GST rates used on bills', render: () => <TaxRates /> },
     { key: 'services', label: 'Services you bill', hint: 'Tattoo, piercings, PMU and prices', render: () => <Catalog /> },
+    { key: 'costs', label: 'Paid services', hint: 'What the system pays for, and this month\'s costs', render: () => <PaidServices /> },
   ] },
   { group: 'Tablets', pages: [
     { key: 'tablets', label: 'Studio tablets', hint: 'Consent-form tablets and the artist PIN', render: () => <div className="space-y-6"><Tablets /><StudioTabletPin /></div> },
@@ -1047,6 +1048,81 @@ function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
         </div>
       </details>
     </li>
+  );
+}
+
+const COST_STATUS = {
+  connected: ['ok', 'Connected'], test: ['warn', 'Test mode'], off: [undefined, 'Off'], external: ['info', 'Billed separately'],
+};
+const rupee = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
+
+/** Every service the studio system pays for: what it does, how it's charged, and this month's usage where measurable. */
+function PaidServices() {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.get('/costs').then(setD).catch(setError); }, []);
+  if (!d) return <ErrorBox error={error} />;
+  const monthName = new Date(`${d.month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  return (
+    <Panel title="Paid services">
+      <div className="space-y-5">
+        <div className="rounded-xl border border-white/10 bg-black/30 px-4 py-3 flex flex-wrap items-end justify-between gap-4">
+          <div className="flex gap-8">
+            <div>
+              <div className="text-sm text-white/60">Services, {monthName} so far</div>
+              <div className="text-2xl font-semibold">{rupee(d.services.filter((x) => x.key !== 'meta_ads').reduce((a, x) => a + (x.monthInr || 0), 0))}</div>
+            </div>
+            <div>
+              <div className="text-sm text-white/60">Ad spend</div>
+              <div className="text-2xl font-semibold">{rupee(d.services.find((x) => x.key === 'meta_ads')?.monthInr)}</div>
+            </div>
+          </div>
+          <p className="text-xs text-white/50 max-w-md">
+            WhatsApp, AI, ads and storage are counted here as they happen (WhatsApp and AI are estimates; your bills are the final word).
+            Railway, Vercel and the domain bill you directly: open their billing pages below.
+          </p>
+        </div>
+
+        <ul className="grid lg:grid-cols-2 gap-3">
+          {d.services.map((x) => {
+            const [tone, label] = COST_STATUS[x.status] || [undefined, x.status];
+            return (
+              <li key={x.key} className="rounded-xl border border-white/10 bg-black/30 p-4 flex flex-col gap-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-semibold">{x.name}</div>
+                    <div className="text-sm text-white/60">{x.purpose}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <Badge tone={tone}>{label}</Badge>
+                    {x.monthInr != null && <div className="text-lg font-semibold mt-1">{rupee(x.monthInr)}</div>}
+                  </div>
+                </div>
+                {x.statusNote && <div className="text-xs text-white/50">{x.statusNote}</div>}
+                {x.usage?.length > 0 && (
+                  <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+                    {x.usage.map((u) => (
+                      <React.Fragment key={u.label}><dt className="text-white/60">{u.label}</dt><dd className="text-right">{u.value}</dd></React.Fragment>
+                    ))}
+                  </dl>
+                )}
+                <div className="mt-auto flex items-end justify-between gap-3 pt-1 border-t border-white/10">
+                  <p className="text-xs text-white/50 pt-2">{x.pricing}</p>
+                  {x.billingUrl && <a href={x.billingUrl} target="_blank" rel="noreferrer" className="text-xs underline text-white/70 hover:text-white shrink-0 pt-2">Billing ↗</a>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div>
+          <div className="text-sm font-medium mb-1">Free services also used</div>
+          <ul className="text-sm text-white/60 space-y-0.5">
+            {d.free.map((f) => <li key={f.name}><span className="text-white/80">{f.name}</span>: {f.purpose}</li>)}
+          </ul>
+        </div>
+      </div>
+    </Panel>
   );
 }
 
