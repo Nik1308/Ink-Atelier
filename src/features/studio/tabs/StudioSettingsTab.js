@@ -19,9 +19,8 @@ const SETTINGS = [
     { key: 'followups', label: 'Follow-ups', hint: 'Win-back, PMU refresh, calls', render: () => <FollowUpSettings /> },
   ] },
   { group: 'Messages', pages: [
-    { key: 'whatsapp', label: 'WhatsApp messages', hint: 'What is sent automatically, and when', render: () => <WhatsAppSettings /> },
+    { key: 'whatsapp', label: 'WhatsApp messages', hint: 'Everything sent automatically, and when', render: () => <WhatsAppSettings /> },
     { key: 'templates', label: 'Message wording', hint: 'Each message and its Meta approval', render: () => <MessageTemplates /> },
-    { key: 'summary', label: 'Morning summary', hint: 'Your daily WhatsApp summary', render: () => <SummarySettings /> },
     { key: 'assistant', label: 'Chat assistant', hint: 'What the website assistant knows', render: () => <AssistantSettings /> },
   ] },
 ];
@@ -640,69 +639,152 @@ function LoyaltyRules() {
   );
 }
 
+/**
+ * Every automatic WhatsApp message in one place: what goes out, when, and to whom. The settings live with the parts
+ * of the system that send them (messages, bookings, follow-ups, the morning summary, payroll); this page edits them all.
+ */
 function WhatsAppSettings() {
-  const [form, setForm] = useState(null);
+  const [m, setM] = useState(null);
+  const [b, setB] = useState(null);
+  const [digest, setDigest] = useState(null);
+  const [payroll, setPayroll] = useState(null);
+  const [ret, setRet] = useState(null);
   const [error, setError] = useState(null);
-  const [saved, setSaved] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    api.get('/messaging/settings').then(setForm).catch(setError);
+    api.get('/messaging/settings').then(setM).catch(setError);
+    api.get('/booking/settings').then(setB).catch(() => setB(false));
+    api.get('/agents/digest/settings').then(setDigest).catch(() => setDigest(false));
+    api.get('/staff/payroll/settings').then(setPayroll).catch(() => setPayroll(false));
+    api.get('/retention/settings').then(setRet).catch(() => setRet(false));
   }, []);
-  if (!form) return <ErrorBox error={error} />;
+  if (!m) return <ErrorBox error={error} />;
+  const edit = (setter, obj) => (k, v) => { setNotice(null); setter({ ...obj, [k]: v }); };
+  const em = edit(setM, m);
+  const on = (k) => <Toggle label={k} checked={!!m[k]} onChange={(v) => em(k, v)} />;
+  const days = (k) => <Num value={m[k]} onChange={(e) => em(k, e.target.value)} min={1} width="!w-20" after="days after" />;
+
   const save = async (e) => {
     e.preventDefault();
-    setError(null);
+    setError(null); setNotice(null); setBusy(true);
     const bools = ['invoiceReceipt', 'aftercare', 'healingCheckIn', 'reviewRequest', 'pmuTouchUp', 'piercingDownsize', 'pointsExpiring', 'sendOnly'];
     const ints = ['healingCheckInDays', 'reviewRequestDays', 'pmuTouchUpDays', 'piercingDownsizeDays', 'quietStartHour', 'quietEndHour'];
     try {
       await api.put('/messaging/settings', {
-        ...Object.fromEntries(bools.map((k) => [k, !!form[k]])),
-        ...Object.fromEntries(ints.map((k) => [k, Number(form[k])])),
-        ...(form.reviewLink ? { reviewLink: form.reviewLink } : {}),
-        chatNumber: form.chatNumber || '',
+        ...Object.fromEntries(bools.map((k) => [k, !!m[k]])),
+        ...Object.fromEntries(ints.map((k) => [k, Number(m[k])])),
+        ...(m.reviewLink ? { reviewLink: m.reviewLink } : {}),
+        chatNumber: m.chatNumber || '',
       });
-      setSaved(true);
-    } catch (err) { setError(err); }
+      if (b) setB(await api.put('/booking/settings', { sendConsentLink: !!b.sendConsentLink, reminderHoursBefore: Number(b.reminderHoursBefore) }));
+      if (digest) setDigest(await api.put('/agents/digest/settings', { enabled: !!digest.enabled, sendHour: Number(digest.sendHour), aiHighlights: !!digest.aiHighlights, ...(digest.phone ? { phone: digest.phone } : {}) }));
+      if (payroll) setPayroll(await api.put('/staff/payroll/settings', { defaultSendPayslip: !!payroll.defaultSendPayslip }));
+      if (ret) setRet(await api.put('/retention/settings', { autoSend: !!ret.autoSend }));
+      setNotice('Saved.');
+    } catch (err) { setError(err); } finally { setBusy(false); }
   };
-  const on = (k) => <Toggle label={k} checked={!!form[k]} onChange={(v) => { setSaved(false); setForm({ ...form, [k]: v }); }} />;
-  const days = (k) => <Num value={form[k]} onChange={(e) => { setSaved(false); setForm({ ...form, [k]: e.target.value }); }} min={1} width="!w-20" after="days after" />;
+  const sendSummaryNow = async () => {
+    setError(null);
+    try { await api.post('/agents/digest/send-now'); setNotice(digest.phone ? 'Summary sent to WhatsApp.' : 'Summary updated. Add your number to get it on WhatsApp.'); } catch (err) { setError(err); }
+  };
+
   return (
     <Panel title="WhatsApp messages">
       <form onSubmit={save} className="space-y-4">
-        {form.testMode && (
+        {m.testMode && (
           <div className="rounded-lg border border-amber-300/40 bg-amber-400/10 text-amber-100 px-4 py-3 text-sm">
-            Test mode: WhatsApp isn't connected yet, so messages are recorded but not sent.
+            Test mode: WhatsApp isn't connected here, so messages are recorded but not sent.
           </div>
         )}
         <ErrorBox error={error} />
-        {saved && <Notice>Saved.</Notice>}
+        {notice && <Notice>{notice}</Notice>}
+        <p className="text-sm text-white/55">
+          Everything the studio sends on WhatsApp by itself. The wording of each message is under <b className="text-white/80">Message wording</b>; offers you send to many clients at once are in <b className="text-white/80">Promotions</b>.
+        </p>
+
         <Card title="Your numbers">
           <Row label="Usual WhatsApp number" hint="Where clients chat with you; messages link to it">
-            <Input className="!w-48 !py-1.5" value={form.chatNumber || ''} onChange={(e) => { setSaved(false); setForm({ ...form, chatNumber: e.target.value }); }} placeholder="+91 98450 12345" />
+            <Input className="!w-48 !py-1.5" value={m.chatNumber || ''} onChange={(e) => em('chatNumber', e.target.value)} placeholder="+91 98450 12345" />
           </Row>
           <Row label="Messaging number only sends" hint="Anyone who writes to it gets one reply pointing to your usual number. YES and STOP still work.">{on('sendOnly')}</Row>
         </Card>
-        <Card title="Sent automatically">
-          <Row label="Invoice and points" hint="Right after billing">{on('invoiceReceipt')}</Row>
+
+        {b && (
+          <Card title="Appointments">
+            <Row label="Booking confirmation" hint="Always sent when an appointment is booked or moved"><span className="text-sm text-white/50">Always</span></Row>
+            <Row label="Consent form link" hint="With the booking confirmation, for tattoo, piercing and PMU">
+              <Toggle label="sendConsentLink" checked={!!b.sendConsentLink} onChange={(v) => edit(setB, b)('sendConsentLink', v)} />
+            </Row>
+            <Row label="Reminder before the appointment" hint="Clients reply YES to confirm. A short reminder also goes 2 hours before.">
+              <Num value={b.reminderHoursBefore} onChange={(e) => edit(setB, b)('reminderHoursBefore', e.target.value)} min={2} max={72} width="!w-24" after="hours" />
+            </Row>
+          </Card>
+        )}
+
+        <Card title="Bills">
+          <Row label="Invoice and points" hint="Right after billing, with the invoice PDF">{on('invoiceReceipt')}</Row>
+        </Card>
+
+        <Card title="After a visit">
           <Row label="Aftercare guide" hint="Right after the session">{on('aftercare')}</Row>
-          <Row label="Healing check-in">{form.healingCheckIn && days('healingCheckInDays')}{on('healingCheckIn')}</Row>
-          <Row label="Google review request" hint={form.reviewRequest && !form.reviewLink ? 'Add the review link below, or nothing is sent' : undefined}>{form.reviewRequest && days('reviewRequestDays')}{on('reviewRequest')}</Row>
-          {form.reviewRequest && (
+          <Row label="Healing check-in">{m.healingCheckIn && days('healingCheckInDays')}{on('healingCheckIn')}</Row>
+          <Row label="Google review request" hint={m.reviewRequest && !m.reviewLink ? 'Add the review link below, or nothing is sent' : undefined}>{m.reviewRequest && days('reviewRequestDays')}{on('reviewRequest')}</Row>
+          {m.reviewRequest && (
             <Row label="Google review link">
-              <Input className="!w-72 !py-1.5" value={form.reviewLink || ''} onChange={(e) => { setSaved(false); setForm({ ...form, reviewLink: e.target.value }); }} placeholder="https://g.page/r/…/review" />
+              <Input className="!w-72 !py-1.5" value={m.reviewLink || ''} onChange={(e) => em('reviewLink', e.target.value)} placeholder="https://g.page/r/…/review" />
             </Row>
           )}
-          <Row label="PMU touch-up reminder">{form.pmuTouchUp && days('pmuTouchUpDays')}{on('pmuTouchUp')}</Row>
-          <Row label="Piercing downsize reminder">{form.piercingDownsize && days('piercingDownsizeDays')}{on('piercingDownsize')}</Row>
+          <Row label="PMU touch-up reminder">{m.pmuTouchUp && days('pmuTouchUpDays')}{on('pmuTouchUp')}</Row>
+          <Row label="Piercing downsize reminder">{m.piercingDownsize && days('piercingDownsizeDays')}{on('piercingDownsize')}</Row>
+        </Card>
+
+        <Card title="Offers and loyalty">
+          {ret && (
+            <Row label="Follow-up offers without asking me" hint="Win-back and PMU refresh to clients who haven't been back. Off: you approve each one in Follow-ups.">
+              <Toggle label="autoSend" checked={!!ret.autoSend} onChange={(v) => edit(setRet, ret)('autoSend', v)} />
+            </Row>
+          )}
           <Row label="Points about to expire" hint="30 days before">{on('pointsExpiring')}</Row>
         </Card>
+
+        {(digest || payroll) && (
+          <Card title="To you and staff">
+            {digest && (
+              <>
+                <Row label="Morning summary" hint="Yesterday's takings, today's appointments and what needs you">
+                  <Toggle label="digest" checked={!!digest.enabled} onChange={(v) => edit(setDigest, digest)('enabled', v)} />
+                </Row>
+                {digest.enabled && (
+                  <>
+                    <Row label="Your WhatsApp number"><PhoneInput className="w-72" value={digest.phone || ''} onChange={(v) => edit(setDigest, digest)('phone', v)} /></Row>
+                    <Row label="Send at">
+                      <Select className="!w-28 !py-1.5" value={digest.sendHour} onChange={(e) => edit(setDigest, digest)('sendHour', e.target.value)} aria-label="Summary time">
+                        {[6, 7, 8, 9, 10, 11].map((h) => <option key={h} value={h}>{h}:00 am</option>)}
+                      </Select>
+                    </Row>
+                    <Row label="Add a short AI-written note"><Toggle label="aiHighlights" checked={!!digest.aiHighlights} onChange={(v) => edit(setDigest, digest)('aiHighlights', v)} /></Row>
+                    <Row label="Today's summary"><Button type="button" variant="secondary" onClick={sendSummaryNow}>Send now</Button></Row>
+                  </>
+                )}
+              </>
+            )}
+            {payroll && (
+              <Row label="Payslips" hint="Sent when you finalise the month's payroll; you can still untick a person there">
+                <Toggle label="payslips" checked={!!payroll.defaultSendPayslip} onChange={(v) => edit(setPayroll, payroll)('defaultSendPayslip', v)} />
+              </Row>
+            )}
+          </Card>
+        )}
+
         <Card title="Quiet hours" hint="Reminders and offers wait until morning. Bills and aftercare still go out straight away.">
           <Row label="No messages between">
-            <Select className="!w-28 !py-1.5" value={form.quietStartHour} onChange={(e) => { setSaved(false); setForm({ ...form, quietStartHour: e.target.value }); }} aria-label="Quiet from">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
+            <Select className="!w-28 !py-1.5" value={m.quietStartHour} onChange={(e) => em('quietStartHour', e.target.value)} aria-label="Quiet from">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
             <span className="text-sm text-white/60">and</span>
-            <Select className="!w-28 !py-1.5" value={form.quietEndHour} onChange={(e) => { setSaved(false); setForm({ ...form, quietEndHour: e.target.value }); }} aria-label="Quiet until">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
+            <Select className="!w-28 !py-1.5" value={m.quietEndHour} onChange={(e) => em('quietEndHour', e.target.value)} aria-label="Quiet until">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
           </Row>
         </Card>
-        <div className="flex justify-end"><Button type="submit">Save message settings</Button></div>
+        <div className="flex justify-end"><Button type="submit" busy={busy}>Save WhatsApp settings</Button></div>
       </form>
     </Panel>
   );
@@ -925,40 +1007,6 @@ function AssistantSettings() {
   );
 }
 
-function SummarySettings() {
-  const [s, setS] = useState(null);
-  const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
-  useEffect(() => { api.get('/agents/digest/settings').then(setS).catch(setError); }, []);
-  if (!s) return <ErrorBox error={error} />;
-  const save = async (e) => {
-    e.preventDefault();
-    try {
-      setS(await api.put('/agents/digest/settings', { enabled: s.enabled, sendHour: Number(s.sendHour), aiHighlights: s.aiHighlights, ...(s.phone ? { phone: s.phone } : {}) }));
-      setNotice('Saved.');
-    } catch (err) { setError(err); }
-  };
-  const sendNow = async () => {
-    try { await api.post('/agents/digest/send-now'); setNotice(s.phone ? 'Summary sent to WhatsApp.' : 'Summary updated. Add your number to get it on WhatsApp.'); } catch (err) { setError(err); }
-  };
-  return (
-    <Panel title="Morning summary">
-      <form onSubmit={save} className="space-y-3">
-        <ErrorBox error={error} />
-        {notice && <Notice>{notice}</Notice>}
-        <p className="text-sm text-white/60">Every morning: yesterday's takings, today's appointments, and what needs you (unconfirmed bookings, chats, consent reviews, orders to approve, expiring stock, payroll). It also appears at the top of the Dashboard.</p>
-        <div className="flex flex-wrap gap-4 items-end">
-          <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} /> Send it</label>
-          <Label label="Your WhatsApp number"><PhoneInput className="w-80" value={s.phone || ''} onChange={(v) => setS({ ...s, phone: v })} /></Label>
-          <Label label="At (India time)"><Select className="!w-28" value={s.sendHour} onChange={(e) => setS({ ...s, sendHour: e.target.value })}>{[6, 7, 8, 9, 10, 11].map((h) => <option key={h} value={h}>{h}:00 am</option>)}</Select></Label>
-          <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.aiHighlights} onChange={(e) => setS({ ...s, aiHighlights: e.target.checked })} /> Add a short AI-written note</label>
-        </div>
-        <div className="flex gap-2"><Button type="submit">Save</Button><Button variant="secondary" onClick={sendNow}>Send today's summary now</Button></div>
-      </form>
-    </Panel>
-  );
-}
-
 function FollowUpSettings() {
   const [s, setS] = useState(null);
   const [error, setError] = useState(null);
@@ -968,8 +1016,8 @@ function FollowUpSettings() {
   const save = async (e) => {
     e.preventDefault();
     try {
-      const { enabled, autoSend, lapsedDays, pmuRefreshMonths, callList, minGapDays } = s;
-      setS(await api.put('/retention/settings', { enabled, autoSend, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
+      const { enabled, lapsedDays, pmuRefreshMonths, callList, minGapDays } = s;
+      setS(await api.put('/retention/settings', { enabled, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
       setNotice('Saved.');
     } catch (err) { setError(err); }
   };
@@ -986,9 +1034,8 @@ function FollowUpSettings() {
           <Row label="PMU colour refresh after">{num('pmuRefreshMonths', { after: 'months', min: 6, max: 24 })}</Row>
           <Row label="Gap between offers to one client">{num('minGapDays', { after: 'days', min: 7, max: 180 })}</Row>
           <Row label="Suggest calls" hint="For clients without WhatsApp consent">{on('callList')}</Row>
-          <Row label="Send offers without asking me" hint="Off: you approve each message in Follow-ups">{on('autoSend')}</Row>
         </Card>
-        <p className="text-sm text-white/50">Birthday messages are now in <b className="text-white/80">Promotions</b>, with your other WhatsApp offers.</p>
+        <p className="text-sm text-white/50">Whether offers go out without asking you is under <b className="text-white/80">WhatsApp messages</b>. Birthday messages are in <b className="text-white/80">Promotions</b>.</p>
         <div className="flex justify-end"><Button type="submit">Save follow-up settings</Button></div>
       </form>
     </Panel>

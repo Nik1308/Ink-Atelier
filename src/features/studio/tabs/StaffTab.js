@@ -565,7 +565,7 @@ function PayrollSettings() {
   const save = async () => {
     try {
       await api.put('/staff/payroll/settings', {
-        draftDay: Number(s.draftDay), defaultSendPayslip: s.defaultSendPayslip,
+        draftDay: Number(s.draftDay),
         // The studio makes no statutory deductions (PF, ESI, professional tax, TDS): keep them all off.
         deductions: s.deductions.map((d) => ({ ...d, enabled: false, value: Number(d.value), cap: d.cap === '' || d.cap == null ? null : Number(d.cap) })),
       });
@@ -579,7 +579,7 @@ function PayrollSettings() {
         {saved && <Notice>Saved. Recalculate any draft to apply.</Notice>}
         <div className="flex flex-wrap gap-4 items-end">
           <Label label="Prepare the draft on day"><Input className="w-24" type="number" min="1" max="28" value={s.draftDay} onChange={(e) => setS({ ...s, draftDay: e.target.value })} /></Label>
-          <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.defaultSendPayslip} onChange={(e) => setS({ ...s, defaultSendPayslip: e.target.checked })} /> Send payslips on WhatsApp by default</label>
+          <p className="text-sm text-white/50 pb-2">Payslips on WhatsApp: Settings → WhatsApp messages.</p>
         </div>
         <Button onClick={save}>Save payroll settings</Button>
       </div>

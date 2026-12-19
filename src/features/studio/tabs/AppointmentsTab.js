@@ -368,8 +368,8 @@ function BookingRules({ settings, onSaved, onError }) {
   const num = (k) => (e) => setS({ ...s, [k]: e.target.value });
   const save = () => api.put('/booking/settings', {
     slotStepMinutes: Number(s.slotStepMinutes), minNoticeMinutes: Number(s.minNoticeMinutes), maxDaysAhead: Number(s.maxDaysAhead),
-    holdMinutes: Number(s.holdMinutes), bufferMinutes: Number(s.bufferMinutes), reminderHoursBefore: Number(s.reminderHoursBefore),
-    noShowAdvanceThreshold: Number(s.noShowAdvanceThreshold), sendConsentLink: s.sendConsentLink,
+    holdMinutes: Number(s.holdMinutes), bufferMinutes: Number(s.bufferMinutes),
+    noShowAdvanceThreshold: Number(s.noShowAdvanceThreshold),
   }).then(onSaved).catch(onError);
   return (
     <div className="space-y-2">
@@ -379,11 +379,10 @@ function BookingRules({ settings, onSaved, onError }) {
         <Label label="Clean-up after each (min)"><Input type="number" min="0" value={s.bufferMinutes} onChange={num('bufferMinutes')} /></Label>
         <Label label="Minimum notice (min)"><Input type="number" min="0" value={s.minNoticeMinutes} onChange={num('minNoticeMinutes')} /></Label>
         <Label label="Book up to (days ahead)"><Input type="number" min="1" value={s.maxDaysAhead} onChange={num('maxDaysAhead')} /></Label>
-        <Label label="Reminder (hours before)"><Input type="number" min="2" value={s.reminderHoursBefore} onChange={num('reminderHoursBefore')} /></Label>
         <Label label="Advance needed after no-shows"><Input type="number" min="1" value={s.noShowAdvanceThreshold} onChange={num('noShowAdvanceThreshold')} /></Label>
         <Label label="Chatbot hold (min)"><Input type="number" min="5" value={s.holdMinutes} onChange={num('holdMinutes')} /></Label>
-        <label className="flex items-center gap-2 text-sm pt-6"><input type="checkbox" checked={s.sendConsentLink} onChange={(e) => setS({ ...s, sendConsentLink: e.target.checked })} /> Send consent form link with booking</label>
       </div>
+      <p className="text-xs text-white/50">Booking confirmations, the consent form link and reminders: Settings → WhatsApp messages.</p>
       <Button variant="secondary" onClick={save}>Save rules</Button>
     </div>
   );
