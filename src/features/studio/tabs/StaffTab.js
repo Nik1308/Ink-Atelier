@@ -546,7 +546,7 @@ function Run({ id, onChanged }) {
         { key: 'fixed', label: 'Fixed', right: true, render: (r) => rupees(r.fixed) },
         { key: 'leave', label: 'Unpaid leave', right: true, render: (r) => (Number(r.unpaidLeaveCut) ? `−${rupees(r.unpaidLeaveCut)}` : '') },
         { key: 'bonus', label: 'Bonus', right: true, render: (r) => (isDraft ? <Input className="w-28 text-right" type="number" min="0" defaultValue={Number(r.bonus) || ''} onBlur={(e) => Number(e.target.value || 0) !== Number(r.bonus) && update(r.id, { bonus: Number(e.target.value || 0) })} /> : rupees(r.bonus)) },
-        { key: 'ded', label: 'Deductions', right: true, render: (r) => <span title={(r.deductions || []).map((d) => `${d.name}: ${d.amount}`).join('\n')}>{rupees((r.deductions || []).reduce((s, d) => s + d.amount, 0) + Number(r.otherDeduction))}</span> },
+        { key: 'adv', label: 'Advance repaid', right: true, render: (r) => (Number(r.advanceRecovery) ? `−${rupees(r.advanceRecovery)}` : '') },
         { key: 'net', label: 'Net pay', right: true, render: (r) => <strong>{rupees(r.netPay)}</strong> },
         { key: 'send', label: 'WhatsApp', render: (r) => (isDraft ? <input type="checkbox" aria-label={`Send payslip to ${r.employee.name}`} checked={r.sendPayslip} onChange={(e) => update(r.id, { sendPayslip: e.target.checked })} /> : r.sendPayslip ? (r.sentAt ? 'Sent' : 'Yes') : 'No') },
         { key: 'pdf', label: '', render: (r) => <Button variant="secondary" onClick={() => openSignedLink(`/staff/payroll/payslips/${r.id}/pdf-link`).catch(setError)}>Payslip</Button> },
@@ -566,12 +566,12 @@ function PayrollSettings() {
     try {
       await api.put('/staff/payroll/settings', {
         draftDay: Number(s.draftDay), defaultSendPayslip: s.defaultSendPayslip,
-        deductions: s.deductions.map((d) => ({ ...d, value: Number(d.value), cap: d.cap === '' || d.cap == null ? null : Number(d.cap) })),
+        // The studio makes no statutory deductions (PF, ESI, professional tax, TDS): keep them all off.
+        deductions: s.deductions.map((d) => ({ ...d, enabled: false, value: Number(d.value), cap: d.cap === '' || d.cap == null ? null : Number(d.cap) })),
       });
       setSaved(true);
     } catch (e) { setError(e); }
   };
-  const setD = (i, patch) => { setSaved(false); setS({ ...s, deductions: s.deductions.map((d, j) => (j === i ? { ...d, ...patch } : d)) }); };
   return (
     <Panel title="Payroll settings">
       <div className="space-y-3">
@@ -581,15 +581,6 @@ function PayrollSettings() {
           <Label label="Prepare the draft on day"><Input className="w-24" type="number" min="1" max="28" value={s.draftDay} onChange={(e) => setS({ ...s, draftDay: e.target.value })} /></Label>
           <label className="flex items-center gap-2 text-sm pb-2"><input type="checkbox" checked={s.defaultSendPayslip} onChange={(e) => setS({ ...s, defaultSendPayslip: e.target.checked })} /> Send payslips on WhatsApp by default</label>
         </div>
-        <p className="text-sm text-white/60">Switch on only the deductions your accountant confirms. Percentages apply to fixed pay after unpaid leave.</p>
-        {s.deductions.map((d, i) => (
-          <div key={d.code} className="flex flex-wrap gap-2 items-center">
-            <label className="flex items-center gap-2 text-sm w-60"><input type="checkbox" checked={d.enabled} onChange={(e) => setD(i, { enabled: e.target.checked })} /> {d.name}</label>
-            <Input className="w-24" type="number" min="0" step="0.01" value={d.value} onChange={(e) => setD(i, { value: e.target.value })} aria-label={`${d.name} value`} />
-            <span className="text-sm text-white/60">{d.type === 'fixed' ? '₹ per month' : '% of fixed pay'}</span>
-            {d.type !== 'fixed' && <><span className="text-sm text-white/60">capped at ₹</span><Input className="w-24" type="number" min="0" value={d.cap ?? ''} onChange={(e) => setD(i, { cap: e.target.value })} aria-label={`${d.name} cap`} /></>}
-          </div>
-        ))}
         <Button onClick={save}>Save payroll settings</Button>
       </div>
     </Panel>
