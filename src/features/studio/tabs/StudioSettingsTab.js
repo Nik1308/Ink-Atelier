@@ -533,15 +533,19 @@ function Row({ label, hint, children }) {
 }
 
 /**
- * A small number box with its unit, e.g. [ 7 ] days or ₹ [ 2000 ]. The unit spaces and the box have fixed widths,
- * so boxes line up in one column down a card whatever the unit.
+ * A number box with its unit written inside it, e.g. [ 7      days ] or [ ₹ 2000 ]. Every box has the same width
+ * and sits at the right of its row, so boxes line up in one column down a card whatever the unit.
  */
 function Num({ value, onChange, before, after, step = 'any', min = 0, max, width, ...rest }) {
+  const unit = (side, text) => text && (
+    <span className={`pointer-events-none absolute inset-y-0 ${side} flex items-center text-sm text-white/45`}>{text}</span>
+  );
   return (
-    <span className="flex items-center gap-1.5 text-sm text-white/70">
-      <span className="w-4 text-right">{before}</span>
-      <Input className="!w-28 !py-1.5 text-right" type="number" min={min} max={max} step={step} value={value} onChange={onChange} {...rest} />
-      <span className="w-20">{after}</span>
+    <span className="relative inline-block w-40">
+      {unit('left-3', before)}
+      <Input className="!w-full !py-1.5" type="number" min={min} max={max} step={step} value={value} onChange={onChange}
+        style={{ paddingLeft: before ? '1.75rem' : undefined, paddingRight: after ? `calc(${String(after).length}ch + 1.25rem)` : undefined }} {...rest} />
+      {unit('right-3', after)}
     </span>
   );
 }
