@@ -787,11 +787,11 @@ function WhatsAppSettings() {
         )}
 
         <Card title="Bills">
-          <Row label={words('Thank-you message with invoice', ['visit_thanks', 'invoice_receipt'])} hint="Right after billing: thank you, the invoice PDF and, after a tattoo or piercing, the aftercare guide">{on('invoiceReceipt')}</Row>
+          <Row label={words('Thank-you message with invoice', ['visit_thanks', 'invoice_receipt'])} hint="Right after billing: thank you, the invoice PDF and, after a tattoo, piercing or PMU, the aftercare guide">{on('invoiceReceipt')}</Row>
         </Card>
 
         <Card title="After a visit">
-          <Row label={words('Aftercare guide', ['visit_thanks', 'aftercare_tattoo', 'aftercare_piercing', 'aftercare_pmu'])} hint="Tattoo and piercing: inside the thank-you message. PMU, or with the thank-you off: sent on its own.">{on('aftercare')}</Row>
+          <Row label={words('Aftercare guide', ['visit_thanks', 'aftercare_tattoo', 'aftercare_piercing', 'aftercare_pmu'])} hint="Inside the thank-you message; sent on its own only when that is off.">{on('aftercare')}</Row>
           <Row label={words('Healing check-in', ['healing_checkin'])}>{m.healingCheckIn && days('healingCheckInDays')}{on('healingCheckIn')}</Row>
           <Row label={words('Google review request', ['review_request'])} hint={m.reviewRequest && !m.reviewLink ? 'Add the review link below, or nothing is sent' : undefined}>{m.reviewRequest && days('reviewRequestDays')}{on('reviewRequest')}</Row>
           {m.reviewRequest && (
@@ -868,11 +868,11 @@ const TEMPLATE_TITLE = {
 };
 /** When each message goes out, where one setting has more than one message (each client gets only one of them). */
 const TEMPLATE_WHEN = {
-  visit_thanks: 'Sent after a bill with a tattoo or piercing.',
-  invoice_receipt: 'Sent instead when the bill has no tattoo or piercing: PMU only, jewellery or products, a downsize.',
+  visit_thanks: 'Sent after a bill with a tattoo, piercing or PMU.',
+  invoice_receipt: 'Sent instead when the bill has no tattoo, piercing or PMU: jewellery or products, a downsize.',
   aftercare_tattoo: 'Sent on its own only when the thank-you message is switched off.',
   aftercare_piercing: 'Sent on its own when the thank-you message is off, or when a tattoo was on the same bill (the thank-you covers the tattoo).',
-  aftercare_pmu: 'Sent after PMU (there is no PMU guide to link in the thank-you yet).',
+  aftercare_pmu: 'Sent on its own when the thank-you message is off, or when a tattoo or piercing was on the same bill.',
   appointment_reminder: 'Sent the day before (the hours you set). Clients reply YES to confirm.',
   appointment_reminder_soon: 'Sent 2 hours before.',
   winback: 'To clients not seen for a while.',

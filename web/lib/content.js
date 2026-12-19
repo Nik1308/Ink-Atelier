@@ -205,7 +205,7 @@ export const AFTERCARE = {
   pmu: {
     title: 'Permanent makeup aftercare',
     answer: 'Keep new brows or lips clean and dry, apply the recommended balm sparingly, and avoid makeup, sweating, sun and water on the area for about 7 to 10 days.',
-    pdf: null,
+    pdf: '/aftercare/pmu-aftercare.pdf',
     steps: [
       ['First days', 'Gently blot with clean tissue if there is fluid. Apply a thin layer of balm as shown.'],
       ['Days 1 to 10', 'No makeup, facials, steam, swimming or heavy exercise on the area. Do not pick at flakes.'],
