@@ -5,7 +5,7 @@ import { api, day, openSignedLink, rupees, todayIndia } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Stat, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 
-const ROLES = { artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
+const ROLES = { owner: 'Studio owner', artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
 const rolesOf = (p) => (p.roles?.length ? p.roles : [p.role]);
 const roleNames = (p) => rolesOf(p).map((r) => ROLES[r] || r).join(', ');
 
@@ -46,8 +46,8 @@ export default function StaffTab() {
             { key: 'name', label: 'Name', render: (r) => <>{r.name}{r.status !== 'active' && <span className="ml-2"><Badge tone={r.status === 'left' ? 'neutral' : 'warn'}>{r.status}</Badge></span>}</> },
             { key: 'role', label: 'Roles', render: (r) => roleNames(r) },
             { key: 'joined', label: 'Joined', render: (r) => day(r.joinedOn) },
-            { key: 'pay', label: 'Fixed pay', right: true, render: (r) => (r.compensations?.[0] ? rupees(r.compensations[0].fixedMonthly) : '') },
-            { key: 'bank', label: 'Bank', render: (r) => r.bankSummary || <Badge tone="warn">Missing</Badge> },
+            { key: 'pay', label: 'Fixed pay', right: true, render: (r) => (rolesOf(r).includes('owner') ? <span className="text-white/50 text-sm">Not on payroll</span> : r.compensations?.[0] ? rupees(r.compensations[0].fixedMonthly) : '') },
+            { key: 'bank', label: 'Bank', render: (r) => r.bankSummary || (rolesOf(r).includes('owner') ? '' : <Badge tone="warn">Missing</Badge>) },
           ]}
         />
       </Panel>
