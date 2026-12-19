@@ -4,19 +4,57 @@ import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Pa
 import PhoneInput from '../components/PhoneInput';
 
 /** Owner-only setup: studio details on invoices, tax rates, catalog, stock items, supplies per service, tablets. */
+/** Settings, one page at a time: pick a page on the left (a drop-down on phones). */
+const SETTINGS = [
+  { group: 'Studio', pages: [
+    { key: 'studio', label: 'Studio details', hint: 'Name, address, GSTIN, invoice numbers', render: () => <StudioDetails /> },
+    { key: 'tax', label: 'Tax rates', hint: 'GST rates used on bills', render: () => <TaxRates /> },
+    { key: 'services', label: 'Services you bill', hint: 'Tattoo, piercings, PMU and prices', render: () => <Catalog /> },
+  ] },
+  { group: 'Tablets', pages: [
+    { key: 'tablets', label: 'Studio tablets', hint: 'Consent-form tablets and the artist PIN', render: () => <div className="space-y-6"><Tablets /><StudioTabletPin /></div> },
+  ] },
+  { group: 'Clients', pages: [
+    { key: 'loyalty', label: 'Loyalty points', hint: 'Earning, value, bonuses, tiers', render: () => <LoyaltyRules /> },
+    { key: 'followups', label: 'Follow-ups', hint: 'Win-back, birthdays, offers', render: () => <FollowUpSettings /> },
+  ] },
+  { group: 'Messages', pages: [
+    { key: 'whatsapp', label: 'WhatsApp messages', hint: 'What is sent automatically, and when', render: () => <WhatsAppSettings /> },
+    { key: 'summary', label: 'Morning summary', hint: 'Your daily WhatsApp summary', render: () => <SummarySettings /> },
+    { key: 'assistant', label: 'Chat assistant', hint: 'What the website assistant knows', render: () => <AssistantSettings /> },
+  ] },
+];
+const ALL_PAGES = SETTINGS.flatMap((g) => g.pages);
+const STORE = 'ia.settings.page';
+
 export default function StudioSettingsTab() {
+  const [page, setPage] = useState(() => { try { return localStorage.getItem(STORE) || 'studio'; } catch { return 'studio'; } });
+  const current = ALL_PAGES.find((x) => x.key === page) || ALL_PAGES[0];
+  const pick = (k) => { setPage(k); try { localStorage.setItem(STORE, k); } catch { /* private mode */ } };
   return (
-    <div className="space-y-6">
-      <StudioDetails />
-      <TaxRates />
-      <Catalog />
-      <Tablets />
-      <StudioTabletPin />
-      <LoyaltyRules />
-      <WhatsAppSettings />
-      <AssistantSettings />
-      <SummarySettings />
-      <FollowUpSettings />
+    <div className="grid lg:grid-cols-[15rem_minmax(0,1fr)] gap-6 items-start">
+      <nav aria-label="Settings" className="hidden lg:block sticky top-4 rounded-2xl border border-white/15 bg-black/55 backdrop-blur-lg p-3 text-white">
+        {SETTINGS.map((g) => (
+          <div key={g.group} className="mb-3 last:mb-0">
+            <div className="px-2 pb-1 text-[11px] uppercase tracking-wider text-white/40">{g.group}</div>
+            {g.pages.map((x) => (
+              <button key={x.key} type="button" aria-current={x.key === current.key ? 'page' : undefined} onClick={() => pick(x.key)}
+                className={`w-full text-left rounded-lg px-2 py-1.5 ${x.key === current.key ? 'bg-white/15' : 'hover:bg-white/5'}`}>
+                <div className={`text-sm ${x.key === current.key ? 'font-semibold' : ''}`}>{x.label}</div>
+                <div className="text-xs text-white/45 leading-snug">{x.hint}</div>
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="space-y-4 min-w-0">
+        <div className="lg:hidden">
+          <Select value={current.key} onChange={(e) => pick(e.target.value)} aria-label="Settings page">
+            {SETTINGS.map((g) => <optgroup key={g.group} label={g.group}>{g.pages.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</optgroup>)}
+          </Select>
+        </div>
+        {current.render()}
+      </div>
     </div>
   );
 }
@@ -456,6 +494,49 @@ function Tablets() {
   );
 }
 
+// ── Settings building blocks: a titled card of rows; each row = what it is (left) and its control (right) ──
+
+function Card({ title, hint, children, right }) {
+  return (
+    <section className="rounded-xl border border-white/10">
+      <div className="flex items-start justify-between gap-3 px-4 pt-3 pb-2">
+        <div><h3 className="font-semibold">{title}</h3>{hint && <p className="text-xs text-white/50 mt-0.5">{hint}</p>}</div>
+        {right}
+      </div>
+      <div className="divide-y divide-white/10">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, hint, children }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
+      <div className="min-w-0 flex-1 basis-56"><div className="text-sm">{label}</div>{hint && <div className="text-xs text-white/45">{hint}</div>}</div>
+      <div className="flex items-center gap-2 shrink-0">{children}</div>
+    </div>
+  );
+}
+
+/** A small number box with its unit, e.g. [ 7 ] days or ₹ [ 2000 ]. */
+function Num({ value, onChange, before, after, step = 'any', min = 0, max, width = '!w-24', ...rest }) {
+  return (
+    <span className="flex items-center gap-1.5 text-sm text-white/70">
+      {before}<Input className={`${width} !py-1.5 text-right`} type="number" min={min} max={max} step={step} value={value} onChange={onChange} {...rest} />{after}
+    </span>
+  );
+}
+
+function Toggle({ checked, onChange, label }) {
+  return (
+    <button type="button" role="switch" aria-checked={!!checked} aria-label={label} onClick={() => onChange(!checked)}
+      className={`relative w-10 h-6 rounded-full transition-colors ${checked ? 'bg-emerald-500' : 'bg-white/20'}`}>
+      <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${checked ? 'translate-x-4' : ''}`} />
+    </button>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, h) => [h, `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'am' : 'pm'}`]);
+
 function LoyaltyRules() {
   const [form, setForm] = useState(null);
   const [error, setError] = useState(null);
@@ -479,54 +560,46 @@ function LoyaltyRules() {
       setSaved(true);
     } catch (err) { setError(err); }
   };
-  const field = (k, label, hint) => <Label label={label} hint={hint}><Input type="number" min="0" step="any" value={form[k]} onChange={num(k)} /></Label>;
+  const n = (k, props = {}) => <Num value={form[k]} onChange={num(k)} {...props} />;
+  const pct = Number(form.earnPercent) || 0; const val = Number(form.pointValue) || 0;
+  const pts = val > 0 ? Math.floor((1000 * pct) / 100 / val) : 0;
+  const setTier = (i, patch) => { setSaved(false); setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, ...patch } : x)) }); };
   return (
-    <Panel title="Loyalty rules">
+    <Panel title="Loyalty points" actions={<span className="flex items-center gap-2 text-sm">{form.enabled ? 'On' : 'Off'}<Toggle label="Loyalty points on" checked={form.enabled} onChange={(v) => { setSaved(false); setForm({ ...form, enabled: v }); }} /></span>}>
       <form onSubmit={save} className="space-y-4">
         <ErrorBox error={error} />
         {saved && <Notice>Saved. New rules apply to bills from now on.</Notice>}
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} /> Loyalty points switched on</label>
-        {(() => {
-          // A worked example so the two settings read clearly together.
-          const pct = Number(form.earnPercent) || 0; const val = Number(form.pointValue) || 0;
-          const pts = val > 0 ? Math.floor((1000 * pct) / 100 / val) : 0;
-          return (
-            <div className="grid md:grid-cols-4 gap-3 items-start">
-              <Label label="Clients earn (% of the bill before tax)" hint="e.g. 5 = 5% back"><Input type="number" min="0" max="50" step="0.5" value={form.earnPercent} onChange={num('earnPercent')} /></Label>
-              <Label label="1 point is worth ₹" hint="What a point takes off a bill"><Input type="number" min="0.01" step="0.01" value={form.pointValue} onChange={num('pointValue')} /></Label>
-              <p className="md:col-span-2 text-sm text-white/70 md:pt-7">
-                A ₹1,000 bill earns <b>{pts} points</b>, worth <b>₹{Math.round(pts * val * 100) / 100}</b> on a later bill (before tier and birthday multipliers).
-                Bonuses and the minimum below are in points.
-              </p>
+        <Card title="Earning" hint={`Example: a ₹1,000 bill earns ${pts} points, worth ₹${Math.round(pts * val * 100) / 100} on a later bill.`}>
+          <Row label="Clients earn" hint="Of the bill before tax">{n('earnPercent', { after: '%', step: '0.5', max: 50 })}</Row>
+          <Row label="1 point is worth" hint="What a point takes off a bill">{n('pointValue', { before: '₹', step: '0.01', min: 0.01 })}</Row>
+          <Row label="Birthday month" hint="Points multiplied during their birthday month">{n('birthdayMultiplier', { after: '× points', step: '0.25', min: 1 })}</Row>
+        </Card>
+        <Card title="Using points">
+          <Row label="Usable after" hint="Covers the refund window">{n('pendingDays', { after: 'days' })}</Row>
+          <Row label="Points expire after">{n('expiryMonths', { after: 'months' })}</Row>
+          <Row label="Smallest amount used at once">{n('redeemMinPoints', { after: 'points' })}</Row>
+          <Row label="Most of a bill paid with points" hint="Of the bill before tax">{n('redeemMaxPctOfBill', { after: '%', max: 100 })}</Row>
+        </Card>
+        <Card title="Bonus points">
+          <Row label="First visit">{n('firstVisitBonus', { after: 'points' })}</Row>
+          <Row label="Trying a new kind of service" hint="e.g. a tattoo client's first piercing">{n('newCategoryBonus', { after: 'points' })}</Row>
+        </Card>
+        <Card title="Referrals" hint="Both the friend and the client who referred them get the bonus">
+          <Row label="Bonus for each person">{n('referralBonus', { after: 'points' })}</Row>
+          <Row label="Friend's first bill must be at least">{n('referralMinBill', { before: '₹', width: '!w-28' })}</Row>
+          <Row label="Most referral rewards per client in a year">{n('referralYearlyCap', { after: 'a year' })}</Row>
+        </Card>
+        <Card title="Tiers" hint="Based on the last 12 months of spend before tax. Moving up is instant; moving down only at the yearly review, one tier at a time.">
+          <div className="hidden sm:grid grid-cols-3 gap-3 px-4 py-1.5 text-xs text-white/45"><span>Tier</span><span>From spend</span><span>Points</span></div>
+          {form.tiers.map((t, i) => (
+            <div key={t.key} className="grid grid-cols-3 gap-3 items-center px-4 py-2">
+              <Input className="!py-1.5" value={t.name} onChange={(e) => setTier(i, { name: e.target.value })} aria-label="Tier name" />
+              {i === 0 ? <span className="text-sm text-white/50">Everyone</span> : <Num before="₹" width="!w-28" value={t.minSpend} onChange={(e) => setTier(i, { minSpend: e.target.value })} aria-label={`${t.name} starts at`} />}
+              <Num after="×" step="0.05" min={1} width="!w-20" value={t.multiplier} onChange={(e) => setTier(i, { multiplier: e.target.value })} aria-label={`${t.name} multiplier`} />
             </div>
-          );
-        })()}
-        <div className="grid md:grid-cols-4 gap-3">
-          {field('birthdayMultiplier', 'Birthday month multiplier')}
-          {field('pendingDays', 'Days before points can be used', 'Covers the refund window')}
-          {field('expiryMonths', 'Points expire after (months)')}
-          {field('firstVisitBonus', 'First visit bonus')}
-          {field('newCategoryBonus', 'Bonus for trying a new service')}
-          {field('referralBonus', 'Referral bonus (each person)')}
-          {field('referralMinBill', 'Referral needs a first bill of ₹')}
-          {field('referralYearlyCap', 'Referral rewards per person per year')}
-          {field('redeemMinPoints', 'Minimum points per use')}
-          {field('redeemMaxPctOfBill', 'Max % of a bill (before tax) paid with points')}
-        </div>
-        <div>
-          <h3 className="font-semibold mb-2">Tiers (based on the last 12 months of spend before tax)</h3>
-          <div className="space-y-2">
-            {form.tiers.map((t, i) => (
-              <div key={t.key} className="grid grid-cols-3 gap-2 max-w-xl">
-                <Input value={t.name} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
-                <Input type="number" min="0" disabled={i === 0} value={t.minSpend} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, minSpend: e.target.value } : x)) })} aria-label={`${t.name} starts at`} />
-                <Input type="number" min="1" step="0.05" value={t.multiplier} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, multiplier: e.target.value } : x)) })} aria-label={`${t.name} multiplier`} />
-              </div>
-            ))}
-            <p className="text-xs text-white/50">Name · spend from ₹ · points multiplier. Moving up happens straight away; moving down only at the yearly review, one tier at a time.</p>
-          </div>
-        </div>
-        <Button type="submit">Save loyalty rules</Button>
+          ))}
+        </Card>
+        <div className="flex justify-end"><Button type="submit">Save loyalty rules</Button></div>
       </form>
     </Panel>
   );
@@ -542,7 +615,6 @@ function WhatsAppSettings() {
     api.get('/messaging/templates').then(setTemplates).catch(() => setTemplates([]));
   }, []);
   if (!form) return <ErrorBox error={error} />;
-  const toggle = (k) => (e) => { setSaved(false); setForm({ ...form, [k]: e.target.checked }); };
   const save = async (e) => {
     e.preventDefault();
     setError(null);
@@ -558,48 +630,50 @@ function WhatsAppSettings() {
       setSaved(true);
     } catch (err) { setError(err); }
   };
-  const row = (k, label, daysKey) => (
-    <div className="flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2 text-sm min-w-[260px]"><input type="checkbox" checked={!!form[k]} onChange={toggle(k)} /> {label}</label>
-      {daysKey && <span className="flex items-center gap-2 text-sm text-white/70">after <Input className="w-20" type="number" min="1" value={form[daysKey]} onChange={(e) => setForm({ ...form, [daysKey]: e.target.value })} /> days</span>}
-    </div>
-  );
+  const on = (k) => <Toggle label={k} checked={!!form[k]} onChange={(v) => { setSaved(false); setForm({ ...form, [k]: v }); }} />;
+  const days = (k) => <Num value={form[k]} onChange={(e) => { setSaved(false); setForm({ ...form, [k]: e.target.value }); }} min={1} width="!w-20" after="days after" />;
   return (
-    <Panel title="Automatic WhatsApp messages">
-      <form onSubmit={save} className="space-y-3">
+    <Panel title="WhatsApp messages">
+      <form onSubmit={save} className="space-y-4">
         {form.testMode && (
           <div className="rounded-lg border border-amber-300/40 bg-amber-400/10 text-amber-100 px-4 py-3 text-sm">
-            Test mode: WhatsApp is not connected yet, so messages are recorded but not sent. Add the Meta keys on the server to go live.
+            Test mode: WhatsApp isn't connected yet, so messages are recorded but not sent.
           </div>
         )}
         <ErrorBox error={error} />
         {saved && <Notice>Saved.</Notice>}
-        <div className="rounded-lg border border-white/10 bg-white/5 p-3 space-y-2">
-          <Label label="Your usual WhatsApp number (where clients chat with you)" className="max-w-sm">
-            <Input value={form.chatNumber || ''} onChange={(e) => { setSaved(false); setForm({ ...form, chatNumber: e.target.value }); }} placeholder="+91 98450 12345" />
-          </Label>
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={!!form.sendOnly} onChange={toggle('sendOnly')} />
-            <span>The messaging number only sends. Messages point clients to the number above, and anyone who writes to the messaging number gets one automatic reply with it (the chat assistant doesn't answer there). YES to confirm an appointment and STOP still work.</span>
-          </label>
-        </div>
-        {row('invoiceReceipt', 'Invoice and points after billing')}
-        {row('aftercare', 'Aftercare guide after the session')}
-        {row('healingCheckIn', 'Healing check-in', 'healingCheckInDays')}
-        {row('reviewRequest', 'Google review request', 'reviewRequestDays')}
-        <Label label="Google review link" className="max-w-xl"><Input value={form.reviewLink || ''} onChange={(e) => setForm({ ...form, reviewLink: e.target.value })} placeholder="https://g.page/r/…/review" /></Label>
-        {row('pmuTouchUp', 'PMU touch-up reminder', 'pmuTouchUpDays')}
-        {row('piercingDownsize', 'Piercing downsize reminder', 'piercingDownsizeDays')}
-        {row('pointsExpiring', 'Points expiring reminder (30 days before)')}
-        <div className="flex flex-wrap items-center gap-2 text-sm text-white/70">
-          No reminders between <Input className="w-20" type="number" min="0" max="23" value={form.quietStartHour} onChange={(e) => setForm({ ...form, quietStartHour: e.target.value })} />:00 and
-          <Input className="w-20" type="number" min="0" max="23" value={form.quietEndHour} onChange={(e) => setForm({ ...form, quietEndHour: e.target.value })} />:00 (receipts and aftercare still go out)
-        </div>
-        <Button type="submit">Save message settings</Button>
+        <Card title="Your numbers">
+          <Row label="Usual WhatsApp number" hint="Where clients chat with you; messages link to it">
+            <Input className="!w-48 !py-1.5" value={form.chatNumber || ''} onChange={(e) => { setSaved(false); setForm({ ...form, chatNumber: e.target.value }); }} placeholder="+91 98450 12345" />
+          </Row>
+          <Row label="Messaging number only sends" hint="Anyone who writes to it gets one reply pointing to your usual number. YES and STOP still work.">{on('sendOnly')}</Row>
+        </Card>
+        <Card title="Sent automatically">
+          <Row label="Invoice and points" hint="Right after billing">{on('invoiceReceipt')}</Row>
+          <Row label="Aftercare guide" hint="Right after the session">{on('aftercare')}</Row>
+          <Row label="Healing check-in">{form.healingCheckIn && days('healingCheckInDays')}{on('healingCheckIn')}</Row>
+          <Row label="Google review request" hint={form.reviewRequest && !form.reviewLink ? 'Add the review link below, or nothing is sent' : undefined}>{form.reviewRequest && days('reviewRequestDays')}{on('reviewRequest')}</Row>
+          {form.reviewRequest && (
+            <Row label="Google review link">
+              <Input className="!w-72 !py-1.5" value={form.reviewLink || ''} onChange={(e) => { setSaved(false); setForm({ ...form, reviewLink: e.target.value }); }} placeholder="https://g.page/r/…/review" />
+            </Row>
+          )}
+          <Row label="PMU touch-up reminder">{form.pmuTouchUp && days('pmuTouchUpDays')}{on('pmuTouchUp')}</Row>
+          <Row label="Piercing downsize reminder">{form.piercingDownsize && days('piercingDownsizeDays')}{on('piercingDownsize')}</Row>
+          <Row label="Points about to expire" hint="30 days before">{on('pointsExpiring')}</Row>
+        </Card>
+        <Card title="Quiet hours" hint="Reminders and offers wait until morning. Bills and aftercare still go out straight away.">
+          <Row label="No messages between">
+            <Select className="!w-28 !py-1.5" value={form.quietStartHour} onChange={(e) => { setSaved(false); setForm({ ...form, quietStartHour: e.target.value }); }} aria-label="Quiet from">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
+            <span className="text-sm text-white/60">and</span>
+            <Select className="!w-28 !py-1.5" value={form.quietEndHour} onChange={(e) => { setSaved(false); setForm({ ...form, quietEndHour: e.target.value }); }} aria-label="Quiet until">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
+          </Row>
+        </Card>
+        <div className="flex justify-end"><Button type="submit">Save message settings</Button></div>
         {templates.length > 0 && (
-          <details className="text-sm">
+          <details className="text-sm rounded-xl border border-white/10 px-4 py-3">
             <summary className="cursor-pointer text-white/80">Templates to create in Meta WhatsApp Manager ({templates.length})</summary>
-            <ul className="mt-2 space-y-2">
+            <ul className="mt-3 space-y-2">
               {templates.map((t) => (
                 <li key={t.name} className="bg-black/30 rounded-lg p-3">
                   <div className="font-mono text-xs">{t.name} · {t.language} · {t.category}{t.header ? ' · document header' : ''}</div>
@@ -704,51 +778,47 @@ function FollowUpSettings() {
       setNotice('Saved.');
     } catch (err) { setError(err); }
   };
-  const check = (key, label) => (
-    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!s[key]} onChange={(e) => setS({ ...s, [key]: e.target.checked })} /> {label}</label>
-  );
+  const on = (key) => <Toggle label={key} checked={!!s[key]} onChange={(v) => setS({ ...s, [key]: v })} />;
+  const num = (key, props) => <Num value={s[key]} onChange={(e) => setS({ ...s, [key]: e.target.value })} {...props} />;
   return (
-    <Panel title="Client follow-ups">
-      <form onSubmit={save} className="space-y-3">
+    <Panel title="Follow-ups" actions={<span className="flex items-center gap-2 text-sm">{s.enabled ? 'On' : 'Off'}{on('enabled')}</span>}>
+      <form onSubmit={save} className="space-y-4">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
-        <p className="text-sm text-white/60">Every morning the Follow-ups tab lists clients worth getting back in touch with. Offer messages only go to clients who agreed to WhatsApp messages; everyone else is listed as a call.</p>
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          {check('enabled', 'Check every morning')}
-          {check('birthday', 'Birthday wishes')}
-          {s.birthday && check('birthdayAuto', 'Send birthday wishes automatically (WhatsApp)')}
-          {check('callList', 'Suggest calls')}
-          {check('autoSend', 'Send messages without asking me')}
-        </div>
-        <div className="flex flex-wrap gap-4">
-          <Label label="Not seen for (days)"><Input className="!w-28" type="number" min="60" max="720" value={s.lapsedDays} onChange={(e) => setS({ ...s, lapsedDays: e.target.value })} /></Label>
-          <Label label="PMU refresh after (months)"><Input className="!w-28" type="number" min="6" max="24" value={s.pmuRefreshMonths} onChange={(e) => setS({ ...s, pmuRefreshMonths: e.target.value })} /></Label>
-          <Label label="Days between offers to one client"><Input className="!w-28" type="number" min="7" max="180" value={s.minGapDays} onChange={(e) => setS({ ...s, minGapDays: e.target.value })} /></Label>
-        </div>
-        {s.birthday && s.birthdayAuto && (
-          <div className="rounded-xl border border-white/10 p-3 space-y-3">
-            <h3 className="font-semibold text-sm">Birthday message</h3>
-            <div className="flex flex-wrap gap-4 items-end">
-              <Label label="When to send">
-                <Select className="!w-56" value={s.birthdayDaysBefore ?? 0} onChange={(e) => setS({ ...s, birthdayDaysBefore: e.target.value })}>
+        <p className="text-sm text-white/60">Each morning the Follow-ups tab lists clients worth getting back in touch with. Offers only go to clients who agreed to WhatsApp; the rest are listed as calls.</p>
+        <Card title="Who to contact">
+          <Row label="Clients not seen for">{num('lapsedDays', { after: 'days', min: 60, max: 720 })}</Row>
+          <Row label="PMU colour refresh after">{num('pmuRefreshMonths', { after: 'months', min: 6, max: 24 })}</Row>
+          <Row label="Gap between offers to one client">{num('minGapDays', { after: 'days', min: 7, max: 180 })}</Row>
+          <Row label="Suggest calls" hint="For clients without WhatsApp consent">{on('callList')}</Row>
+          <Row label="Send offers without asking me" hint="Off: you approve each message in Follow-ups">{on('autoSend')}</Row>
+        </Card>
+        <Card title="Birthdays" right={on('birthday')}>
+          {s.birthday && <Row label="Send the birthday message automatically" hint="On WhatsApp, to clients who agreed">{on('birthdayAuto')}</Row>}
+          {s.birthday && s.birthdayAuto && (
+            <>
+              <Row label="When to send">
+                <Select className="!w-48 !py-1.5" value={s.birthdayDaysBefore ?? 0} onChange={(e) => setS({ ...s, birthdayDaysBefore: e.target.value })}>
                   <option value={0}>On the birthday</option>
                   {[1, 2, 3, 5, 7, 10, 14, 21, 30].map((d) => <option key={d} value={d}>{d} day{d === 1 ? '' : 's'} before</option>)}
                 </Select>
-              </Label>
-              <Label label="Birthday offer (optional)" className="flex-1 min-w-[16rem]" hint="Shown in the message. Apply the discount in Billing when they come in. Leave empty to mention the loyalty points bonus instead.">
-                <Input value={s.birthdayOffer || ''} maxLength={200} onChange={(e) => setS({ ...s, birthdayOffer: e.target.value.replace(/[\r\n]/g, ' ') })} placeholder="e.g. Enjoy 15% off any visit in your birthday month." />
-              </Label>
-            </div>
-            <p className="text-sm rounded-lg bg-white/5 px-3 py-2">
-              <span className="text-white/50 text-xs block">Preview</span>
-              {Number(s.birthdayDaysBefore) > 0 ? 'Hi Asha, your birthday is coming up! ' : 'Happy birthday Asha from all of us at Ink Atelier! '}
-              {(s.birthdayOffer || '').trim() || 'Visits in your birthday month earn bonus points.'} Reply here if you would like to book.
-            </p>
-          </div>
-        )}
-        <Button type="submit">Save</Button>
+              </Row>
+              <div className="px-4 py-3 space-y-2">
+                <Label label="Birthday offer (optional)" hint="Shown in the message; apply the discount when they come in. Empty: mentions bonus points instead.">
+                  <Input value={s.birthdayOffer || ''} maxLength={200} onChange={(e) => setS({ ...s, birthdayOffer: e.target.value.replace(/[\r\n]/g, ' ') })} placeholder="e.g. Enjoy 15% off any visit in your birthday month." />
+                </Label>
+                <p className="text-sm rounded-lg bg-white/5 px-3 py-2">
+                  <span className="text-white/50 text-xs block">Preview</span>
+                  {Number(s.birthdayDaysBefore) > 0 ? 'Hi Asha, your birthday is coming up! ' : 'Happy birthday Asha from all of us at Ink Atelier! '}
+                  {(s.birthdayOffer || '').trim() || 'Visits in your birthday month earn bonus points.'} To book, message us on WhatsApp at your usual number.
+                </p>
+              </div>
+            </>
+          )}
+          {!s.birthday && <p className="px-4 py-3 text-sm text-white/50">Birthday wishes are off.</p>}
+        </Card>
+        <div className="flex justify-end"><Button type="submit">Save follow-up settings</Button></div>
       </form>
     </Panel>
   );
 }
-
