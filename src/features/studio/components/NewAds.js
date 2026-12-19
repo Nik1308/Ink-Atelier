@@ -298,19 +298,21 @@ function Builder({ id, onClose, onChanged }) {
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">3. Review</h3>
+            <h3 className="font-semibold">3. Review <span className="font-normal text-white/50 text-sm">(optional)</span></h3>
             {!published && <Button busy={busy === 'review'} disabled={!d.mediaKey || busy === 'frames' || (!fromIg && !form.primaryText.trim())} onClick={review}>{d.review ? 'Review again' : 'Review with AI'}</Button>}
           </div>
-          <p className="text-xs text-white/45">Checks Meta's rules, the first seconds, format and text against what has worked for your ads. Each review costs about ₹10{d.reviewCount ? ` · ${d.reviewCount} so far, about ₹${Math.round(d.reviewCostCents * 0.85)}` : ''}.</p>
+          <p className="text-xs text-white/45">Recommended, not required. Checks Meta's rules, the first seconds, format and text against what has worked for your ads, and suggests a setup. Each review costs about ₹10{d.reviewCount ? ` · ${d.reviewCount} so far, about ₹${Math.round(d.reviewCostCents * 0.85)}` : ''}.</p>
           {busy === 'review' && <p className="text-sm text-white/60">Reviewing… this takes up to a minute.</p>}
           {d.review && <ReviewResult review={d.review} fromIg={fromIg} onUse={(c) => setForm({ ...form, primaryText: c.primaryText, headline: c.headline })} />}
         </section>
 
-        {!published && d.review && (
+        {!published && (fromIg || d.mediaKey) && (
           <section className="space-y-3">
             <h3 className="font-semibold">4. Publish to Meta</h3>
+            {!d.review && <p className="text-xs text-white/50">Not reviewed: the setup below starts from the recommended settings{d.service && d.service !== 'general' ? ` for ${d.service === 'pmu' ? 'permanent makeup' : d.service}` : ''}, or pick one of your saved setups.</p>}
             {!d.canPublish ? <p className="text-sm text-white/60">This is a copy of your data: it never publishes ads.</p>
-              : dirty ? <p className="text-sm text-amber-200">Save your changes (and review again) before publishing.</p>
+              : dirty ? <p className="text-sm text-amber-200">Save your changes before publishing{d.review ? ' (and review again if you changed a lot)' : ''}.</p>
+              : !fromIg && !form.primaryText.trim() ? <p className="text-sm text-amber-200">Write the ad text (step 2) before publishing.</p>
               : <AdPublish draft={d} setError={setError} onDone={(r) => { setD(r); setNotice(r.testMode ? 'Published in test mode (nothing sent to Meta).' : 'Published to Meta.'); onChanged(); }} />}
           </section>
         )}

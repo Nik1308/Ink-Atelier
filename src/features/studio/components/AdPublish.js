@@ -145,7 +145,7 @@ export default function AdPublish({ draft, onDone, setError }) {
           <div className="flex flex-wrap items-end gap-2">
             <Label label="Start from">
               <Select className="!w-72" value={from} onChange={(e) => choose(e.target.value)}>
-                <option value="review">Recommended by the review</option>
+                <option value="review">{draft.review ? 'Recommended by the review' : 'Recommended settings'}</option>
                 {data.presets.map((p) => <option key={p.id} value={String(p.id)}>Saved: {p.name}</option>)}
               </Select>
             </Label>
