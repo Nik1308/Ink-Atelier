@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, todayIndia } from '../api';
+import ClientSearch from '../components/ClientSearch';
 import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
 import { formatPhone, waDigits } from '../components/PhoneInput';
 import { OldConsentList } from '../components/OldConsentView';
@@ -229,12 +230,10 @@ function ProcedureRecord({ form, onSaved }) {
 }
 
 function SendLink() {
-  const [customers, setCustomers] = useState([]);
-  const [form, setForm] = useState({ type: 'tattoo', customerId: '', serviceDate: '', artistName: '' });
+  const [customer, setCustomer] = useState(null);
+  const [form, setForm] = useState({ type: 'tattoo', serviceDate: '', artistName: '' });
   const [link, setLink] = useState(null);
   const [error, setError] = useState(null);
-  useEffect(() => { api.get('/customer').then(setCustomers).catch(() => setCustomers([])); }, []);
-  const customer = customers.find((c) => String(c.id) === String(form.customerId));
 
   const create = async (e) => {
     e.preventDefault();
@@ -242,7 +241,7 @@ function SendLink() {
     try {
       setLink(await api.post('/consents/invites', {
         type: form.type,
-        ...(form.customerId ? { customerId: Number(form.customerId) } : {}),
+        ...(customer ? { customerId: customer.id } : {}),
         ...(form.serviceDate ? { serviceDate: form.serviceDate } : {}),
         ...(form.artistName ? { artistName: form.artistName } : {}),
       }));
@@ -259,10 +258,7 @@ function SendLink() {
         <div className="grid md:grid-cols-4 gap-3">
           <Label label="Form"><Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option value="tattoo">Tattoo</option><option value="piercing">Piercing</option><option value="pmu">Permanent makeup</option></Select></Label>
           <Label label="Client (optional)">
-            <Select value={form.customerId} onChange={(e) => setForm({ ...form, customerId: e.target.value })}>
-              <option value="">New client</option>
-              {customers.map((c) => <option key={c.id} value={c.id}>{c.name} · {formatPhone(c.phone)}</option>)}
-            </Select>
+            <ClientSearch value={customer} onChange={(c) => { setCustomer(c); setLink(null); }} noneLabel="Leave empty for a new client" />
           </Label>
           <Label label="Appointment date"><Input type="date" min={todayIndia()} value={form.serviceDate} onChange={(e) => setForm({ ...form, serviceDate: e.target.value })} /></Label>
           <Label label="Artist (optional)"><Input value={form.artistName} onChange={(e) => setForm({ ...form, artistName: e.target.value })} /></Label>
