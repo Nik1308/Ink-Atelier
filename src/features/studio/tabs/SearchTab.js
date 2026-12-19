@@ -23,11 +23,28 @@ export default function SearchTab() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [conn, setConn] = useState(null);
 
   const load = useCallback(async () => {
-    try { const [ov, st] = await Promise.all([api.get('/search/overview'), api.get('/search/settings')]); setO(ov); setS(st); } catch (e) { setError(e); }
+    try {
+      const [ov, st, c] = await Promise.all([api.get('/search/overview'), api.get('/search/settings'), api.get('/search/google')]);
+      setO(ov); setS(st); setConn(c);
+    } catch (e) { setError(e); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Back from Google's sign-in: say how it went and tidy the address bar.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('google') === 'connected') setNotice('Google Search Console connected. Press "Check now" to fetch the last 4 weeks.');
+    if (q.get('google_error')) setError(new Error(q.get('google_error')));
+    if (q.get('google') || q.get('google_error')) window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+  const connectGoogle = async () => {
+    setBusy('google'); setError(null);
+    try { const { url } = await api.get(`/search/google/connect?returnTo=${encodeURIComponent(window.location.origin + window.location.pathname)}`); window.location.href = url; } catch (e) { setError(e); setBusy(null); }
+  };
+  const disconnectGoogle = () => window.confirm('Disconnect Google Search Console? The Search numbers go back to sample data.')
+    && act('google-off', async () => { setConn(await api.post('/search/google/disconnect')); }, 'Disconnected.');
 
   const act = async (key, fn, msg) => {
     setBusy(key); setError(null); setNotice(null);
@@ -48,9 +65,19 @@ export default function SearchTab() {
   const pages = o.health ? o.health.results.length : 0;
   return (
     <div className="space-y-6">
-      {g.mode === 'test' && (
-        <div className="rounded-xl border border-amber-300/40 bg-amber-400/10 text-amber-100 p-4 text-sm">
-          <strong>Google numbers are sample data.</strong> Connect Google Search Console (go-live checklist) to see real searches. The website check and the AI answers below are real.
+      {conn && (
+        <div className="rounded-xl border border-white/15 bg-black/40 p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+          {conn.mode === 'none' ? (
+            <span><strong>Google Search Console isn't connected</strong>, so the Google numbers below are sample data. The website check and AI answers are real.</span>
+          ) : (
+            <span>Google Search Console: <strong>{conn.site}</strong>{conn.account ? <span className="text-white/60"> · signed in as {conn.account}</span> : <span className="text-white/60"> · service account</span>}</span>
+          )}
+          <span className="flex gap-2">
+            {conn.mode === 'google' && <Button variant="secondary" busy={busy === 'google-off'} onClick={disconnectGoogle}>Disconnect</Button>}
+            {conn.mode !== 'google' && (conn.canConnect
+              ? <Button busy={busy === 'google'} onClick={connectGoogle}>Connect Google</Button>
+              : <span className="text-white/50">Add the Google sign-in keys to the server first (go-live checklist)</span>)}
+          </span>
         </div>
       )}
       <ErrorBox error={error} />
