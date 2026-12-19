@@ -641,12 +641,10 @@ function LoyaltyRules() {
 
 function WhatsAppSettings() {
   const [form, setForm] = useState(null);
-  const [templates, setTemplates] = useState([]);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     api.get('/messaging/settings').then(setForm).catch(setError);
-    api.get('/messaging/templates').then(setTemplates).catch(() => setTemplates([]));
   }, []);
   if (!form) return <ErrorBox error={error} />;
   const save = async (e) => {
@@ -704,21 +702,69 @@ function WhatsAppSettings() {
           </Row>
         </Card>
         <div className="flex justify-end"><Button type="submit">Save message settings</Button></div>
-        {templates.length > 0 && (
-          <details className="text-sm rounded-xl border border-white/10 px-4 py-3">
-            <summary className="cursor-pointer text-white/80">Templates to create in Meta WhatsApp Manager ({templates.length})</summary>
-            <ul className="mt-3 space-y-2">
-              {templates.map((t) => (
-                <li key={t.name} className="bg-black/30 rounded-lg p-3">
-                  <div className="font-mono text-xs">{t.name} · {t.language} · {t.category}{t.header ? ' · document header' : ''}</div>
-                  <div className="text-white/80 mt-1">{t.text}</div>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
+        <MessageTemplates />
       </form>
     </Panel>
+  );
+}
+
+const TEMPLATE_STATUS = {
+  APPROVED: ['ok', 'Approved'], PENDING: ['warn', 'Waiting for Meta'], IN_APPEAL: ['warn', 'In appeal'],
+  REJECTED: ['danger', 'Rejected'], PAUSED: ['danger', 'Paused'], DISABLED: ['danger', 'Disabled'], NOT_SUBMITTED: [undefined, 'Not submitted'],
+};
+
+/** The message templates Meta must approve before automatic messages can go out, and submitting them. */
+function MessageTemplates() {
+  const [d, setD] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [result, setResult] = useState(null);
+  const load = useCallback(() => api.get('/messaging/templates/status').then(setD).catch(setError), []);
+  useEffect(() => { load(); }, [load]);
+  if (!d) return <ErrorBox error={error} />;
+  const count = (st) => d.templates.filter((t) => t.status === st).length;
+  const missing = count('NOT_SUBMITTED');
+  const submit = async () => {
+    setBusy(true); setError(null); setResult(null);
+    try { const r = await api.post('/messaging/templates/submit'); setD((x) => ({ ...x, templates: r.templates })); setResult(r); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Card
+      title={`Message templates · ${count('APPROVED')} of ${d.templates.length} approved`}
+      hint="Meta must approve each message's wording before it can be sent. Approval usually takes minutes; a few can take a day."
+    >
+      <ErrorBox error={error} />
+      {!d.connected && <p className="text-sm text-white/60 px-1 pb-2">Connect the WhatsApp account (go-live checklist) to submit these to Meta.</p>}
+      {d.error && <p className="text-sm text-red-300 px-1 pb-2">WhatsApp: {d.error}</p>}
+      {result && (
+        <Notice>
+          {result.submitted.length ? `Sent ${result.submitted.length} to Meta for approval.` : 'Nothing new to send.'}
+          {result.failed.length > 0 && ` ${result.failed.length} failed: ${result.failed.map((f) => `${f.name} (${f.error})`).join('; ')}`}
+        </Notice>
+      )}
+      <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
+        {d.canSubmit && missing > 0 && <Button type="button" busy={busy} onClick={submit}>Submit {missing} to Meta</Button>}
+        {d.canSubmit && <Button type="button" variant="secondary" onClick={() => { setResult(null); load(); }}>Refresh</Button>}
+      </div>
+      <ul className="divide-y divide-white/10">
+        {d.templates.map((t) => {
+          const [tone, label] = TEMPLATE_STATUS[t.status] || [undefined, t.status];
+          return (
+            <li key={t.name} className="py-2 px-1">
+              <details>
+                <summary className="flex items-center justify-between gap-3 cursor-pointer text-sm">
+                  <span className="font-mono text-xs truncate">{t.name}<span className="text-white/40"> · {t.category.toLowerCase()}{t.header ? ' · with PDF' : ''}</span></span>
+                  <Badge tone={tone}>{label}</Badge>
+                </summary>
+                <p className="text-sm text-white/75 mt-2">{t.text}</p>
+                {t.reason && <p className="text-xs text-red-300 mt-1">Meta's reason: {t.reason.replace(/_/g, ' ').toLowerCase()}</p>}
+                {t.metaCategory && <p className="text-xs text-amber-200 mt-1">Meta filed this as {t.metaCategory.toLowerCase()} (affects the price per message).</p>}
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }
 
