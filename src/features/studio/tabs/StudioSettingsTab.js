@@ -752,7 +752,10 @@ function WhatsAppSettings() {
         {wording && (
           <Drawer title={wording.label} onClose={() => setWording(null)}>
             <div className="space-y-3">
-              <p className="text-sm text-white/55">The exact message clients get. Blanks like {'{{1}}'} are filled in by the system (name, service, date…).</p>
+              <p className="text-sm text-white/55">
+                The exact message clients get. Blanks like {'{{1}}'} are filled in by the system (name, service, date…).
+                {tplOf(wording.names).length > 1 && ' Each client gets only the one that fits their visit.'}
+              </p>
               <ul className="space-y-2">
                 {tplOf(wording.names).map((t) => (
                   <TemplateRow key={t.name} t={t} canSubmit={tpl.canSubmit} startOpen
@@ -857,12 +860,25 @@ const TEMPLATE_STATUS = {
 };
 
 const TEMPLATE_TITLE = {
-  visit_thanks: 'Thank-you with invoice and aftercare', invoice_receipt: 'Invoice receipt (no tattoo or piercing)', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
+  visit_thanks: 'Thank-you with invoice and aftercare', invoice_receipt: 'Invoice only', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
   healing_checkin: 'Healing check-in', review_request: 'Google review request', pmu_touchup_reminder: 'PMU touch-up reminder',
   piercing_downsize_reminder: 'Piercing downsize reminder', booking_confirmation: 'Booking confirmation', consent_link: 'Consent form link',
   appointment_reminder: 'Appointment reminder', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
   payslip: 'Payslip', winback: 'Win-back', pmu_refresh: 'PMU colour refresh', points_expiring: 'Points expiring',
 };
+/** When each message goes out, where one setting has more than one message (each client gets only one of them). */
+const TEMPLATE_WHEN = {
+  visit_thanks: 'Sent after a bill with a tattoo or piercing.',
+  invoice_receipt: 'Sent instead when the bill has no tattoo or piercing: PMU only, jewellery or products, a downsize.',
+  aftercare_tattoo: 'Sent on its own only when the thank-you message is switched off.',
+  aftercare_piercing: 'Sent on its own when the thank-you message is off, or when a tattoo was on the same bill (the thank-you covers the tattoo).',
+  aftercare_pmu: 'Sent after PMU (there is no PMU guide to link in the thank-you yet).',
+  appointment_reminder: 'Sent the day before (the hours you set). Clients reply YES to confirm.',
+  appointment_reminder_soon: 'Sent 2 hours before.',
+  winback: 'To clients not seen for a while.',
+  pmu_refresh: 'To PMU clients about a year after their procedure.',
+};
+
 /** One template: its status, wording (editable, same blanks) and, if not on Meta yet, a submit button. */
 function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
   const [editing, setEditing] = useState(false);
@@ -901,6 +917,7 @@ function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
               {t.category === 'MARKETING' && <span className="ml-2 text-xs font-normal text-white/45">marketing</span>}
               {t.edited && <span className="ml-2 text-xs font-normal text-amber-200/80">your wording</span>}
             </span>
+            {open && TEMPLATE_WHEN[t.name] && <span className="block text-xs text-white/50 mt-0.5">{TEMPLATE_WHEN[t.name]}</span>}
             {!open && <span className="block text-sm text-white/55 truncate">{t.text}</span>}
           </span>
           <Badge tone={tone}>{label}</Badge>
