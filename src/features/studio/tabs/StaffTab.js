@@ -181,6 +181,45 @@ function Person({ id, onClose, onChanged }) {
   );
 }
 
+// ── Shared pieces for the person tabs: a summary card, a form card, a simple list (same look as Leave) ──
+
+function Summary({ items }) {
+  return (
+    <div className={`grid gap-3 ${items.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+      {items.map((x) => (
+        <div key={x.label} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+          <div className="text-sm text-white/60">{x.label}</div>
+          <div className={`mt-0.5 text-2xl font-semibold ${x.tone === 'warn' ? 'text-amber-300' : ''}`}>{x.value}</div>
+          {x.sub && <div className="text-xs text-white/40 mt-1">{x.sub}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FormCard({ title, onSubmit, submit, disabled, extra, children }) {
+  return (
+    <form onSubmit={onSubmit} className="rounded-xl border border-white/10 p-4 space-y-3">
+      {title && <h3 className="font-semibold">{title}</h3>}
+      {children}
+      <div className="flex flex-wrap justify-end gap-2">{extra}<Button type="submit" disabled={disabled}>{submit}</Button></div>
+    </form>
+  );
+}
+
+function List({ title, rows, empty, render }) {
+  return (
+    <div>
+      <h3 className="font-semibold mb-2">{title}</h3>
+      {rows.length === 0
+        ? <p className="text-sm text-white/50">{empty}</p>
+        : <ul className="divide-y divide-white/10 rounded-xl border border-white/10">{rows.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">{render(r)}</li>)}</ul>}
+    </div>
+  );
+}
+
+const STATUS_NAME = { active: 'Working', notice: 'On notice', left: 'Left' };
+
 function Basics({ p, onSaved, onError }) {
   const [f, setF] = useState({ name: p.name, roles: rolesOf(p), phone: p.phone, email: p.email || '', status: p.status, leftOn: p.leftOn?.slice(0, 10) || '', sendPayslip: p.sendPayslip, notes: p.notes || '' });
   const save = async (e) => {
@@ -194,52 +233,67 @@ function Basics({ p, onSaved, onError }) {
       onSaved();
     } catch (err) { onError(err); }
   };
+  const current = p.compensations?.[0];
   return (
-    <form onSubmit={save} className="space-y-3">
-      <div className="grid md:grid-cols-2 gap-3">
-        <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Label>
-        <Label label="Mobile"><PhoneInput value={f.phone || ''} onChange={(v) => setF({ ...f, phone: v })} /></Label>
-        <div className="md:col-span-2 space-y-1"><p className="text-sm text-white/70">Roles</p><RolePicker value={f.roles} onChange={(roles) => setF({ ...f, roles })} /></div>
-        <Label label="Email"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Label>
-        <Label label="Status"><Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Working</option><option value="notice">On notice</option><option value="left">Left</option></Select></Label>
-        <Label label="Last day (if leaving)"><Input type="date" value={f.leftOn} onChange={(e) => setF({ ...f, leftOn: e.target.value })} /></Label>
-        <Label label="Send payslip on WhatsApp">
-          <Select value={f.sendPayslip === null || f.sendPayslip === undefined ? '' : String(f.sendPayslip)} onChange={(e) => setF({ ...f, sendPayslip: e.target.value === '' ? null : e.target.value === 'true' })}>
-            <option value="">Studio default</option><option value="true">Yes</option><option value="false">No, keep with owner</option>
-          </Select>
-        </Label>
-      </div>
-      <Label label="Notes"><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Label>
-      <Button type="submit">Save details</Button>
-    </form>
+    <div className="space-y-5">
+      <Summary items={[
+        { label: 'Status', value: STATUS_NAME[p.status] || p.status, sub: p.leftOn ? `Last day ${day(p.leftOn)}` : `Joined ${day(p.joinedOn)}`, tone: p.status === 'active' ? undefined : 'warn' },
+        { label: 'Roles', value: <span className="text-base font-medium">{roleNames(p)}</span> },
+      ]} />
+      <FormCard title="Contact and role" onSubmit={save} submit="Save details" disabled={!f.roles.length}>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Label>
+          <Label label="Mobile"><PhoneInput value={f.phone || ''} onChange={(v) => setF({ ...f, phone: v })} /></Label>
+          <Label label="Email (optional)" className="sm:col-span-2"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Label>
+          <div className="sm:col-span-2 space-y-1"><p className="text-sm text-white/70">Roles</p><RolePicker value={f.roles} onChange={(roles) => setF({ ...f, roles })} /></div>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-white/10">
+          <Label label="Status"><Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Working</option><option value="notice">On notice</option><option value="left">Left</option></Select></Label>
+          {f.status !== 'active'
+            ? <Label label="Last day"><Input type="date" value={f.leftOn} onChange={(e) => setF({ ...f, leftOn: e.target.value })} /></Label>
+            : <Label label="Payslip on WhatsApp">
+                <Select value={f.sendPayslip === null || f.sendPayslip === undefined ? '' : String(f.sendPayslip)} onChange={(e) => setF({ ...f, sendPayslip: e.target.value === '' ? null : e.target.value === 'true' })}>
+                  <option value="">Studio default</option><option value="true">Send</option><option value="false">Don't send</option>
+                </Select>
+              </Label>}
+          <Label label="Notes (optional)" className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Label>
+        </div>
+      </FormCard>
+      {current && !rolesOf(p).includes('owner') && <p className="text-xs text-white/40">Fixed pay {rupees(current.fixedMonthly)} a month (see Pay).</p>}
+    </div>
   );
 }
 
 function Bank({ p, onSaved, onError }) {
-  const [f, setF] = useState({ accountName: '', accountNumber: '', ifsc: '', bank: '', pan: '' });
+  const empty = { accountName: '', accountNumber: '', ifsc: '', bank: '', pan: '' };
+  const [f, setF] = useState(empty);
   const [revealed, setRevealed] = useState(null);
   const save = async (e) => {
     e.preventDefault();
     const bank = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim()).map(([k, v]) => [k, k === 'ifsc' || k === 'pan' ? v.trim().toUpperCase() : v.trim()]));
     if (!Object.keys(bank).length) return;
-    try { await api.patch(`/staff/employees/${p.id}`, { bank }); setF({ accountName: '', accountNumber: '', ifsc: '', bank: '', pan: '' }); onSaved(); } catch (err) { onError(err); }
+    try { await api.patch(`/staff/employees/${p.id}`, { bank }); setF(empty); onSaved(); } catch (err) { onError(err); }
   };
   return (
-    <form onSubmit={save} className="space-y-3">
-      <p className="text-sm text-white/60">Stored encrypted{p.bankSummary ? `. On file: ${p.bankSummary}` : ''}.</p>
-      {revealed && <div className="text-sm bg-black/30 rounded-lg p-3 font-mono">{revealed.accountName} · {revealed.accountNumber} · {revealed.ifsc} · {revealed.bank} · PAN {revealed.pan}</div>}
-      <div className="grid md:grid-cols-5 gap-3">
-        <Label label="Account name"><Input value={f.accountName} onChange={(e) => setF({ ...f, accountName: e.target.value })} /></Label>
-        <Label label="Account number"><Input value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value })} inputMode="numeric" autoComplete="off" /></Label>
-        <Label label="IFSC"><Input value={f.ifsc} onChange={(e) => setF({ ...f, ifsc: e.target.value })} /></Label>
-        <Label label="Bank"><Input value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} /></Label>
-        <Label label="PAN"><Input value={f.pan} onChange={(e) => setF({ ...f, pan: e.target.value })} /></Label>
-      </div>
-      <div className="flex gap-2">
-        <Button type="submit">Save bank details</Button>
-        {p.bankOnFile && <Button variant="secondary" onClick={() => api.get(`/staff/employees/${p.id}/bank`).then(setRevealed).catch(onError)}>Show full details</Button>}
-      </div>
-    </form>
+    <div className="space-y-5">
+      <Summary items={[{
+        label: 'On file', value: p.bankSummary || 'Not added yet', tone: p.bankSummary ? undefined : 'warn',
+        sub: revealed ? `${revealed.accountName || ''} · ${revealed.accountNumber || ''} · ${revealed.ifsc || ''}${revealed.pan ? ` · PAN ${revealed.pan}` : ''}` : 'Stored encrypted. Full details are shown only when you ask, and each view is logged.',
+      }]} />
+      <FormCard
+        title={p.bankSummary ? 'Update bank details' : 'Add bank details'} onSubmit={save} submit="Save bank details"
+        extra={p.bankOnFile && !revealed && <Button variant="secondary" onClick={() => api.get(`/staff/employees/${p.id}/bank`).then(setRevealed).catch(onError)}>Show full details</Button>}
+      >
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Label label="Account holder name"><Input value={f.accountName} onChange={(e) => setF({ ...f, accountName: e.target.value })} /></Label>
+          <Label label="Account number"><Input value={f.accountNumber} onChange={(e) => setF({ ...f, accountNumber: e.target.value })} inputMode="numeric" autoComplete="off" /></Label>
+          <Label label="IFSC"><Input value={f.ifsc} onChange={(e) => setF({ ...f, ifsc: e.target.value })} placeholder="e.g. HDFC0001234" /></Label>
+          <Label label="Bank"><Input value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} /></Label>
+          <Label label="PAN (optional)"><Input value={f.pan} onChange={(e) => setF({ ...f, pan: e.target.value })} placeholder="e.g. ABCDE1234F" /></Label>
+        </div>
+        {p.bankSummary && <p className="text-xs text-white/40">Only fill in what's changed; empty boxes keep what's on file.</p>}
+      </FormCard>
+    </div>
   );
 }
 
@@ -250,21 +304,24 @@ function Pay({ p, onSaved, onError }) {
     e.preventDefault();
     try { await api.post(`/staff/employees/${p.id}/pay`, { effectiveFrom: f.effectiveFrom, fixedMonthly: Number(f.fixedMonthly), ...(f.notes ? { notes: f.notes } : {}) }); onSaved(); } catch (err) { onError(err); }
   };
+  if (rolesOf(p).includes('owner')) return <Summary items={[{ label: 'Pay', value: 'Not on payroll', sub: 'The studio owner is never included in payroll.' }]} />;
   return (
-    <div className="space-y-3">
-      <DataTable rows={p.compensations} empty="No pay recorded." columns={[
-        { key: 'from', label: 'From', render: (r) => day(r.effectiveFrom) },
-        { key: 'fixed', label: 'Fixed monthly', right: true, render: (r) => rupees(r.fixedMonthly) },
-        { key: 'notes', label: '', render: (r) => <span className="text-white/60">{r.notes}</span> },
-      ]} />
-      <form onSubmit={save} className="space-y-2 bg-black/20 rounded-lg p-3">
-        <div className="grid md:grid-cols-3 gap-3">
-          <Label label="Change takes effect from"><Input type="date" value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} required /></Label>
-          <Label label="Fixed monthly pay ₹"><Input type="number" min="0" value={f.fixedMonthly} onChange={(e) => setF({ ...f, fixedMonthly: e.target.value })} required /></Label>
-          <Label label="Reason (optional)"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. Annual raise" /></Label>
+    <div className="space-y-5">
+      <Summary items={[{ label: 'Fixed monthly pay', value: current ? rupees(current.fixedMonthly) : 'Not set', sub: current ? `Since ${day(current.effectiveFrom)}` : 'Set it below', tone: current ? undefined : 'warn' }]} />
+      <FormCard title={current ? 'Change pay' : 'Set pay'} onSubmit={save} submit={current ? 'Record pay change' : 'Save pay'}>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Label label="New monthly pay ₹"><Input type="number" min="0" value={f.fixedMonthly} onChange={(e) => setF({ ...f, fixedMonthly: e.target.value })} required /></Label>
+          <Label label="From"><Input type="date" value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} required /></Label>
+          <Label label="Reason (optional)" className="sm:col-span-2"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. Annual raise" /></Label>
         </div>
-        <Button type="submit">Record pay change</Button>
-      </form>
+      </FormCard>
+      <List title="Pay history" rows={p.compensations} empty="No pay recorded yet." render={(r) => (
+        <>
+          <span className="min-w-[9rem]">From {day(r.effectiveFrom)}</span>
+          <span className="font-medium tabular-nums">{rupees(r.fixedMonthly)} a month</span>
+          {r.notes && <span className="text-white/50">· {r.notes}</span>}
+        </>
+      )} />
     </div>
   );
 }
@@ -345,30 +402,43 @@ function Advances({ p, onSaved, onError }) {
     e.preventDefault();
     try { await api.post(`/staff/employees/${p.id}/advances`, { amount: Number(f.amount), monthlyRecovery: Number(f.monthlyRecovery), ...(f.note ? { note: f.note } : {}) }); setF({ amount: '', monthlyRecovery: '', note: '' }); onSaved(); } catch (err) { onError(err); }
   };
+  const owed = p.advances.reduce((t, a) => t + Number(a.amount) - Number(a.recovered), 0);
+  const perMonth = p.advances.filter((a) => Number(a.amount) > Number(a.recovered)).reduce((t, a) => t + Number(a.monthlyRecovery), 0);
+  const months = Number(f.amount) > 0 && Number(f.monthlyRecovery) > 0 ? Math.ceil(Number(f.amount) / Number(f.monthlyRecovery)) : null;
   return (
-    <div className="space-y-3">
-      <DataTable rows={p.advances} empty="No advances." columns={[
-        { key: 'given', label: 'Given', render: (r) => day(r.givenOn) },
-        { key: 'amount', label: 'Amount', right: true, render: (r) => rupees(r.amount) },
-        { key: 'per', label: 'Per month', right: true, render: (r) => rupees(r.monthlyRecovery) },
-        { key: 'left', label: 'Still owed', right: true, render: (r) => rupees(Number(r.amount) - Number(r.recovered)) },
-        { key: 'note', label: '', render: (r) => <span className="text-white/60">{r.note}</span> },
-      ]} />
-      <form onSubmit={save} className="flex flex-wrap gap-2 items-end">
-        <Label label="Amount ₹"><Input type="number" min="1" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} required /></Label>
-        <Label label="Repay per month ₹"><Input type="number" min="1" value={f.monthlyRecovery} onChange={(e) => setF({ ...f, monthlyRecovery: e.target.value })} required /></Label>
-        <Label label="Note"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Label>
-        <Button type="submit">Record advance</Button>
-      </form>
+    <div className="space-y-5">
+      <Summary items={[{ label: 'Still owed', value: rupees(owed), sub: owed > 0 ? `${rupees(perMonth)} taken from each salary until repaid` : 'Nothing owed', tone: owed > 0 ? 'warn' : undefined }]} />
+      <FormCard title="Give an advance" onSubmit={save} submit="Record advance">
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Label label="Amount ₹"><Input type="number" min="1" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} required /></Label>
+          <Label label="Take back each month ₹" hint={months ? `Repaid in about ${months} month${months === 1 ? '' : 's'}` : undefined}><Input type="number" min="1" value={f.monthlyRecovery} onChange={(e) => setF({ ...f, monthlyRecovery: e.target.value })} required /></Label>
+          <Label label="Note (optional)" className="sm:col-span-2"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Rent deposit" /></Label>
+        </div>
+      </FormCard>
+      <List title="Advances" rows={p.advances} empty="No advances given." render={(r) => {
+        const left = Number(r.amount) - Number(r.recovered);
+        return (
+          <>
+            <span className="min-w-[9rem]">{day(r.givenOn)}</span>
+            <span className="font-medium tabular-nums">{rupees(r.amount)}</span>
+            <span className="text-white/50">{rupees(r.monthlyRecovery)}/month</span>
+            {r.note && <span className="text-white/40">· {r.note}</span>}
+            <span className="ml-auto">{left > 0 ? <Badge tone="warn">{rupees(left)} owed</Badge> : <Badge tone="ok">Repaid</Badge>}</span>
+          </>
+        );
+      }} />
     </div>
   );
 }
+
+const DOC_KIND = { id_proof: 'ID proof', contract: 'Contract', offer_letter: 'Offer letter', other: 'Other' };
 
 function Documents({ p, onSaved, onError }) {
   const [kind, setKind] = useState('id_proof');
   const [name, setName] = useState('');
   const [expiresOn, setExpiresOn] = useState('');
   const [file, setFile] = useState(null);
+  const [key, setKey] = useState(0);
   const upload = async (e) => {
     e.preventDefault();
     if (!file) return;
@@ -378,25 +448,30 @@ function Documents({ p, onSaved, onError }) {
     try {
       const res = await fetch(`${API_BASE_URL}/staff/employees/${p.id}/documents?${q}`, { method: 'POST', headers: { Authorization: `Bearer ${getAuthToken()}` }, body: form });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Upload failed');
-      setFile(null); setName(''); setExpiresOn('');
+      setFile(null); setName(''); setExpiresOn(''); setKey((k) => k + 1);
       onSaved();
     } catch (err) { onError(err); }
   };
+  const soon = p.documents.filter((d) => d.expiresOn && new Date(d.expiresOn) < new Date(Date.now() + 30 * 86400000));
   return (
-    <div className="space-y-3">
-      <DataTable rows={p.documents} empty="No documents." columns={[
-        { key: 'name', label: 'Document' },
-        { key: 'kind', label: 'Type', render: (r) => r.kind.replace('_', ' ') },
-        { key: 'exp', label: 'Expires', render: (r) => day(r.expiresOn) },
-        { key: 'a', label: '', render: (r) => <Button variant="secondary" onClick={() => openSignedLink(`/staff/documents/${r.id}/link`).catch(onError)}>Open</Button> },
-      ]} />
-      <form onSubmit={upload} className="flex flex-wrap gap-2 items-end">
-        <Label label="Type"><Select value={kind} onChange={(e) => setKind(e.target.value)}><option value="id_proof">ID proof</option><option value="contract">Contract</option><option value="offer_letter">Offer letter</option><option value="other">Other</option></Select></Label>
-        <Label label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Label>
-        <Label label="Expires (optional)"><Input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></Label>
-        <Label label="File (PDF or image)"><Input type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} /></Label>
-        <Button type="submit" disabled={!file}>Upload</Button>
-      </form>
+    <div className="space-y-5">
+      <Summary items={[{ label: 'Documents', value: p.documents.length, sub: soon.length ? `${soon.length} expiring within 30 days` : 'ID proof, contract, offer letter…', tone: soon.length ? 'warn' : undefined }]} />
+      <FormCard title="Upload a document" onSubmit={upload} submit="Upload" disabled={!file}>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Label label="Type"><Select value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(DOC_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Label>
+          <Label label="Name (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Aadhaar" /></Label>
+          <Label label="Expires (optional)"><Input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></Label>
+          <Label label="File (PDF or photo)"><Input key={key} type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} /></Label>
+        </div>
+      </FormCard>
+      <List title="On file" rows={p.documents} empty="No documents yet." render={(r) => (
+        <>
+          <span className="font-medium">{r.name}</span>
+          <span className="text-white/50">{DOC_KIND[r.kind] || r.kind}</span>
+          {r.expiresOn && <span className={new Date(r.expiresOn) < new Date(Date.now() + 30 * 86400000) ? 'text-amber-300' : 'text-white/40'}>· expires {day(r.expiresOn)}</span>}
+          <button type="button" className="ml-auto text-xs underline text-white/60 hover:text-white" onClick={() => openSignedLink(`/staff/documents/${r.id}/link`).catch(onError)}>open</button>
+        </>
+      )} />
     </div>
   );
 }
