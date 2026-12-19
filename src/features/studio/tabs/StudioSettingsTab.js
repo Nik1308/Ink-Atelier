@@ -231,8 +231,8 @@ function Catalog() {
             {g.note && <span className="text-xs text-white/50 w-full">{g.note}</span>}
           </div>
         )}
-        <div className="hidden md:grid grid-cols-12 gap-2 px-3 py-1.5 text-xs text-white/45 border-b border-white/10">
-          <span className="col-span-6">Service (name on the bill)</span><span className="col-span-2 text-right pr-1">Price ₹</span><span className="col-span-2">GST %</span><span className="col-span-2" />
+        <div className="hidden md:flex gap-2 px-3 py-1.5 text-xs text-white/45 border-b border-white/10">
+          <span className="flex-1">Service (name on the bill)</span><span className="w-28 text-right pr-1">Price ₹</span><span className="w-24">GST %</span>
         </div>
         {rows.length
           ? <div className="divide-y divide-white/10">{rows.map((r) => <ServiceRow key={r.key + (r.item?.id || '')} row={r} rates={rates} defaults={defaults} onDone={done} onError={setError} onSupplies={setSupplyFor} />)}</div>
@@ -332,29 +332,27 @@ function ServiceRow({ row, rates, defaults, onDone, onError, onSupplies }) {
   };
 
   return (
-    <div className={`px-3 py-2.5 grid grid-cols-12 gap-x-2 gap-y-1 items-start ${!it ? 'bg-white/[0.02]' : ''} ${it && !it.active ? 'opacity-60' : ''}`}>
-      <div className="col-span-12 md:col-span-6 space-y-1">
+    <div className={`px-3 py-2.5 flex flex-wrap md:flex-nowrap gap-x-2 gap-y-1 items-start ${!it ? 'bg-white/[0.02]' : ''} ${it && !it.active ? 'opacity-60' : ''}`}>
+      <div className="basis-full md:basis-auto md:flex-1 min-w-0 space-y-1">
         <Input className={`!py-1.5 ${!it ? 'text-white/70' : ''}`} aria-label="Name on the bill" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/50">
           <label className="flex items-center gap-1">SAC/HSN
             <input className="w-20 bg-transparent border-b border-white/20 focus:border-white/60 outline-none text-white/80 px-0.5 py-0" aria-label="SAC / HSN" value={f.sacHsn} onChange={(e) => setF({ ...f, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} />
           </label>
-          {!it && <span className="text-amber-200/80">Not offered yet</span>}
+          {!it && <span className="text-amber-200/80">Not offered yet{!ready && ' · enter a price to offer it'}</span>}
+          {!it && ready && <Button className="!py-0.5 !px-2.5 text-xs" busy={busy} disabled={busy} onClick={save}>Offer</Button>}
+          {it && changed && <Button className="!py-0.5 !px-2.5 text-xs" busy={busy} disabled={!ready || busy} onClick={save}>Save changes</Button>}
           {it && !it.active && <span>Hidden from bills</span>}
           {it && !changed && <button type="button" className="underline hover:text-white" onClick={() => onSupplies(it)}>Supplies</button>}
           {it && !changed && <button type="button" className="underline hover:text-white" onClick={() => api.patch(`/catalog/${it.id}`, { active: !it.active }).then(() => onDone(it.active ? `${it.name} hidden.` : `${it.name} offered again.`)).catch(onError)}>{it.active ? 'Hide' : 'Show again'}</button>}
         </div>
       </div>
       {quoted
-        ? <span className="col-span-4 md:col-span-2 text-xs text-white/60 pt-2">Set on each bill</span>
-        : <Input className="col-span-4 md:col-span-2 !py-1.5 text-right" type="number" min="1" aria-label="Price" placeholder="₹" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}
-      <Select className="col-span-4 md:col-span-2 !py-1.5" aria-label="GST" value={f.taxRateId} onChange={(e) => setF({ ...f, taxRateId: e.target.value })}>
+        ? <span className="w-28 shrink-0 text-xs text-white/60 pt-2 text-right">Set on each bill</span>
+        : <Input className="!w-28 shrink-0 !py-1.5 text-right" type="number" min="1" aria-label="Price" placeholder="₹" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}
+      <Select className="!w-24 shrink-0 !py-1.5" aria-label="GST" value={f.taxRateId} onChange={(e) => setF({ ...f, taxRateId: e.target.value })}>
         <option value="">GST…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name.replace(/^GST\s*/i, '')}</option>)}
       </Select>
-      <div className="col-span-4 md:col-span-2 flex justify-end">
-        {!it && <Button className="!py-1.5 !px-3 text-sm" busy={busy} disabled={!ready || busy} onClick={save}>Offer</Button>}
-        {it && changed && <Button className="!py-1.5 !px-3 text-sm" busy={busy} disabled={!ready || busy} onClick={save}>Save</Button>}
-      </div>
     </div>
   );
 }
