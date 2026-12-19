@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, rupees } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Reveal, Select, Skeleton, Stat } from '../components/ui';
+import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Skeleton, Stat } from '../components/ui';
 import PhoneInput, { formatPhone } from '../components/PhoneInput';
 import OldConsentView from '../components/OldConsentView';
 
@@ -33,28 +33,17 @@ export default function ClientsTab({ role }) {
   const load = useCallback(() => api.get(`/clients?q=${encodeURIComponent(q)}&page=${page}&sort=${sort}&show=${show}`).then(setData).catch(setError), [q, page, sort, show]);
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
-  // Open a client: remember where the list was scrolled, show their details from the top; back returns to the same spot.
-  const listScroll = useRef(0);
-  const [returning, setReturning] = useState(false);
-  const open = (id) => {
-    if (!selected) listScroll.current = window.scrollY;
-    setReturning(false); setSelected(id);
-    window.scrollTo({ top: 0 });
-  };
-  useLayoutEffect(() => {
-    if (!selected && returning) window.scrollTo({ top: listScroll.current });
-  }, [selected, returning]);
+  const open = (id) => setSelected(id);
+  const close = useCallback(() => { setSelected(null); load(); }, [load]);
 
-  if (selected) {
-    return (
-      <Reveal key={selected} from="right">
-        <ClientProfile id={selected} role={role} onOpen={open} onBack={() => { setReturning(true); setSelected(null); load(); }} />
-      </Reveal>
-    );
-  }
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
-    <Reveal from={returning ? 'left' : 'none'} className="space-y-6">
+    <div className="space-y-6">
+      {selected && (
+        <Drawer title="Client" onClose={close} width="max-w-5xl">
+          <ClientProfile key={selected} id={selected} role={role} onOpen={open} />
+        </Drawer>
+      )}
       <Panel title="Clients" actions={<Button onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add client'}</Button>}>
         <div className="space-y-4">
           <ErrorBox error={error} />
@@ -89,7 +78,7 @@ export default function ClientsTab({ role }) {
           )}
         </div>
       </Panel>
-    </Reveal>
+    </div>
   );
 }
 
@@ -118,7 +107,7 @@ function NewClient({ onAdded }) {
   );
 }
 
-function ClientProfile({ id, role, onBack, onOpen }) {
+function ClientProfile({ id, role, onOpen }) {
   const [p, setP] = useState(null);
   const [loyalty, setLoyalty] = useState(null);
   const [edit, setEdit] = useState(null);
@@ -149,7 +138,6 @@ function ClientProfile({ id, role, onBack, onOpen }) {
   if (!p) {
     return (
       <div className="space-y-6">
-        <Button variant="secondary" onClick={onBack}>‹ All clients</Button>
         {error ? <ErrorBox error={error} /> : (
           <div className="space-y-4" aria-busy="true" aria-label="Loading client">
             <Skeleton className="h-28" />
@@ -169,7 +157,6 @@ function ClientProfile({ id, role, onBack, onOpen }) {
   ].sort((a, b) => new Date(b.date) - new Date(a.date));
   return (
     <div className="space-y-6 ia-stagger">
-      <Button variant="secondary" onClick={onBack}>‹ All clients</Button>
       <ErrorBox error={error} />
       {notice && <Notice>{notice}</Notice>}
       <Panel title={c.name} actions={!edit && <Button variant="secondary" onClick={() => setEdit({ name: c.name, phone: c.phone, email: c.email || '', dateOfBirth: iso(c.dateOfBirth) || '', address: c.address || '', whatsappOptIn: Boolean(c.whatsappOptIn) })}>Edit details</Button>}>
