@@ -62,9 +62,14 @@ export default function PhoneInput({ value, onChange, required, autoFocus, id, c
   return (
     <div className={className}>
       <div className="flex gap-2">
-        <select aria-label="Country" value={code} onChange={(e) => update(e.target.value, e.target.value === 'other' ? '+' : national)} className={`${field} ${size} w-36 shrink-0`}>
-          {COUNTRIES.map(([c, name]) => <option key={c} value={c}>{c === 'other' ? name : `${name} +${c}`}</option>)}
-        </select>
+        {/* Shows just the code (+91); the list itself names the countries, since some share a code (+1). */}
+        <div className={`${field} ${size} relative w-24 shrink-0 flex items-center justify-between gap-1 pr-2`}>
+          <span className="tabular-nums">{code === 'other' ? 'Other' : `+${code}`}</span>
+          <span aria-hidden="true" className="text-white/50 text-xs">▾</span>
+          <select aria-label="Country code" value={code} onChange={(e) => update(e.target.value, e.target.value === 'other' ? '+' : national)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+            {COUNTRIES.map(([c, name]) => <option key={c} value={c}>{c === 'other' ? name : `+${c} ${name}`}</option>)}
+          </select>
+        </div>
         <input
           id={id}
           type="tel"
