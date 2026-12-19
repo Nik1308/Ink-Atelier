@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, todayIndia } from '../api';
-import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 
 /** Owner-only setup: studio details on invoices, tax rates, catalog, stock items, supplies per service, tablets. */
@@ -20,7 +20,6 @@ const SETTINGS = [
   ] },
   { group: 'Messages', pages: [
     { key: 'whatsapp', label: 'WhatsApp messages', hint: 'Everything sent automatically, and when', render: () => <WhatsAppSettings /> },
-    { key: 'templates', label: 'Message wording', hint: 'Each message and its Meta approval', render: () => <MessageTemplates /> },
     { key: 'assistant', label: 'Chat assistant', hint: 'What the website assistant knows', render: () => <AssistantSettings /> },
   ] },
 ];
@@ -652,6 +651,12 @@ function WhatsAppSettings() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [tpl, setTpl] = useState(null);
+  const [wording, setWording] = useState(null);
+  const [tplBusy, setTplBusy] = useState(false);
+  const [tplNote, setTplNote] = useState(null);
+  const loadTpl = useCallback(() => api.get('/messaging/templates/status').then(setTpl).catch(() => setTpl(null)), []);
+  useEffect(() => { loadTpl(); }, [loadTpl]);
   useEffect(() => {
     api.get('/messaging/settings').then(setM).catch(setError);
     api.get('/booking/settings').then(setB).catch(() => setB(false));
@@ -660,6 +665,29 @@ function WhatsAppSettings() {
     api.get('/retention/settings').then(setRet).catch(() => setRet(false));
   }, []);
   if (!m) return <ErrorBox error={error} />;
+  // Each setting opens the wording of the message(s) it sends, with Meta's approval.
+  const tplOf = (names) => (tpl?.templates || []).filter((t) => names.includes(t.name));
+  const words = (label, names) => {
+    const list = tplOf(names);
+    if (!list.length) return label;
+    const worst = ['REJECTED', 'PAUSED', 'DISABLED', 'NOT_SUBMITTED', 'PENDING', 'IN_APPEAL', 'APPROVED'].find((st) => list.some((t) => t.status === st)) || list[0].status;
+    const [tone, text] = TEMPLATE_STATUS[worst] || [undefined, worst];
+    return (
+      <button type="button" onClick={() => setWording({ label, names })} className="text-left group">
+        <span className="underline decoration-white/25 underline-offset-4 group-hover:decoration-white">{label}</span>
+        <span className="ml-2 align-middle"><Badge tone={tone}>{text}</Badge></span>
+      </button>
+    );
+  };
+  const submitAll = async () => {
+    setTplBusy(true); setTplNote(null); setError(null);
+    try {
+      const r = await api.post('/messaging/templates/submit');
+      setTpl((x) => ({ ...x, templates: r.templates }));
+      setTplNote(`${r.submitted.length ? `Sent ${r.submitted.length} to Meta for approval.` : 'Nothing new to send.'}${r.failed.length ? ` ${r.failed.length} failed: ${r.failed.map((f) => `${TEMPLATE_TITLE[f.name] || f.name} (${f.error})`).join('; ')}` : ''}`);
+    } catch (err) { setError(err); } finally { setTplBusy(false); }
+  };
+  const tplCount = (st) => (tpl?.templates || []).filter((t) => t.status === st).length;
   const edit = (setter, obj) => (k, v) => { setNotice(null); setter({ ...obj, [k]: v }); };
   const em = edit(setM, m);
   const on = (k) => <Toggle label={k} checked={!!m[k]} onChange={(v) => em(k, v)} />;
@@ -700,8 +728,41 @@ function WhatsAppSettings() {
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
         <p className="text-sm text-white/55">
-          Everything the studio sends on WhatsApp by itself. The wording of each message is under <b className="text-white/80">Message wording</b>; offers you send to many clients at once are in <b className="text-white/80">Promotions</b>.
+          Everything the studio sends on WhatsApp by itself. Click a message to see or change its wording; Meta approves each wording before it can be sent. Offers you send to many clients at once are in <b className="text-white/80">Promotions</b>.
         </p>
+        {tpl && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm">
+            <span>
+              <strong>{tplCount('APPROVED')}</strong> <span className="text-white/60">of {tpl.templates.length} wordings approved by Meta</span>
+              {tplCount('PENDING') > 0 && <span className="text-amber-200"> · {tplCount('PENDING')} waiting</span>}
+              {tplCount('REJECTED') > 0 && <span className="text-red-300"> · {tplCount('REJECTED')} rejected</span>}
+              {tplCount('NOT_SUBMITTED') > 0 && <span className="text-white/60"> · {tplCount('NOT_SUBMITTED')} not submitted</span>}
+              {!tpl.connected && <span className="text-white/50"> · connect WhatsApp to submit</span>}
+              {tpl.error && <span className="text-red-300"> · WhatsApp: {tpl.error}</span>}
+            </span>
+            {tpl.canSubmit && (
+              <span className="flex gap-2">
+                <Button type="button" variant="secondary" onClick={() => { setTplNote(null); loadTpl(); }}>Refresh</Button>
+                {tplCount('NOT_SUBMITTED') > 0 && <Button type="button" busy={tplBusy} onClick={submitAll}>Submit all {tplCount('NOT_SUBMITTED')} to Meta</Button>}
+              </span>
+            )}
+          </div>
+        )}
+        {tplNote && <Notice>{tplNote}</Notice>}
+        {wording && (
+          <Drawer title={wording.label} onClose={() => setWording(null)}>
+            <div className="space-y-3">
+              <p className="text-sm text-white/55">The exact message clients get. Blanks like {'{{1}}'} are filled in by the system (name, service, date…).</p>
+              <ul className="space-y-2">
+                {tplOf(wording.names).map((t) => (
+                  <TemplateRow key={t.name} t={t} canSubmit={tpl.canSubmit} startOpen
+                    onChanged={(templates, note) => { setTpl((x) => ({ ...x, templates })); setTplNote(note); }} />
+                ))}
+              </ul>
+              {tplNote && <Notice>{tplNote}</Notice>}
+            </div>
+          </Drawer>
+        )}
 
         <Card title="Your numbers">
           <Row label="Usual WhatsApp number" hint="Where clients chat with you; messages link to it">
@@ -712,47 +773,47 @@ function WhatsAppSettings() {
 
         {b && (
           <Card title="Appointments">
-            <Row label="Booking confirmation" hint="Always sent when an appointment is booked or moved"><span className="text-sm text-white/50">Always</span></Row>
-            <Row label="Consent form link" hint="With the booking confirmation, for tattoo, piercing and PMU">
+            <Row label={words('Booking confirmation', ['booking_confirmation'])} hint="Always sent when an appointment is booked or moved"><span className="text-sm text-white/50">Always</span></Row>
+            <Row label={words('Consent form link', ['consent_link'])} hint="With the booking confirmation, for tattoo, piercing and PMU">
               <Toggle label="sendConsentLink" checked={!!b.sendConsentLink} onChange={(v) => edit(setB, b)('sendConsentLink', v)} />
             </Row>
-            <Row label="Reminder before the appointment" hint="Clients reply YES to confirm. A short reminder also goes 2 hours before.">
+            <Row label={words('Reminder before the appointment', ['appointment_reminder', 'appointment_reminder_soon'])} hint="Clients reply YES to confirm. A short reminder also goes 2 hours before.">
               <Num value={b.reminderHoursBefore} onChange={(e) => edit(setB, b)('reminderHoursBefore', e.target.value)} min={2} max={72} width="!w-24" after="hours" />
             </Row>
           </Card>
         )}
 
         <Card title="Bills">
-          <Row label="Invoice and points" hint="Right after billing, with the invoice PDF">{on('invoiceReceipt')}</Row>
+          <Row label={words('Invoice and points', ['invoice_receipt'])} hint="Right after billing, with the invoice PDF">{on('invoiceReceipt')}</Row>
         </Card>
 
         <Card title="After a visit">
-          <Row label="Aftercare guide" hint="Right after the session">{on('aftercare')}</Row>
-          <Row label="Healing check-in">{m.healingCheckIn && days('healingCheckInDays')}{on('healingCheckIn')}</Row>
-          <Row label="Google review request" hint={m.reviewRequest && !m.reviewLink ? 'Add the review link below, or nothing is sent' : undefined}>{m.reviewRequest && days('reviewRequestDays')}{on('reviewRequest')}</Row>
+          <Row label={words('Aftercare guide', ['aftercare_tattoo', 'aftercare_piercing', 'aftercare_pmu'])} hint="Right after the session">{on('aftercare')}</Row>
+          <Row label={words('Healing check-in', ['healing_checkin'])}>{m.healingCheckIn && days('healingCheckInDays')}{on('healingCheckIn')}</Row>
+          <Row label={words('Google review request', ['review_request'])} hint={m.reviewRequest && !m.reviewLink ? 'Add the review link below, or nothing is sent' : undefined}>{m.reviewRequest && days('reviewRequestDays')}{on('reviewRequest')}</Row>
           {m.reviewRequest && (
             <Row label="Google review link">
               <Input className="!w-72 !py-1.5" value={m.reviewLink || ''} onChange={(e) => em('reviewLink', e.target.value)} placeholder="https://g.page/r/…/review" />
             </Row>
           )}
-          <Row label="PMU touch-up reminder">{m.pmuTouchUp && days('pmuTouchUpDays')}{on('pmuTouchUp')}</Row>
-          <Row label="Piercing downsize reminder">{m.piercingDownsize && days('piercingDownsizeDays')}{on('piercingDownsize')}</Row>
+          <Row label={words('PMU touch-up reminder', ['pmu_touchup_reminder'])}>{m.pmuTouchUp && days('pmuTouchUpDays')}{on('pmuTouchUp')}</Row>
+          <Row label={words('Piercing downsize reminder', ['piercing_downsize_reminder'])}>{m.piercingDownsize && days('piercingDownsizeDays')}{on('piercingDownsize')}</Row>
         </Card>
 
         <Card title="Offers and loyalty">
           {ret && (
-            <Row label="Follow-up offers without asking me" hint="Win-back and PMU refresh to clients who haven't been back. Off: you approve each one in Follow-ups.">
+            <Row label={words('Follow-up offers without asking me', ['winback', 'pmu_refresh'])} hint="Win-back and PMU refresh to clients who haven't been back. Off: you approve each one in Follow-ups.">
               <Toggle label="autoSend" checked={!!ret.autoSend} onChange={(v) => edit(setRet, ret)('autoSend', v)} />
             </Row>
           )}
-          <Row label="Points about to expire" hint="30 days before">{on('pointsExpiring')}</Row>
+          <Row label={words('Points about to expire', ['points_expiring'])} hint="30 days before">{on('pointsExpiring')}</Row>
         </Card>
 
         {(digest || payroll) && (
           <Card title="To you and staff">
             {digest && (
               <>
-                <Row label="Morning summary" hint="Yesterday's takings, today's appointments and what needs you">
+                <Row label={words('Morning summary', ['owner_daily_summary'])} hint="Yesterday's takings, today's appointments and what needs you">
                   <Toggle label="digest" checked={!!digest.enabled} onChange={(v) => edit(setDigest, digest)('enabled', v)} />
                 </Row>
                 {digest.enabled && (
@@ -770,7 +831,7 @@ function WhatsAppSettings() {
               </>
             )}
             {payroll && (
-              <Row label="Payslips" hint="Sent when you finalise the month's payroll; you can still untick a person there">
+              <Row label={words('Payslips', ['payslip'])} hint="Sent when you finalise the month's payroll; you can still untick a person there">
                 <Toggle label="payslips" checked={!!payroll.defaultSendPayslip} onChange={(v) => edit(setPayroll, payroll)('defaultSendPayslip', v)} />
               </Row>
             )}
@@ -795,15 +856,6 @@ const TEMPLATE_STATUS = {
   REJECTED: ['danger', 'Rejected'], PAUSED: ['danger', 'Paused'], DISABLED: ['danger', 'Disabled'], NOT_SUBMITTED: [undefined, 'Not submitted'],
 };
 
-const GROUP_HINT = {
-  Bills: 'when a bill is made, with the invoice PDF',
-  'After a visit': 'after a service: aftercare guides, a healing check-in, the review request and touch-up or downsize reminders',
-  Appointments: 'when an appointment is booked, with the consent form link, and as reminders before it',
-  'Follow-ups': 'to clients who haven\'t been back, when you approve them in the Follow-ups tab',
-  'Loyalty points': 'when a client\'s points are about to expire',
-  'To you and staff': 'to you (the morning summary) and to staff (payslips)',
-};
-
 const TEMPLATE_TITLE = {
   invoice_receipt: 'Invoice receipt', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
   healing_checkin: 'Healing check-in', review_request: 'Google review request', pmu_touchup_reminder: 'PMU touch-up reminder',
@@ -811,87 +863,10 @@ const TEMPLATE_TITLE = {
   appointment_reminder: 'Appointment reminder', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
   payslip: 'Payslip', winback: 'Win-back', pmu_refresh: 'PMU colour refresh', points_expiring: 'Points expiring',
 };
-const STORE_TPL = 'ia.settings.templates';
-
-/** The message templates Meta must approve before automatic messages can go out: one tab per kind of message. */
-function MessageTemplates() {
-  const [d, setD] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [result, setResult] = useState(null);
-  const [tab, setTab] = useState(() => { try { return localStorage.getItem(STORE_TPL) || null; } catch { return null; } });
-  const load = useCallback(() => api.get('/messaging/templates/status').then(setD).catch(setError), []);
-  useEffect(() => { load(); }, [load]);
-  if (!d) return <ErrorBox error={error} />;
-  const groups = [...new Set(d.templates.map((t) => t.group))];
-  const current = groups.includes(tab) ? tab : groups[0];
-  const choose = (g) => { setTab(g); try { localStorage.setItem(STORE_TPL, g); } catch { /* private mode */ } };
-  const count = (st, list = d.templates) => list.filter((t) => t.status === st).length;
-  const missing = count('NOT_SUBMITTED');
-  const shown = d.templates.filter((t) => t.group === current);
-  const submit = async () => {
-    setBusy(true); setError(null); setResult(null);
-    try { const r = await api.post('/messaging/templates/submit'); setD((x) => ({ ...x, templates: r.templates })); setResult(r); } catch (e) { setError(e); } finally { setBusy(false); }
-  };
-  return (
-    <Panel
-      title="Message wording"
-      actions={d.canSubmit && (
-        <>
-          <Button type="button" variant="secondary" onClick={() => { setResult(null); load(); }}>Refresh</Button>
-          {missing > 0 && <Button type="button" busy={busy} onClick={submit}>Submit all {missing} to Meta</Button>}
-        </>
-      )}
-    >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <span><strong>{count('APPROVED')}</strong> <span className="text-white/60">of {d.templates.length} approved</span></span>
-          {count('PENDING') > 0 && <span className="text-amber-200">{count('PENDING')} waiting for Meta</span>}
-          {count('REJECTED') > 0 && <span className="text-red-300">{count('REJECTED')} rejected</span>}
-          {missing > 0 && <span className="text-white/60">{missing} not submitted</span>}
-        </div>
-        <p className="text-sm text-white/55">
-          Meta approves each message's wording before it can be sent; usually within minutes. Birthday and festive messages are in the Promotions tab.
-        </p>
-        <ErrorBox error={error} />
-        {!d.connected && <Notice>Connect the WhatsApp account (go-live checklist) to submit these to Meta.</Notice>}
-        {d.error && <p className="text-sm text-red-300">WhatsApp: {d.error}</p>}
-        {result?.note && <Notice>{result.note}</Notice>}
-        {result?.submitted && (
-          <Notice>
-            {result.submitted.length ? `Sent ${result.submitted.length} to Meta for approval.` : 'Nothing new to send.'}
-            {result.failed.length > 0 && ` ${result.failed.length} failed: ${result.failed.map((f) => `${TEMPLATE_TITLE[f.name] || f.name} (${f.error})`).join('; ')}`}
-          </Notice>
-        )}
-
-        <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1" aria-label="Kinds of message">
-          {groups.map((g) => {
-            const list = d.templates.filter((t) => t.group === g);
-            const done = count('APPROVED', list) === list.length;
-            return (
-              <button key={g} type="button" aria-current={current === g ? 'page' : undefined} onClick={() => choose(g)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium ${current === g ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
-                {g} <span className={current === g ? 'text-black/50' : done ? 'text-emerald-300' : 'text-white/40'}>{done ? '✓' : list.length}</span>
-              </button>
-            );
-          })}
-        </nav>
-        {GROUP_HINT[current] && <p className="text-sm text-white/55 -mt-2">Sent {GROUP_HINT[current]}.</p>}
-
-        <ul className="space-y-2">
-          {shown.map((t) => (
-            <TemplateRow key={t.name} t={t} canSubmit={d.canSubmit} onChanged={(templates, note) => { setD((x) => ({ ...x, templates })); setResult(note ? { note } : null); }} />
-          ))}
-        </ul>
-      </div>
-    </Panel>
-  );
-}
-
 /** One template: its status, wording (editable, same blanks) and, if not on Meta yet, a submit button. */
-function TemplateRow({ t, canSubmit, onChanged }) {
+function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
   const [editing, setEditing] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [text, setText] = useState(t.text);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -917,7 +892,7 @@ function TemplateRow({ t, canSubmit, onChanged }) {
   };
   return (
     <li className="rounded-xl border border-white/10 bg-black/30">
-      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <details open={startOpen || undefined} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary className="flex items-start justify-between gap-3 cursor-pointer px-4 py-3 list-none">
           <span className="min-w-0">
             <span className="block text-sm font-medium">
