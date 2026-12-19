@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, todayIndia } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
 import AdIdeas from '../components/AdIdeas';
+import NewAds from '../components/NewAds';
 import AdDetail, { statusLabel } from '../components/AdDetail';
 
 const whole = (v) => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
@@ -162,6 +163,8 @@ export default function AdsTab() {
       </Panel>
 
       {open && <AdDetail adId={open.adId} name={open.adName} from={open.from90 ? shiftDay(perf.to, -89) : perf.from} to={perf.to} onClose={() => setOpen(null)} />}
+
+      <NewAds />
 
       <AdIdeas />
 
