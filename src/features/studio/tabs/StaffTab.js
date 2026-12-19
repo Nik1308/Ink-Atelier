@@ -6,7 +6,6 @@ import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select
 import PhoneInput from '../components/PhoneInput';
 
 const ROLES = { artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
-const CATEGORIES = ['tattoo', 'piercing', 'pmu', 'jewelry', 'aftercare'];
 const RUN_TONE = { draft: 'warn', approved: 'info', paid: 'ok' };
 
 /** Owner-only: people, pay, leave, advances, documents and monthly payroll. */
@@ -58,28 +57,15 @@ function Reminders() {
   );
 }
 
-function CommissionInputs({ value, onChange }) {
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-      {CATEGORIES.map((c) => (
-        <Label key={c} label={`${c[0].toUpperCase() + c.slice(1)} %`}>
-          <Input type="number" min="0" max="100" step="0.5" value={value[c] ?? ''} onChange={(e) => onChange({ ...value, [c]: e.target.value })} />
-        </Label>
-      ))}
-    </div>
-  );
-}
-const pctObject = (v) => Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '' && x != null).map(([k, x]) => [k, Number(x)]));
-
 function NewPerson({ onDone }) {
-  const [f, setF] = useState({ name: '', role: 'artist', phone: '', joinedOn: todayIndia(), fixedMonthly: '', commission: {} });
+  const [f, setF] = useState({ name: '', role: 'artist', phone: '', joinedOn: todayIndia(), fixedMonthly: '' });
   const [error, setError] = useState(null);
   const save = async (e) => {
     e.preventDefault();
     try {
       const created = await api.post('/staff/employees', {
         name: f.name, role: f.role, phone: f.phone, joinedOn: f.joinedOn,
-        ...(f.fixedMonthly !== '' ? { fixedMonthly: Number(f.fixedMonthly), commissionPct: pctObject(f.commission) } : {}),
+        ...(f.fixedMonthly !== '' ? { fixedMonthly: Number(f.fixedMonthly) } : {}),
       });
       onDone(created.id);
     } catch (err) { setError(err); }
@@ -87,15 +73,13 @@ function NewPerson({ onDone }) {
   return (
     <form onSubmit={save} className="space-y-3 bg-black/20 rounded-lg p-3 mb-4">
       <ErrorBox error={error} />
-      <div className="grid md:grid-cols-5 gap-3">
+      <div className="grid md:grid-cols-3 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Label>
         <Label label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Label>
         <Label label="Mobile"><PhoneInput value={f.phone} onChange={(v) => setF({ ...f, phone: v })} required /></Label>
         <Label label="Joined on"><Input type="date" value={f.joinedOn} onChange={(e) => setF({ ...f, joinedOn: e.target.value })} required /></Label>
         <Label label="Fixed monthly pay ₹"><Input type="number" min="0" value={f.fixedMonthly} onChange={(e) => setF({ ...f, fixedMonthly: e.target.value })} /></Label>
       </div>
-      <p className="text-sm text-white/70">Commission on services they perform (% of the amount before tax):</p>
-      <CommissionInputs value={f.commission} onChange={(commission) => setF({ ...f, commission })} />
       <div className="flex gap-2"><Button type="submit">Add</Button><Button variant="secondary" onClick={() => onDone(null)}>Cancel</Button></div>
     </form>
   );
@@ -192,10 +176,10 @@ function Bank({ p, onSaved, onError }) {
 
 function Pay({ p, onSaved, onError }) {
   const current = p.compensations[0];
-  const [f, setF] = useState({ effectiveFrom: todayIndia(), fixedMonthly: current ? String(Number(current.fixedMonthly)) : '', commission: current?.commissionPct || {}, notes: '' });
+  const [f, setF] = useState({ effectiveFrom: todayIndia(), fixedMonthly: current ? String(Number(current.fixedMonthly)) : '', notes: '' });
   const save = async (e) => {
     e.preventDefault();
-    try { await api.post(`/staff/employees/${p.id}/pay`, { effectiveFrom: f.effectiveFrom, fixedMonthly: Number(f.fixedMonthly), commissionPct: pctObject(f.commission), ...(f.notes ? { notes: f.notes } : {}) }); onSaved(); } catch (err) { onError(err); }
+    try { await api.post(`/staff/employees/${p.id}/pay`, { effectiveFrom: f.effectiveFrom, fixedMonthly: Number(f.fixedMonthly), ...(f.notes ? { notes: f.notes } : {}) }); onSaved(); } catch (err) { onError(err); }
   };
   return (
     <div className="space-y-3">
@@ -203,7 +187,6 @@ function Pay({ p, onSaved, onError }) {
       <DataTable rows={p.compensations} empty="No pay recorded." columns={[
         { key: 'from', label: 'From', render: (r) => day(r.effectiveFrom) },
         { key: 'fixed', label: 'Fixed monthly', right: true, render: (r) => rupees(r.fixedMonthly) },
-        { key: 'comm', label: 'Commission', render: (r) => Object.entries(r.commissionPct || {}).map(([k, v]) => `${k} ${v}%`).join(', ') || 'None' },
         { key: 'notes', label: '', render: (r) => <span className="text-white/60">{r.notes}</span> },
       ]} />
       <form onSubmit={save} className="space-y-2 bg-black/20 rounded-lg p-3">
@@ -212,7 +195,6 @@ function Pay({ p, onSaved, onError }) {
           <Label label="Fixed monthly pay ₹"><Input type="number" min="0" value={f.fixedMonthly} onChange={(e) => setF({ ...f, fixedMonthly: e.target.value })} required /></Label>
           <Label label="Reason (optional)"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. Annual raise" /></Label>
         </div>
-        <CommissionInputs value={f.commission} onChange={(commission) => setF({ ...f, commission })} />
         <Button type="submit">Record pay change</Button>
       </form>
     </div>
@@ -388,7 +370,6 @@ function Run({ id, onChanged }) {
         { key: 'name', label: 'Name', render: (r) => r.employee.name },
         { key: 'days', label: 'Days', right: true, render: (r) => `${r.daysEmployed}/${r.daysInMonth}` },
         { key: 'fixed', label: 'Fixed', right: true, render: (r) => rupees(r.fixed) },
-        { key: 'comm', label: 'Commission', right: true, render: (r) => <span title={(r.commissionDetail || []).map((c) => `${c.category}: ${c.pct}% of ${c.taxable}`).join('\n')}>{rupees(r.commission)}</span> },
         { key: 'leave', label: 'Unpaid leave', right: true, render: (r) => (Number(r.unpaidLeaveCut) ? `−${rupees(r.unpaidLeaveCut)}` : '') },
         { key: 'bonus', label: 'Bonus', right: true, render: (r) => (isDraft ? <Input className="w-28 text-right" type="number" min="0" defaultValue={Number(r.bonus) || ''} onBlur={(e) => Number(e.target.value || 0) !== Number(r.bonus) && update(r.id, { bonus: Number(e.target.value || 0) })} /> : rupees(r.bonus)) },
         { key: 'ded', label: 'Deductions', right: true, render: (r) => <span title={(r.deductions || []).map((d) => `${d.name}: ${d.amount}`).join('\n')}>{rupees((r.deductions || []).reduce((s, d) => s + d.amount, 0) + Number(r.otherDeduction))}</span> },

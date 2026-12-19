@@ -107,7 +107,7 @@ function LineRow({ line: l, priced, onChange, onRemove, performers, sub }) {
         </div>
         {(note || (!sub && l.kind === 'service')) && (
           <div className={`mt-1 flex flex-wrap items-center gap-2 ${sub ? 'pl-5' : ''}`}>
-            {/* Who did it: for commission and the artist's history. */}
+            {/* Who did it: for the artist's work history. */}
             {!sub && l.kind === 'service' && (performers.length > 0
               ? (
                 <Select className="!w-48 !py-1 text-sm" value={l.employeeId} onChange={(e) => onChange(l.key, { employeeId: e.target.value })} aria-label={`Artist for the ${l.name}`}>
