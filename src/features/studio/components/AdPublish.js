@@ -1,10 +1,54 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Button, Input, Label, Select, Textarea } from './ui';
+import { Button, ErrorBox, Input, Label, Select, Textarea } from './ui';
 
 const rupees = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 const PLACES = [['fb_feed', 'Facebook Feed'], ['fb_story', 'Facebook Stories'], ['fb_reels', 'Facebook Reels'], ['ig_feed', 'Instagram Feed'], ['ig_story', 'Instagram Stories'], ['ig_reels', 'Instagram Reels'], ['ig_explore', 'Instagram Explore']];
 const BUTTONS = [['BOOK_NOW', 'Book now'], ['LEARN_MORE', 'Learn more'], ['CONTACT_US', 'Contact us'], ['SIGN_UP', 'Sign up'], ['GET_OFFER', 'Get offer']];
+/** Buttons on an ad that opens a WhatsApp chat (all open the chat; only the wording differs). */
+const WA_BUTTONS = [['WHATSAPP_MESSAGE', 'Send WhatsApp message'], ['BOOK_NOW', 'Book now'], ['LEARN_MORE', 'Learn more'], ['GET_QUOTE', 'Get quote'], ['CONTACT_US', 'Contact us'], ['GET_OFFER', 'Get offer'], ['SHOP_NOW', 'Shop now'], ['ORDER_NOW', 'Order now'], ['SIGN_UP', 'Sign up'], ['APPLY_NOW', 'Apply now'], ['SUBSCRIBE', 'Subscribe']];
+const PREVIEW_FORMATS = [['INSTAGRAM_STANDARD', 'Instagram feed'], ['INSTAGRAM_STORY', 'Story'], ['INSTAGRAM_REELS', 'Reels'], ['MOBILE_FEED_STANDARD', 'Facebook feed']];
+
+/** The ad as Meta will show it, before publishing: the media, text and chosen button, in each placement. */
+function PublishPreview({ draftId, body }) {
+  const [open, setOpen] = useState(false);
+  const [format, setFormat] = useState('INSTAGRAM_STANDARD');
+  const [p, setP] = useState(null);
+  const [error, setError] = useState(null);
+  const key = JSON.stringify(body);
+  useEffect(() => {
+    if (!open) return;
+    setP(null); setError(null);
+    api.post(`/ads/drafts/${draftId}/preview`, { ...JSON.parse(key), format }).then(setP).catch(setError);
+  }, [open, format, draftId, key]);
+  if (!open) return <Button variant="secondary" onClick={() => setOpen(true)}>Preview the ad</Button>;
+  return (
+    <section className="space-y-3 rounded-xl border border-white/10 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">Preview <span className="font-normal text-white/50">(as Meta will show it; nothing is published)</span></h4>
+        <div className="inline-flex rounded-lg border border-white/20 overflow-hidden text-xs" role="group" aria-label="Placement">
+          {PREVIEW_FORMATS.map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={format === k} onClick={() => setFormat(k)}
+              className={`px-2.5 py-1.5 ${format === k ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <div className="flex justify-center rounded-xl bg-white/5 p-3 min-h-[200px]">
+        {!p && !error && <p className="self-center text-sm text-white/50">Asking Meta for the preview… (a video is sent to Meta the first time, which can take a minute)</p>}
+        {error && <ErrorBox error={error} />}
+        {p && !p.src && <p className="self-center text-sm text-white/60 text-center max-w-sm">No preview in test mode. Connect the ad account to see the real ad.</p>}
+        {p?.src && (
+          <iframe title="Ad preview" src={p.src} width={p.width} height={p.height} className="rounded-lg bg-white max-w-full" style={{ border: 0 }}
+            sandbox="allow-scripts allow-same-origin allow-popups" referrerPolicy="no-referrer" />
+        )}
+      </div>
+      <div className="flex justify-between items-center">
+        <p className="text-xs text-white/50">Change the button or text above and it updates here.</p>
+        <button type="button" className="text-xs underline text-white/60 hover:text-white" onClick={() => setOpen(false)}>Hide preview</button>
+      </div>
+    </section>
+  );
+}
 const GOAL_HELP = {
   whatsapp: 'People tap the ad and start a WhatsApp chat with the studio. Best for bookings.',
   reach: 'Shown to as many people nearby as possible. Good for a new offer or the studio name; fewer chats.',
@@ -80,6 +124,7 @@ export default function AdPublish({ draft, onDone, setError }) {
   const [mode, setMode] = useState('new');
   const [sets, setSets] = useState(null);
   const [adsetId, setAdsetId] = useState('');
+  const [button, setButton] = useState('WHATSAPP_MESSAGE');
   const [names, setNames] = useState({ campaign: draft.name, adset: '', ad: draft.name });
   const [waChoice, setWaChoice] = useState('page');
   const [greeting, setGreeting] = useState({ on: false, text: 'Hi! Thanks for messaging Ink Atelier. How can we help?', questions: ['What are your prices?', 'Can I book a slot?', '', ''] });
@@ -124,7 +169,7 @@ export default function AdPublish({ draft, onDone, setError }) {
     const whatsappNumber = plan.goal !== 'whatsapp' || waChoice === 'page' ? null : waChoice === 'usual' ? ctx.usualWhatsApp : plan.whatsappNumber;
     const body = mode === 'new'
       ? { mode, active, plan: { ...plan, whatsappNumber }, names, greeting: greeting.on && plan.goal === 'whatsapp' && !fromIg ? { text: greeting.text, questions: greeting.questions.filter((q) => q.trim()) } : null }
-      : { mode, adsetId, active };
+      : { mode, adsetId, active, button };
     try { onDone(await api.post(`/ads/drafts/${draft.id}/publish`, body)); } catch (e) { setError(e); } finally { setBusy(null); }
   };
 
@@ -261,7 +306,9 @@ export default function AdPublish({ draft, onDone, setError }) {
                 <Label label="Button"><Select value={plan.websiteButton || 'BOOK_NOW'} onChange={(e) => set({ websiteButton: e.target.value })}>{BUTTONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>
               </div>
             ) : (
-              <p className="text-sm text-white/70">Button: <b>Send WhatsApp message</b></p>
+              <Label label="Button on the ad" hint="Whichever you choose, tapping it opens a WhatsApp chat with the studio.">
+                <Select className="!w-64" value={plan.whatsappButton || 'WHATSAPP_MESSAGE'} onChange={(e) => set({ whatsappButton: e.target.value })}>{WA_BUTTONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+              </Label>
             )}
             {plan.goal === 'whatsapp' && !fromIg && (
               <div className="space-y-2">
@@ -288,6 +335,17 @@ export default function AdPublish({ draft, onDone, setError }) {
           </div>
         </>
       )}
+
+      {mode === 'existing' && sets && (
+        <Label label="Button on the ad" hint="Tapping it opens a WhatsApp chat with the studio.">
+          <Select className="!w-64" value={button} onChange={(e) => setButton(e.target.value)}>{WA_BUTTONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+        </Label>
+      )}
+
+      <PublishPreview draftId={draft.id} body={mode === 'new'
+        // Only what changes how the ad looks, so typing a budget doesn't ask Meta again.
+        ? { plan: { goal: plan.goal, whatsappButton: plan.whatsappButton, websiteButton: plan.websiteButton, websiteUrl: plan.websiteUrl, instagramUserId: plan.instagramUserId, budgetLevel: 'adset', budgetType: 'daily', amount: 0, ageMin: 18, ageMax: 65, radiusKm: 10, placements: 'advantage' } }
+        : { button }} />
 
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Start running straight away (otherwise it's created paused for you to check in Ads Manager)</label>
       {mustLeft > 0 && <p className="text-xs text-amber-200">The last review found {mustLeft} must-fix issue{mustLeft === 1 ? '' : 's'}. Fix and review again before publishing.</p>}
