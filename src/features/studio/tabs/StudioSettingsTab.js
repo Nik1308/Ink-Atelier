@@ -1062,6 +1062,11 @@ function PaidServices() {
   const [error, setError] = useState(null);
   useEffect(() => { api.get('/costs').then(setD).catch(setError); }, []);
   if (!d) return <ErrorBox error={error} />;
+  // Saved straight away; the page reloads to show the right note for that choice.
+  const setAuto = async (key, on) => {
+    setD((x) => ({ ...x, services: x.services.map((s) => (s.key === key ? { ...s, autoRenew: on } : s)) }));
+    try { await api.put('/costs/settings', { autoRenew: { [key]: on } }); setD(await api.get('/costs')); } catch (e) { setError(e); }
+  };
   const monthName = new Date(`${d.month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   return (
     <Panel title="Paid services">
@@ -1108,6 +1113,15 @@ function PaidServices() {
                     ))}
                   </dl>
                 )}
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-white/5 px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="text-sm">{x.autoRenew ? 'Auto-renew on' : 'Manual'}</div>
+                    <div className={`text-xs ${x.autoRenew ? 'text-white/50' : 'text-amber-200'}`}>
+                      {x.autoRenew ? 'Renews or charges your card by itself' : x.renewNote}
+                    </div>
+                  </div>
+                  <Toggle label={`Auto-renew ${x.name}`} checked={!!x.autoRenew} onChange={(v) => setAuto(x.key, v)} />
+                </div>
                 <div className="mt-auto flex items-end justify-between gap-3 pt-1 border-t border-white/10">
                   <p className="text-xs text-white/50 pt-2">{x.pricing}</p>
                   {x.billingUrl && <a href={x.billingUrl} target="_blank" rel="noreferrer" className="text-xs underline text-white/70 hover:text-white shrink-0 pt-2">Billing ↗</a>}
