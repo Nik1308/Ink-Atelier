@@ -713,6 +713,15 @@ const TEMPLATE_STATUS = {
   REJECTED: ['danger', 'Rejected'], PAUSED: ['danger', 'Paused'], DISABLED: ['danger', 'Disabled'], NOT_SUBMITTED: [undefined, 'Not submitted'],
 };
 
+const GROUP_HINT = {
+  Bills: 'when a bill is made',
+  'After a visit': 'aftercare, check-ins and reminders after a service',
+  Appointments: 'bookings, forms and reminders',
+  'Follow-ups': 'clients who haven\'t been back (Follow-ups tab)',
+  'Loyalty points': 'points about to expire',
+  'To you and staff': 'morning summary and payslips',
+};
+
 /** The message templates Meta must approve before automatic messages can go out, and submitting them. */
 function MessageTemplates() {
   const [d, setD] = useState(null);
@@ -747,11 +756,16 @@ function MessageTemplates() {
         {d.canSubmit && missing > 0 && <Button type="button" busy={busy} onClick={submit}>Submit {missing} to Meta</Button>}
         {d.canSubmit && <Button type="button" variant="secondary" onClick={() => { setResult(null); load(); }}>Refresh</Button>}
       </div>
-      <ul className="divide-y divide-white/10">
-        {d.templates.map((t) => (
-          <TemplateRow key={t.name} t={t} canSubmit={d.canSubmit} onChanged={(templates, note) => { setD((x) => ({ ...x, templates })); setResult(note ? { note } : null); }} />
-        ))}
-      </ul>
+      {[...new Set(d.templates.map((t) => t.group))].map((g) => (
+        <div key={g} className="mt-3">
+          <div className="text-sm font-medium text-white/80 px-1 pb-1">{g}{GROUP_HINT[g] ? <span className="font-normal text-white/45"> · {GROUP_HINT[g]}</span> : null}</div>
+          <ul className="divide-y divide-white/10">
+            {d.templates.filter((t) => t.group === g).map((t) => (
+              <TemplateRow key={t.name} t={t} canSubmit={d.canSubmit} onChanged={(templates, note) => { setD((x) => ({ ...x, templates })); setResult(note ? { note } : null); }} />
+            ))}
+          </ul>
+        </div>
+      ))}
     </Card>
   );
 }
