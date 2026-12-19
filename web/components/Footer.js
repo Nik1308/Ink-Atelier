@@ -19,6 +19,7 @@ export default function Footer() {
         <ul className="footer-links">
           <li><Link href="/faq">Questions</Link></li>
           <li><Link href="/aftercare">Aftercare</Link></li>
+          <li><Link href="/rewards">Loyalty points</Link></li>
           <li><Link href="/prices">Prices</Link></li>
           <li><a href={SITE.instagram}>Instagram</a></li>
         </ul>

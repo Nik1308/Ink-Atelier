@@ -601,7 +601,10 @@ function LoyaltyRules() {
     <Panel title="Loyalty points" actions={<span className="flex items-center gap-2 text-sm">{form.enabled ? 'On' : 'Off'}<Toggle label="Loyalty points on" checked={form.enabled} onChange={(v) => { setSaved(false); setForm({ ...form, enabled: v }); }} /></span>}>
       <form onSubmit={save} className="space-y-4">
         <ErrorBox error={error} />
-        {saved && <Notice>Saved. New rules apply to bills from now on.</Notice>}
+        {saved && <Notice>Saved. New rules apply to bills from now on; the public rewards page updates within 5 minutes.</Notice>}
+        <p className="text-sm text-white/55">
+          Clients see these rules explained at <a className="underline" href={`${WEBSITE}/rewards`} target="_blank" rel="noreferrer">{WEBSITE.replace(/^https?:\/\//, '')}/rewards</a>, linked from every invoice. The page changes when you change these settings.
+        </p>
         <Card title="Earning" hint={`Example: a ₹1,000 bill earns ${pts} points, worth ₹${Math.round(pts * val * 100) / 100} on a later bill.`}>
           <Row label="Clients earn" hint="Of the bill before tax">{n('earnPercent', { after: '%', step: '0.5', max: 50 })}</Row>
           <Row label="1 point is worth" hint="What a point takes off a bill">{n('pointValue', { before: '₹', step: '0.01', min: 0.01 })}</Row>
@@ -913,10 +916,13 @@ function Blanks({ fields, name }) {
   );
 }
 
+/** The public website (rewards page, aftercare guides). */
+const WEBSITE = (process.env.REACT_APP_WEBSITE_URL || 'https://inkatelier.in').replace(/\/$/, '');
+const REWARDS = `${WEBSITE}/rewards`;
 const POINTS_LINES = [
-  ['pointsLineEarned', 'When the bill earned points', '{earned} points earned, {date} they can be used from, {balance} total', { earned: 24, date: '26 Dec', balance: 124 }],
-  ['pointsLineNone', 'When the bill earned no points', '{balance} total', { balance: 124 }],
-  ['pointsLineOff', 'When loyalty points are switched off', 'no numbers', {}],
+  ['pointsLineEarned', 'When the bill earned points', '{earned} points earned, {date} they can be used from, {balance} total, {link} the rewards page', { earned: 24, date: '26 Dec', balance: 124, link: REWARDS }],
+  ['pointsLineNone', 'When the bill earned no points', '{balance} total, {link} the rewards page', { balance: 124, link: REWARDS }],
+  ['pointsLineOff', 'When loyalty points are switched off', '{link} the rewards page', { link: REWARDS }],
 ];
 
 /** The loyalty line of the invoice messages in the studio's own words; the system only puts in the numbers. */
