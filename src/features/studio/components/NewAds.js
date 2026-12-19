@@ -140,7 +140,7 @@ function InstagramPicker({ onPicked, onClose }) {
   return (
     <Drawer title="Run an Instagram post as an ad" onClose={onClose}>
       <div className="space-y-4">
-        <p className="text-sm text-white/60">The post runs as it is (its likes and comments stay with it), with a WhatsApp "Send message" button.</p>
+        <p className="text-sm text-white/60">The post runs as it is (its likes and comments stay with it), with a button that opens a WhatsApp chat; you choose its wording when publishing.</p>
         {accounts?.length > 1 && (
           <div className="flex flex-wrap gap-2" role="group" aria-label="Instagram account">
             {accounts.map((a) => (
@@ -256,9 +256,9 @@ function Builder({ id, onClose, onChanged }) {
           {fromIg && <p className="text-sm text-white/70">Runs your Instagram {d.mediaType === 'video' ? 'reel' : 'post'} as it is{d.igPermalink ? <> · <a className="underline" href={d.igPermalink} target="_blank" rel="noopener noreferrer">see it on Instagram</a></> : null}.</p>}
           <div className="grid sm:grid-cols-2 gap-3">
             <Label label="Name (only you see it)"><Input value={form.name} disabled={published} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Label>
-            <Label label="Service"><Select value={form.service} disabled={published} onChange={(e) => setForm({ ...form, service: e.target.value })}>{SERVICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>
+            <Label label="Service" hint="Not on the ad: sets the recommended audience and what the review checks"><Select value={form.service} disabled={published} onChange={(e) => setForm({ ...form, service: e.target.value })}>{SERVICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>
           </div>
-          <Label label="What should it do?" hint="e.g. weekday brow bookings, first-time ear piercings, the Diwali offer"><Input value={form.goal} disabled={published} maxLength={500} onChange={(e) => setForm({ ...form, goal: e.target.value })} /></Label>
+          <Label label="What should it do?" hint="Not on the ad: a note for the AI review, e.g. weekday brow bookings, first-time ear piercings, the Diwali offer"><Input value={form.goal} disabled={published} maxLength={500} onChange={(e) => setForm({ ...form, goal: e.target.value })} /></Label>
           <div className="flex flex-wrap items-start gap-4">
             {d.mediaUrl && (d.mediaType === 'video' && !d.coverOnly
               ? <video src={d.mediaUrl} controls playsInline className="w-48 rounded-lg border border-white/10 bg-black" />
@@ -282,8 +282,8 @@ function Builder({ id, onClose, onChanged }) {
         <section className="space-y-3">
           <h3 className="font-semibold">2. The text</h3>
           {fromIg ? (
-            <Label label="Caption (the ad text)" hint="The post runs as it is, so its caption can't be changed here.">
-              <Textarea rows={5} value={form.primaryText} disabled />
+            <Label label="Caption (from the Instagram post)" hint="Shown on the ad exactly as it is on Instagram; it can't be changed here. To change it, edit the post on Instagram, or upload the video as a new ad with your own text.">
+              <Textarea rows={5} value={form.primaryText} disabled readOnly className="opacity-60 cursor-not-allowed" />
             </Label>
           ) : (
             <>
