@@ -879,6 +879,26 @@ const TEMPLATE_WHEN = {
   pmu_refresh: 'To PMU clients about a year after their procedure.',
 };
 
+/** What each blank stands for, e.g. {{1}} Client's first name · Priya. */
+function Blanks({ fields }) {
+  if (!fields?.length) return null;
+  return (
+    <div className="rounded-lg bg-white/5 px-3 py-2">
+      <div className="text-xs text-white/50 mb-1">The system fills in</div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        {fields.map((f, i) => (
+          <React.Fragment key={i}>
+            <dt className="font-mono text-amber-200/90">{`{{${i + 1}}}`}</dt>
+            <dd className="text-white/80">{f.label}{f.example && <span className="text-white/40"> · e.g. {f.example}</span>}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+const fillExample = (text, fields) => text.replace(/\{\{(\d+)\}\}/g, (all, n) => fields?.[Number(n) - 1]?.example || all);
+
 /** One template: its status, wording (editable, same blanks) and, if not on Meta yet, a submit button. */
 function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
   const [editing, setEditing] = useState(false);
@@ -926,7 +946,12 @@ function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
           <ErrorBox error={error} />
           {editing ? (
             <>
-              <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} aria-label={`Wording of ${t.name}`} />
+              <Textarea rows={Math.min(14, Math.max(4, text.split('\n').length + 2))} value={text} onChange={(e) => setText(e.target.value)} aria-label={`Wording of ${t.name}`} />
+              <Blanks fields={t.fields} />
+              <div className="rounded-lg border border-white/10 px-3 py-2">
+                <div className="text-xs text-white/50 mb-1">Preview with example details</div>
+                <p className="text-sm text-white/85 whitespace-pre-line">{fillExample(text, t.fields)}</p>
+              </div>
               <p className="text-xs text-white/50">
                 Keep the blanks {blanks.join(', ')}: the system fills them in (name, service, date…). {text.length}/1024 characters.
                 {t.metaId && !reviewing && ' Saving sends the new wording to Meta; the old one keeps working until it is approved.'}
@@ -940,6 +965,7 @@ function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
           ) : (
             <>
               <p className="text-sm text-white/80 whitespace-pre-line">{t.text}</p>
+              <Blanks fields={t.fields} />
               <p className="text-xs text-white/35 font-mono">{t.name}</p>
               {t.reason && <p className="text-xs text-red-300">Meta's reason: {t.reason.replace(/_/g, ' ').toLowerCase()}</p>}
               {t.metaCategory && <p className="text-xs text-amber-200">Meta filed this as {t.metaCategory.toLowerCase()} (affects the price per message).</p>}
