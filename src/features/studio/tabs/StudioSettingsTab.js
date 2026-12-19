@@ -1117,6 +1117,8 @@ function PaidServices() {
           })}
         </ul>
 
+        <ExpenseAutomation />
+
         <div>
           <div className="text-sm font-medium mb-1">Free services also used</div>
           <ul className="text-sm text-white/60 space-y-0.5">
@@ -1125,6 +1127,66 @@ function PaidServices() {
         </div>
       </div>
     </Panel>
+  );
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const lastMonth = () => { const t = todayIndia(); const [y, m] = t.slice(0, 7).split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+
+/** Adds each month's paid services to Expenses on the 1st: measured ones automatically, fixed plans from here. */
+function ExpenseAutomation() {
+  const [s, setS] = useState(null);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [busy, setBusy] = useState(null);
+  useEffect(() => { api.get('/costs/settings').then(setS).catch(setError); }, []);
+  if (!s) return <ErrorBox error={error} />;
+  const set = (k, v) => { setNotice(null); setS({ ...s, [k]: v }); };
+  const num = (k) => (s[k] === '' || s[k] == null ? null : Number(s[k]));
+  const save = async () => {
+    setBusy('save'); setError(null);
+    try {
+      setS(await api.put('/costs/settings', {
+        addAsExpenses: !!s.addAsExpenses, fromMonth: s.fromMonth,
+        vercelMonthly: num('vercelMonthly'), railwayMonthly: num('railwayMonthly'), zohoMonthly: num('zohoMonthly'),
+        domainYearly: num('domainYearly'), domainRenewMonth: num('domainRenewMonth'),
+      }));
+      setNotice('Saved.');
+    } catch (err) { setError(err); } finally { setBusy(null); }
+  };
+  const addNow = async () => {
+    setBusy('add'); setError(null);
+    try {
+      const r = await api.post(`/costs/expenses?month=${lastMonth()}`);
+      setNotice(r.added ? `Added ${r.added} expense${r.added === 1 ? '' : 's'} for ${r.month}. See Billing → Expenses.` : `Nothing new to add for ${r.month}.`);
+    } catch (err) { setError(err); } finally { setBusy(null); }
+  };
+  const amount = (k, after) => <Num value={s[k] ?? ''} onChange={(e) => set(k, e.target.value)} before="₹" after={after} width="!w-36" />;
+  return (
+    <Card title="Add to expenses every month" hint="On the 1st, last month's paid services are added to Billing → Expenses, so your profit and the accountant's files include them.">
+      <ErrorBox error={error} />
+      {notice && <div className="px-4"><Notice>{notice}</Notice></div>}
+      <Row label="Add them automatically" hint="Ad spend is exact; WhatsApp and AI are marked as estimates until you enter the invoice amount">
+        <Toggle label="addAsExpenses" checked={!!s.addAsExpenses} onChange={(v) => set('addAsExpenses', v)} />
+      </Row>
+      <Row label="Starting with" hint="The first month whose costs are added">
+        <Input className="!w-40 !py-1.5" type="month" value={s.fromMonth} onChange={(e) => set('fromMonth', e.target.value)} />
+      </Row>
+      <Row label="Vercel" hint="Billed in dollars: enter roughly what reaches your card">{amount('vercelMonthly', 'a month')}</Row>
+      <Row label="Railway" hint="Billed in dollars, varies with use">{amount('railwayMonthly', 'a month')}</Row>
+      <Row label="Zoho Books" hint="Leave empty once cancelled">{amount('zohoMonthly', 'a month')}</Row>
+      <Row label="Domain inkatelier.in">
+        {amount('domainYearly', 'a year')}
+        <Select className="!w-36 !py-1.5" value={s.domainRenewMonth ?? ''} onChange={(e) => set('domainRenewMonth', e.target.value)} aria-label="Renews in">
+          <option value="">Renews in…</option>
+          {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+        </Select>
+      </Row>
+      <div className="flex flex-wrap gap-2 px-4 py-3">
+        <Button type="button" busy={busy === 'save'} onClick={save}>Save</Button>
+        <Button type="button" variant="secondary" busy={busy === 'add'} onClick={addNow}>Add last month now</Button>
+      </div>
+    </Card>
   );
 }
 
