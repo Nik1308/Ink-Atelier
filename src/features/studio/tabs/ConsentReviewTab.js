@@ -11,7 +11,7 @@ const MEDICAL_ROLES = ['admin', 'artist'];
 const fmt = (v) => (v === true ? 'Yes' : v === false ? 'No' : Array.isArray(v) ? (v.length ? v.join(', ') : 'None') : v ?? '');
 
 export default function ConsentReviewTab({ role }) {
-  const [filter, setFilter] = useState('review');
+  const [filter, setFilter] = useState('today');
   const [rows, setRows] = useState([]);
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState(null);
@@ -29,8 +29,8 @@ export default function ConsentReviewTab({ role }) {
         title="Consent forms"
         actions={
           <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-auto">
-            <option value="review">Waiting for an artist</option>
             <option value="today">Today's appointments</option>
+            <option value="review">Waiting for an artist</option>
             <option value="all">All recent</option>
             <option value="old">Old system (before the switch)</option>
           </Select>
@@ -40,7 +40,7 @@ export default function ConsentReviewTab({ role }) {
         {filter === 'old' ? <OldConsentList /> : <DataTable
           rows={rows}
           onRowClick={(r) => setSelected(r.id)}
-          empty={filter === 'review' ? 'Nothing waiting for review.' : 'No forms.'}
+          empty={filter === 'review' ? 'Nothing waiting for review.' : filter === 'today' ? 'No forms for today\'s appointments yet.' : 'No forms.'}
           columns={[
             { key: 'signed', label: 'Signed', render: (r) => new Date(r.signedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) },
             { key: 'client', label: 'Client', render: (r) => <><div>{r.customer.name}</div><div className="text-xs text-white/50">{formatPhone(r.customer.phone)}</div></> },
