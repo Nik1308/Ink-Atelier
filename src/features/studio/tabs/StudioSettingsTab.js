@@ -546,13 +546,14 @@ function WhatsAppSettings() {
   const save = async (e) => {
     e.preventDefault();
     setError(null);
-    const bools = ['invoiceReceipt', 'aftercare', 'healingCheckIn', 'reviewRequest', 'pmuTouchUp', 'piercingDownsize', 'pointsExpiring'];
+    const bools = ['invoiceReceipt', 'aftercare', 'healingCheckIn', 'reviewRequest', 'pmuTouchUp', 'piercingDownsize', 'pointsExpiring', 'sendOnly'];
     const ints = ['healingCheckInDays', 'reviewRequestDays', 'pmuTouchUpDays', 'piercingDownsizeDays', 'quietStartHour', 'quietEndHour'];
     try {
       await api.put('/messaging/settings', {
         ...Object.fromEntries(bools.map((k) => [k, !!form[k]])),
         ...Object.fromEntries(ints.map((k) => [k, Number(form[k])])),
         ...(form.reviewLink ? { reviewLink: form.reviewLink } : {}),
+        chatNumber: form.chatNumber || '',
       });
       setSaved(true);
     } catch (err) { setError(err); }
@@ -573,6 +574,15 @@ function WhatsAppSettings() {
         )}
         <ErrorBox error={error} />
         {saved && <Notice>Saved.</Notice>}
+        <div className="rounded-lg border border-white/10 bg-white/5 p-3 space-y-2">
+          <Label label="Your usual WhatsApp number (where clients chat with you)" className="max-w-sm">
+            <Input value={form.chatNumber || ''} onChange={(e) => { setSaved(false); setForm({ ...form, chatNumber: e.target.value }); }} placeholder="+91 98450 12345" />
+          </Label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={!!form.sendOnly} onChange={toggle('sendOnly')} />
+            <span>The messaging number only sends. Messages point clients to the number above, and anyone who writes to the messaging number gets one automatic reply with it (the chat assistant doesn't answer there). YES to confirm an appointment and STOP still work.</span>
+          </label>
+        </div>
         {row('invoiceReceipt', 'Invoice and points after billing')}
         {row('aftercare', 'Aftercare guide after the session')}
         {row('healingCheckIn', 'Healing check-in', 'healingCheckInDays')}
