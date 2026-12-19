@@ -1098,7 +1098,9 @@ function PaidServices() {
                     {x.monthInr != null && <div className="text-lg font-semibold mt-1">{rupee(x.monthInr)}</div>}
                   </div>
                 </div>
-                {x.statusNote && <div className="text-xs text-white/50">{x.statusNote}</div>}
+                {x.statusNote && (
+                  <div className={x.warn ? 'text-sm rounded-lg px-3 py-2 bg-amber-400/10 text-amber-100 border border-amber-300/40' : 'text-xs text-white/50'}>{x.statusNote}</div>
+                )}
                 {x.usage?.length > 0 && (
                   <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
                     {x.usage.map((u) => (
