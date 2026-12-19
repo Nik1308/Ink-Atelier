@@ -100,8 +100,11 @@ function NewPerson({ onDone }) {
   );
 }
 
+const PERSON_TABS = [['details', 'Details'], ['bank', 'Bank and PAN'], ['pay', 'Pay'], ['leave', 'Leave'], ['advances', 'Salary advances'], ['documents', 'Documents']];
+
 function Person({ id, onClose, onChanged }) {
   const [p, setP] = useState(null);
+  const [tab, setTab] = useState('details');
   const [policies, setPolicies] = useState([]);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -115,12 +118,20 @@ function Person({ id, onClose, onChanged }) {
       <div className="space-y-6">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
-        <Basics p={p} onSaved={() => done('Details saved.')} onError={setError} />
-        <Bank p={p} onSaved={() => done('Bank details saved.')} onError={setError} />
-        <Pay p={p} onSaved={() => done('New pay recorded.')} onError={setError} />
-        <Leave p={p} policies={policies} onSaved={(w) => done(w || 'Leave recorded.')} onError={setError} />
-        <Advances p={p} onSaved={() => done('Advance recorded.')} onError={setError} />
-        <Documents p={p} onSaved={() => done('Document uploaded.')} onError={setError} />
+        <div className="flex flex-wrap gap-1 border-b border-white/10 -mt-2" role="tablist">
+          {PERSON_TABS.map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setNotice(null); }}
+              className={`px-3 py-2 text-sm -mb-px border-b-2 ${tab === k ? 'border-white text-white font-semibold' : 'border-transparent text-white/60 hover:text-white'}`}>
+              {label}{k === 'bank' && !p.bankSummary && !rolesOf(p).includes('owner') ? <span className="ml-1 text-amber-300">•</span> : null}
+            </button>
+          ))}
+        </div>
+        {tab === 'details' && <Basics p={p} onSaved={() => done('Details saved.')} onError={setError} />}
+        {tab === 'bank' && <Bank p={p} onSaved={() => done('Bank details saved.')} onError={setError} />}
+        {tab === 'pay' && <Pay p={p} onSaved={() => done('New pay recorded.')} onError={setError} />}
+        {tab === 'leave' && <Leave p={p} policies={policies} onSaved={(w) => done(w || 'Leave recorded.')} onError={setError} />}
+        {tab === 'advances' && <Advances p={p} onSaved={() => done('Advance recorded.')} onError={setError} />}
+        {tab === 'documents' && <Documents p={p} onSaved={() => done('Document uploaded.')} onError={setError} />}
       </div>
     </Drawer>
   );
@@ -141,7 +152,6 @@ function Basics({ p, onSaved, onError }) {
   };
   return (
     <form onSubmit={save} className="space-y-3">
-      <h3 className="font-semibold">Details</h3>
       <div className="grid md:grid-cols-2 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Label>
         <Label label="Mobile"><PhoneInput value={f.phone || ''} onChange={(v) => setF({ ...f, phone: v })} /></Label>
@@ -172,7 +182,7 @@ function Bank({ p, onSaved, onError }) {
   };
   return (
     <form onSubmit={save} className="space-y-3">
-      <h3 className="font-semibold">Bank and PAN <span className="text-sm font-normal text-white/60">(stored encrypted{p.bankSummary ? `, on file: ${p.bankSummary}` : ''})</span></h3>
+      <p className="text-sm text-white/60">Stored encrypted{p.bankSummary ? `. On file: ${p.bankSummary}` : ''}.</p>
       {revealed && <div className="text-sm bg-black/30 rounded-lg p-3 font-mono">{revealed.accountName} · {revealed.accountNumber} · {revealed.ifsc} · {revealed.bank} · PAN {revealed.pan}</div>}
       <div className="grid md:grid-cols-5 gap-3">
         <Label label="Account name"><Input value={f.accountName} onChange={(e) => setF({ ...f, accountName: e.target.value })} /></Label>
@@ -198,7 +208,6 @@ function Pay({ p, onSaved, onError }) {
   };
   return (
     <div className="space-y-3">
-      <h3 className="font-semibold">Pay</h3>
       <DataTable rows={p.compensations} empty="No pay recorded." columns={[
         { key: 'from', label: 'From', render: (r) => day(r.effectiveFrom) },
         { key: 'fixed', label: 'Fixed monthly', right: true, render: (r) => rupees(r.fixedMonthly) },
@@ -230,7 +239,6 @@ function Leave({ p, policies, onSaved, onError }) {
   };
   return (
     <div className="space-y-3">
-      <h3 className="font-semibold">Leave</h3>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {p.leaveBalances.map((b) => <Stat key={b.policyId} label={`${b.name} left`} value={b.available} tone={b.available < 0 ? 'danger' : undefined} />)}
       </div>
@@ -261,7 +269,6 @@ function Advances({ p, onSaved, onError }) {
   };
   return (
     <div className="space-y-3">
-      <h3 className="font-semibold">Salary advances</h3>
       <DataTable rows={p.advances} empty="No advances." columns={[
         { key: 'given', label: 'Given', render: (r) => day(r.givenOn) },
         { key: 'amount', label: 'Amount', right: true, render: (r) => rupees(r.amount) },
@@ -299,7 +306,6 @@ function Documents({ p, onSaved, onError }) {
   };
   return (
     <div className="space-y-3">
-      <h3 className="font-semibold">Documents</h3>
       <DataTable rows={p.documents} empty="No documents." columns={[
         { key: 'name', label: 'Document' },
         { key: 'kind', label: 'Type', render: (r) => r.kind.replace('_', ' ') },
