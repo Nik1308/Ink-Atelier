@@ -784,11 +784,11 @@ function WhatsAppSettings() {
         )}
 
         <Card title="Bills">
-          <Row label={words('Invoice and points', ['invoice_receipt'])} hint="Right after billing, with the invoice PDF">{on('invoiceReceipt')}</Row>
+          <Row label={words('Thank-you message with invoice', ['visit_thanks', 'invoice_receipt'])} hint="Right after billing: thank you, the invoice PDF and, after a tattoo or piercing, the aftercare guide">{on('invoiceReceipt')}</Row>
         </Card>
 
         <Card title="After a visit">
-          <Row label={words('Aftercare guide', ['aftercare_tattoo', 'aftercare_piercing', 'aftercare_pmu'])} hint="Right after the session">{on('aftercare')}</Row>
+          <Row label={words('Aftercare guide', ['visit_thanks', 'aftercare_tattoo', 'aftercare_piercing', 'aftercare_pmu'])} hint="Tattoo and piercing: inside the thank-you message. PMU, or with the thank-you off: sent on its own.">{on('aftercare')}</Row>
           <Row label={words('Healing check-in', ['healing_checkin'])}>{m.healingCheckIn && days('healingCheckInDays')}{on('healingCheckIn')}</Row>
           <Row label={words('Google review request', ['review_request'])} hint={m.reviewRequest && !m.reviewLink ? 'Add the review link below, or nothing is sent' : undefined}>{m.reviewRequest && days('reviewRequestDays')}{on('reviewRequest')}</Row>
           {m.reviewRequest && (
@@ -857,7 +857,7 @@ const TEMPLATE_STATUS = {
 };
 
 const TEMPLATE_TITLE = {
-  invoice_receipt: 'Invoice receipt', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
+  visit_thanks: 'Thank-you with invoice and aftercare', invoice_receipt: 'Invoice receipt (no tattoo or piercing)', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
   healing_checkin: 'Healing check-in', review_request: 'Google review request', pmu_touchup_reminder: 'PMU touch-up reminder',
   piercing_downsize_reminder: 'Piercing downsize reminder', booking_confirmation: 'Booking confirmation', consent_link: 'Consent form link',
   appointment_reminder: 'Appointment reminder', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
