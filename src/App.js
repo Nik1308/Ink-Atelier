@@ -7,6 +7,7 @@ import HomePage from './features/public/pages/HomePage';
 import FormsPage from './features/public/pages/FormsPage';
 import TattooConsentFormPage from './features/public/pages/TattooConsentFormPage';
 import PiercingConsentFormPage from './features/public/pages/PiercingConsentFormPage';
+import PrivacyPage from './features/public/pages/PrivacyPage';
 
 // Admin pages
 import LoginPage from './features/admin/pages/LoginPage';
@@ -33,6 +34,7 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/forms" element={<FormsPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/tattoo-consent" element={<TattooConsentFormPage />} />
         <Route path="/piercing-consent" element={<PiercingConsentFormPage />} />
         <Route path="/login" element={<LoginPage />} />
