@@ -1,0 +1,297 @@
+import React, { useEffect, useState } from 'react';
+import { api } from '../api';
+import { Button, Input, Label, Select, Textarea } from './ui';
+
+const rupees = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+const PLACES = [['fb_feed', 'Facebook Feed'], ['fb_story', 'Facebook Stories'], ['fb_reels', 'Facebook Reels'], ['ig_feed', 'Instagram Feed'], ['ig_story', 'Instagram Stories'], ['ig_reels', 'Instagram Reels'], ['ig_explore', 'Instagram Explore']];
+const BUTTONS = [['BOOK_NOW', 'Book now'], ['LEARN_MORE', 'Learn more'], ['CONTACT_US', 'Contact us'], ['SIGN_UP', 'Sign up'], ['GET_OFFER', 'Get offer']];
+const GOAL_HELP = {
+  whatsapp: 'People tap the ad and start a WhatsApp chat with the studio. Best for bookings.',
+  reach: 'Shown to as many people nearby as possible. Good for a new offer or the studio name; fewer chats.',
+  video_views: 'Shown to people likely to watch the video (15 s or to the end).',
+  engagement: 'Shown to people likely to like, comment and share. Grows the post; few chats.',
+  website: 'People tap through to a page on your website.',
+};
+
+function Section({ title, children }) {
+  return (
+    <section className="rounded-xl border border-white/10 p-4 space-y-3">
+      <h4 className="text-sm font-semibold uppercase tracking-wide text-white/70">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
+function Seg({ value, onChange, options, disabled }) {
+  return (
+    <div className="inline-flex flex-wrap rounded-lg border border-white/20 overflow-hidden text-sm">
+      {options.map(([k, l, off]) => (
+        <button key={k} type="button" disabled={disabled || off} aria-pressed={value === k} onClick={() => onChange(k)}
+          className={`px-3 py-1.5 disabled:opacity-40 ${value === k ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Interest search (Meta's detailed targeting) with chosen interests as chips. */
+function Interests({ value, onChange }) {
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState([]);
+  useEffect(() => {
+    if (q.trim().length < 2) { setFound([]); return undefined; }
+    const t = setTimeout(() => api.get(`/ads/drafts/interests?q=${encodeURIComponent(q.trim())}`).then(setFound).catch(() => setFound([])), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  const add = (i) => { if (!value.some((x) => x.id === i.id)) onChange([...value, { id: i.id, name: i.name }]); setQ(''); setFound([]); };
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {value.map((i) => (
+          <span key={i.id} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-sm">
+            {i.name}<button type="button" aria-label={`Remove ${i.name}`} className="text-white/60 hover:text-white" onClick={() => onChange(value.filter((x) => x.id !== i.id))}>✕</button>
+          </span>
+        ))}
+      </div>
+      <div className="relative">
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search interests, e.g. tattoo, piercing, makeup" aria-label="Search interests" />
+        {found.length > 0 && (
+          <ul className="absolute z-30 mt-1 w-full rounded-lg border border-white/15 bg-neutral-900 shadow-xl max-h-64 overflow-auto">
+            {found.map((i) => (
+              <li key={i.id}><button type="button" onClick={() => add(i)} className="w-full text-left px-3 py-2 text-sm hover:bg-white/10">
+                {i.name} <span className="text-white/45">{i.path ? `· ${i.path}` : ''}{i.size ? ` · about ${Number(i.size).toLocaleString('en-IN')} people` : ''}</span>
+              </button></li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Publishing a new ad with the settings Meta Ads Manager has: campaign (goal, budget, bidding), ad set (WhatsApp
+ * number, schedule, audience, placements) and ad (names, identity, button, WhatsApp greeting). Setups can be saved
+ * and reused.
+ */
+export default function AdPublish({ draft, onDone, setError }) {
+  const [data, setData] = useState(null);
+  const [plan, setPlan] = useState(null);
+  const [from, setFrom] = useState('review');
+  const [mode, setMode] = useState('new');
+  const [sets, setSets] = useState(null);
+  const [adsetId, setAdsetId] = useState('');
+  const [names, setNames] = useState({ campaign: draft.name, adset: '', ad: draft.name });
+  const [waChoice, setWaChoice] = useState('page');
+  const [greeting, setGreeting] = useState({ on: false, text: 'Hi! Thanks for messaging Ink Atelier. How can we help?', questions: ['What are your prices?', 'Can I book a slot?', '', ''] });
+  const [presetName, setPresetName] = useState('');
+  const [active, setActive] = useState(false);
+  const [busy, setBusy] = useState(null);
+
+  const load = () => api.get(`/ads/drafts/${draft.id}/setup`).then((r) => { setData(r); setPlan((p) => p ?? r.plan); }).catch(setError);
+  useEffect(() => { load(); }, [draft.id, draft.reviewedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (mode === 'existing' && !sets) api.get('/ads/drafts/adsets').then((s) => { setSets(s); setAdsetId(s.find((x) => x.status === 'ACTIVE')?.id || s[0]?.id || ''); }).catch(setError);
+  }, [mode, sets, setError]);
+  if (!data || !plan) return <p className="text-sm text-white/50">Loading the setup…</p>;
+
+  const ctx = data.context;
+  const set = (patch) => setPlan({ ...plan, ...patch });
+  const fromIg = ctx.source === 'instagram';
+  const days = plan.endMode === 'days' ? Number(plan.days) || 0 : plan.endMode === 'date' && plan.endDate ? Math.max(1, Math.round((new Date(`${plan.endDate}T23:59:00`) - (plan.startAt ? new Date(plan.startAt) : new Date())) / 86400000)) : null;
+  const perDay = plan.budgetType === 'daily' ? Number(plan.amount) || 0 : days ? (Number(plan.amount) || 0) / days : 0;
+  const total = plan.budgetType === 'daily' ? (days ? perDay * days : null) : Number(plan.amount) || 0;
+  const mustLeft = (draft.review?.issues || []).filter((i) => i.severity === 'must').length;
+
+  const choose = (key) => {
+    setFrom(key);
+    if (key === 'review') setPlan({ ...data.plan });
+    else { const p = data.presets.find((x) => String(x.id) === key); if (p) setPlan({ ...data.plan, ...p.plan, instagramUserId: data.plan.instagramUserId }); }
+  };
+  const savePreset = async () => {
+    if (!presetName.trim()) return;
+    setBusy('preset'); setError(null);
+    try { const p = await api.post('/ads/drafts/presets', { name: presetName, plan }); await load(); setFrom(String(p.id)); setPresetName(''); } catch (e) { setError(e); } finally { setBusy(null); }
+  };
+  const deletePreset = async () => {
+    const p = data.presets.find((x) => String(x.id) === from);
+    if (!p || !window.confirm(`Delete the saved setup "${p.name}"?`)) return;
+    try { await api.del(`/ads/drafts/presets/${p.id}`); await load(); setFrom('review'); } catch (e) { setError(e); }
+  };
+  const publish = async () => {
+    if (mustLeft && !window.confirm(`The last review found ${mustLeft} thing${mustLeft === 1 ? '' : 's'} that must be fixed. Publish anyway?`)) return;
+    if (active && !window.confirm('The ad will start spending straight away. Continue?')) return;
+    setBusy('publish'); setError(null);
+    const whatsappNumber = plan.goal !== 'whatsapp' || waChoice === 'page' ? null : waChoice === 'usual' ? ctx.usualWhatsApp : plan.whatsappNumber;
+    const body = mode === 'new'
+      ? { mode, active, plan: { ...plan, whatsappNumber }, names, greeting: greeting.on && plan.goal === 'whatsapp' && !fromIg ? { text: greeting.text, questions: greeting.questions.filter((q) => q.trim()) } : null }
+      : { mode, adsetId, active };
+    try { onDone(await api.post(`/ads/drafts/${draft.id}/publish`, body)); } catch (e) { setError(e); } finally { setBusy(null); }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Seg value={mode} onChange={setMode} options={[['new', 'New campaign'], ['existing', 'Into an existing ad set']]} />
+
+      {mode === 'existing' ? (
+        !sets ? <p className="text-sm text-white/50">Loading ad sets…</p> : (
+          <Label label="Ad set" hint="The ad takes that ad set's goal, audience and budget as they are.">
+            <Select value={adsetId} onChange={(e) => setAdsetId(e.target.value)}>
+              {sets.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.campaignName} · {s.status === 'ACTIVE' ? 'running' : 'paused'}{s.dailyBudget ? ` · ${rupees(s.dailyBudget)}/day` : ''}</option>)}
+            </Select>
+          </Label>
+        )
+      ) : (
+        <>
+          <div className="flex flex-wrap items-end gap-2">
+            <Label label="Start from">
+              <Select className="!w-72" value={from} onChange={(e) => choose(e.target.value)}>
+                <option value="review">Recommended by the review</option>
+                {data.presets.map((p) => <option key={p.id} value={String(p.id)}>Saved: {p.name}</option>)}
+              </Select>
+            </Label>
+            {from !== 'review' && <button type="button" className="text-sm underline text-white/60 hover:text-white mb-2" onClick={deletePreset}>Delete this saved setup</button>}
+          </div>
+          {from === 'review' && data.why && <p className="text-sm text-white/80"><span className="text-white/50">Why: </span>{data.why}</p>}
+
+          <Section title="Campaign">
+            <Label label="Campaign name"><Input value={names.campaign} onChange={(e) => setNames({ ...names, campaign: e.target.value })} /></Label>
+            <div className="space-y-2">
+              <span className="block text-sm text-white/80">Goal</span>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {ctx.goals.map((g) => {
+                  const off = g.videoOnly && ctx.mediaType !== 'video';
+                  return (
+                    <button key={g.key} type="button" disabled={off} onClick={() => set({ goal: g.key })} aria-pressed={plan.goal === g.key}
+                      className={`text-left rounded-lg border p-3 disabled:opacity-40 ${plan.goal === g.key ? 'border-white bg-white/10' : 'border-white/15 hover:bg-white/5'}`}>
+                      <span className="block text-sm font-medium">{g.label}</span>
+                      <span className="block text-xs text-white/55 mt-0.5">{off ? 'Needs a video ad' : GOAL_HELP[g.key]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Label label="Budget on"><Seg value={plan.budgetLevel} onChange={(v) => set({ budgetLevel: v })} options={[['adset', 'Ad set'], ['campaign', 'Campaign (Advantage)']]} /></Label>
+              <Label label="Budget type"><Seg value={plan.budgetType} onChange={(v) => set({ budgetType: v, ...(v === 'lifetime' && plan.endMode === 'none' ? { endMode: 'days' } : {}) })} options={[['daily', 'Daily'], ['lifetime', 'Total (lifetime)']]} /></Label>
+              <Label label={plan.budgetType === 'daily' ? 'Daily budget (₹)' : 'Total budget (₹)'} hint={`Your limit is ${rupees(ctx.maxDailyBudget)} a day`}>
+                <Input className="!w-40" type="number" min="100" value={plan.amount} onChange={(e) => set({ amount: e.target.value })} />
+              </Label>
+              <Label label="Bid strategy">
+                <Select value={plan.bidStrategy} onChange={(e) => set({ bidStrategy: e.target.value })}>
+                  <option value="lowest">Highest volume (lowest cost, recommended)</option>
+                  <option value="cost_cap">Cost per result goal</option>
+                  <option value="bid_cap">Bid cap</option>
+                </Select>
+              </Label>
+              {plan.bidStrategy !== 'lowest' && (
+                <Label label={plan.bidStrategy === 'cost_cap' ? 'Cost per result goal (₹)' : 'Bid cap (₹)'} hint={plan.bidStrategy === 'cost_cap' ? 'Meta aims to keep the average cost per chat (or result) around this' : 'The most Meta may bid in any auction'}>
+                  <Input className="!w-40" type="number" min="1" value={plan.bidAmount ?? ''} onChange={(e) => set({ bidAmount: e.target.value })} />
+                </Label>
+              )}
+            </div>
+          </Section>
+
+          <Section title="Ad set">
+            <Label label="Ad set name" hint="Empty: named after the ad, ages and area"><Input value={names.adset} onChange={(e) => setNames({ ...names, adset: e.target.value })} /></Label>
+            {plan.goal === 'whatsapp' && (
+              <div className="space-y-2">
+                <Label label="WhatsApp number for chats">
+                  <Select value={waChoice} onChange={(e) => setWaChoice(e.target.value)}>
+                    <option value="page">The number linked to the Ink Atelier Facebook Page (recommended)</option>
+                    {ctx.usualWhatsApp && <option value="usual">Your usual WhatsApp number {ctx.usualWhatsApp}</option>}
+                    <option value="other">Another number…</option>
+                  </Select>
+                </Label>
+                {waChoice === 'other' && <Input className="!w-60" value={plan.whatsappNumber || ''} onChange={(e) => set({ whatsappNumber: e.target.value })} placeholder="+919876543210" />}
+                <p className="text-xs text-white/50">Chats go to the WhatsApp Business number linked to your Facebook Page (Page settings → Linked accounts). A number chosen here must also be linked there, or Meta refuses the ad.</p>
+              </div>
+            )}
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Label label="Start" hint="Empty: as soon as it's published (or switched on)">
+                <Input type="datetime-local" value={plan.startAt ? plan.startAt.slice(0, 16) : ''} onChange={(e) => set({ startAt: e.target.value ? new Date(e.target.value).toISOString() : null })} />
+              </Label>
+              <div className="space-y-2">
+                <span className="block text-sm text-white/80">End</span>
+                <Seg value={plan.endMode} onChange={(v) => set({ endMode: v })} options={[['days', 'After some days'], ['date', 'On a date'], ['none', 'No end', plan.budgetType === 'lifetime']]} />
+                {plan.endMode === 'days' && <span className="flex items-center gap-2 text-sm"><Input className="!w-24" type="number" min="1" max="90" value={plan.days ?? ''} onChange={(e) => set({ days: e.target.value })} /> days</span>}
+                {plan.endMode === 'date' && <Input type="date" className="!w-48" value={plan.endDate || ''} onChange={(e) => set({ endDate: e.target.value })} />}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <span className="block text-sm text-white/80">Location</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <Seg value={plan.location} onChange={(v) => set({ location: v })} options={[['studio', 'Around the studio', !ctx.studioLocation], ['city', 'All of Bengaluru']]} />
+                {plan.location === 'studio' && <span className="flex items-center gap-2 text-sm"><Input className="!w-24" type="number" min="1" max="80" value={plan.radiusKm} onChange={(e) => set({ radiusKm: e.target.value })} /> km</span>}
+              </div>
+              {!ctx.studioLocation && <p className="text-xs text-amber-200">Set the studio's map location in Settings → Studio details to show ads around the studio.</p>}
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Label label="Age"><span className="flex items-center gap-2"><Input className="!w-20" type="number" min="18" max="64" value={plan.ageMin} onChange={(e) => set({ ageMin: e.target.value })} /> to <Input className="!w-20" type="number" min="19" max="65" value={plan.ageMax} onChange={(e) => set({ ageMax: e.target.value })} /></span></Label>
+              <Label label="Gender"><Seg value={plan.gender} onChange={(v) => set({ gender: v })} options={[['all', 'All'], ['women', 'Women'], ['men', 'Men']]} /></Label>
+            </div>
+            <Label label="Detailed targeting (interests)" hint="Empty: everyone in the area and ages above"><Interests value={plan.interests || []} onChange={(v) => set({ interests: v })} /></Label>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!plan.advantageAudience} onChange={(e) => set({ advantageAudience: e.target.checked })} />
+              <span>Advantage+ audience: let Meta also show it to people outside the ages and interests above when it expects better results <span className="text-white/50">(the area always stays)</span></span></label>
+            <div className="space-y-2">
+              <span className="block text-sm text-white/80">Placements</span>
+              <Seg value={plan.placements === 'advantage' ? 'advantage' : 'manual'} onChange={(v) => set({ placements: v === 'advantage' ? 'advantage' : ['ig_feed', 'ig_story', 'ig_reels', 'fb_feed'] })} options={[['advantage', 'Advantage+ (Meta chooses, recommended)'], ['manual', 'Choose']]} />
+              {plan.placements !== 'advantage' && (
+                <div className="grid sm:grid-cols-2 gap-1">
+                  {PLACES.map(([k, l]) => (
+                    <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={plan.placements.includes(k)} onChange={(e) => set({ placements: e.target.checked ? [...plan.placements, k] : plan.placements.filter((x) => x !== k) })} /> {l}</label>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Section>
+
+          <Section title="Ad">
+            <Label label="Ad name"><Input value={names.ad} onChange={(e) => setNames({ ...names, ad: e.target.value })} /></Label>
+            <div className="grid sm:grid-cols-2 gap-3 text-sm">
+              <div><span className="block text-white/80 mb-1">Facebook Page</span><span className="text-white/70">Ink Atelier</span></div>
+              <Label label="Instagram account">
+                {fromIg
+                  ? <span className="text-white/70">@{ctx.instagramAccounts.find((a) => a.id === plan.instagramUserId)?.username ?? 'the post\'s account'} (the post's own account)</span>
+                  : <Select value={plan.instagramUserId || ''} onChange={(e) => set({ instagramUserId: e.target.value || null })}>{ctx.instagramAccounts.map((a) => <option key={a.id} value={a.id}>@{a.username}</option>)}</Select>}
+              </Label>
+            </div>
+            {plan.goal === 'website' ? (
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Label label="Website address"><Input value={plan.websiteUrl || ''} onChange={(e) => set({ websiteUrl: e.target.value })} placeholder="https://inkatelier.in/book" /></Label>
+                <Label label="Button"><Select value={plan.websiteButton || 'BOOK_NOW'} onChange={(e) => set({ websiteButton: e.target.value })}>{BUTTONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>
+              </div>
+            ) : (
+              <p className="text-sm text-white/70">Button: <b>Send WhatsApp message</b></p>
+            )}
+            {plan.goal === 'whatsapp' && !fromIg && (
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={greeting.on} onChange={(e) => setGreeting({ ...greeting, on: e.target.checked })} /> WhatsApp greeting and quick questions</label>
+                {greeting.on && (
+                  <div className="space-y-2 pl-6">
+                    <Textarea rows={2} maxLength={300} value={greeting.text} onChange={(e) => setGreeting({ ...greeting, text: e.target.value })} aria-label="Greeting" />
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {greeting.questions.map((q, i) => <Input key={i} maxLength={80} value={q} placeholder={`Quick question ${i + 1}`} onChange={(e) => setGreeting({ ...greeting, questions: greeting.questions.map((x, j) => (j === i ? e.target.value : x)) })} />)}
+                    </div>
+                    <p className="text-xs text-white/50">Shown in WhatsApp when someone taps the ad; tapping a question sends it to you.</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </Section>
+
+          <p className="text-sm text-white/70">
+            About {rupees(perDay)} a day{total ? `, ${rupees(total)} in all` : ', with no end date'}{perDay > ctx.maxDailyBudget ? <span className="text-amber-200"> (over your daily limit)</span> : ''}.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <Label label="Save this setup to reuse"><Input className="!w-64" value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="e.g. Piercing · 18-35 · 8 km" /></Label>
+            <Button variant="secondary" busy={busy === 'preset'} disabled={!presetName.trim()} onClick={savePreset}>Save setup</Button>
+          </div>
+        </>
+      )}
+
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Start running straight away (otherwise it's created paused for you to check in Ads Manager)</label>
+      {mustLeft > 0 && <p className="text-xs text-amber-200">The last review found {mustLeft} must-fix issue{mustLeft === 1 ? '' : 's'}. Fix and review again before publishing.</p>}
+      <Button busy={busy === 'publish'} disabled={mode === 'existing' && !adsetId} onClick={publish}>Publish to Meta</Button>
+    </div>
+  );
+}

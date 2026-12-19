@@ -3,12 +3,12 @@ import { api } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from './ui';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
+import AdPublish from './AdPublish';
 
 const SERVICES = [['general', 'Studio / several'], ['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU']];
 const VERDICT = { ready: ['ok', 'Ready'], small_fixes: ['warn', 'Small fixes'], needs_work: ['danger', 'Needs work'] };
 const SEVERITY = { must: ['danger', 'Must fix'], should: ['warn', 'Should fix'], could: ['neutral', 'Could improve'] };
 const AREA = { policy: 'Meta rules', opening: 'Opening', visual: 'Visual', text_on_screen: 'Text on screen', format: 'Format', offer: 'Offer', copy: 'Ad text', brand: 'Brand' };
-const rupees = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
 
 /** Draws a frame onto a canvas (longest side at most `max` px) and returns it as a JPEG blob. */
 function snapshot(source, w, h, max) {
@@ -102,71 +102,6 @@ function ReviewResult({ review, onUse, fromIg }) {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-const PLACEMENTS = [['all', 'Everywhere (Meta chooses, usually best)'], ['reels_stories', 'Reels and Stories only'], ['feeds', 'Feeds only']];
-
-/** Publishing: the recommended setup (its own campaign and ad set), editable, or an existing ad set. */
-function Publish({ draft, onDone, setError }) {
-  const [rec, setRec] = useState(null);
-  const [setup, setSetup] = useState(null);
-  const [mode, setMode] = useState('new');
-  const [sets, setSets] = useState(null);
-  const [adsetId, setAdsetId] = useState('');
-  const [active, setActive] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get(`/ads/drafts/${draft.id}/setup`).then((r) => { setRec(r); setSetup(r.setup); }).catch(setError); }, [draft.id, draft.reviewedAt, setError]);
-  useEffect(() => {
-    if (mode === 'existing' && !sets) api.get('/ads/drafts/adsets').then((s) => { setSets(s); setAdsetId(s.find((x) => x.status === 'ACTIVE')?.id || s[0]?.id || ''); }).catch(setError);
-  }, [mode, sets, setError]);
-  const mustLeft = (draft.review?.issues || []).filter((i) => i.severity === 'must').length;
-  const num = (k) => (e) => setSetup({ ...setup, [k]: Number(e.target.value) });
-  const publish = async () => {
-    if (mustLeft && !window.confirm(`The last review found ${mustLeft} thing${mustLeft === 1 ? '' : 's'} that must be fixed. Publish anyway?`)) return;
-    if (active && !window.confirm('The ad will start spending straight away. Continue?')) return;
-    setBusy(true); setError(null);
-    try { onDone(await api.post(`/ads/drafts/${draft.id}/publish`, mode === 'new' ? { mode, setup, active } : { mode, adsetId, active })); } catch (e) { setError(e); } finally { setBusy(false); }
-  };
-  if (!rec || !setup) return <p className="text-sm text-white/50">Loading the setup…</p>;
-  const total = setup.dailyBudget * setup.days;
-  return (
-    <div className="space-y-4">
-      <div className="inline-flex rounded-lg border border-white/20 overflow-hidden text-sm">
-        {[['new', 'Recommended setup'], ['existing', 'Into an existing ad set']].map(([k, l]) => (
-          <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)} className={`px-3 py-1.5 ${mode === k ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{l}</button>
-        ))}
-      </div>
-      {mode === 'new' ? (
-        <div className="space-y-3">
-          {rec.why && <p className="text-sm text-white/80"><span className="text-white/50">Why: </span>{rec.why}</p>}
-          <div className="grid sm:grid-cols-2 gap-3">
-            <Label label="Age">
-              <span className="flex items-center gap-2"><Input className="!w-20" type="number" min="18" max="64" value={setup.ageMin} onChange={num('ageMin')} /> to <Input className="!w-20" type="number" min="19" max="65" value={setup.ageMax} onChange={num('ageMax')} /></span>
-            </Label>
-            <Label label="Who">
-              <Select value={setup.gender} onChange={(e) => setSetup({ ...setup, gender: e.target.value })}><option value="all">Everyone</option><option value="women">Women</option><option value="men">Men</option></Select>
-            </Label>
-            <Label label="Within (km of the studio)" hint={rec.studioLocation ? undefined : 'The studio\'s map location isn\'t set (Settings → Studio details), so it will show across Bengaluru.'}>
-              <Input className="!w-24" type="number" min="1" max="50" value={setup.radiusKm} disabled={!rec.studioLocation} onChange={num('radiusKm')} />
-            </Label>
-            <Label label="Where it shows"><Select value={setup.placements} onChange={(e) => setSetup({ ...setup, placements: e.target.value })}>{PLACEMENTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Label>
-            <Label label="Daily budget (₹)" hint={`Your limit is ${rupees(rec.maxDailyBudget)} a day`}><Input className="!w-32" type="number" min="100" max={rec.maxDailyBudget} value={setup.dailyBudget} onChange={num('dailyBudget')} /></Label>
-            <Label label="Run for (days)" hint={`About ${rupees(total)} in all, then it stops`}><Input className="!w-24" type="number" min="3" max="30" value={setup.days} onChange={num('days')} /></Label>
-          </div>
-          <p className="text-xs text-white/50">{rec.fixed}.</p>
-        </div>
-      ) : !sets ? <p className="text-sm text-white/50">Loading ad sets…</p> : (
-        <Label label="Ad set" hint="The ad takes that ad set's audience and budget as they are.">
-          <Select value={adsetId} onChange={(e) => setAdsetId(e.target.value)}>
-            {sets.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.campaignName} · {s.status === 'ACTIVE' ? 'running' : 'paused'}{s.dailyBudget ? ` · ${rupees(s.dailyBudget)}/day` : ''}</option>)}
-          </Select>
-        </Label>
-      )}
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Start running straight away (otherwise it's created paused for you to check in Ads Manager)</label>
-      {mustLeft > 0 && <p className="text-xs text-amber-200">The last review found {mustLeft} must-fix issue{mustLeft === 1 ? '' : 's'}. Fix and review again before publishing.</p>}
-      <Button busy={busy} disabled={mode === 'existing' && !adsetId} onClick={publish}>Publish to Meta</Button>
     </div>
   );
 }
@@ -376,7 +311,7 @@ function Builder({ id, onClose, onChanged }) {
             <h3 className="font-semibold">4. Publish to Meta</h3>
             {!d.canPublish ? <p className="text-sm text-white/60">This is a copy of your data: it never publishes ads.</p>
               : dirty ? <p className="text-sm text-amber-200">Save your changes (and review again) before publishing.</p>
-              : <Publish draft={d} setError={setError} onDone={(r) => { setD(r); setNotice(r.testMode ? 'Published in test mode (nothing sent to Meta).' : 'Published to Meta.'); onChanged(); }} />}
+              : <AdPublish draft={d} setError={setError} onDone={(r) => { setD(r); setNotice(r.testMode ? 'Published in test mode (nothing sent to Meta).' : 'Published to Meta.'); onChanged(); }} />}
           </section>
         )}
 
