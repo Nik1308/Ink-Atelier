@@ -178,12 +178,25 @@ function InstagramPicker({ onPicked, onClose }) {
   const [busy, setBusy] = useState(null);
   const [accounts, setAccounts] = useState(null);
   const [account, setAccount] = useState(null);
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState('all'); // all | reels | posts | carousels
+  const [limit, setLimit] = useState(24);
+  const [reload, setReload] = useState(0);
   useEffect(() => { api.get('/ads/drafts/instagram-accounts').then((a) => { setAccounts(a); setAccount(a[0]?.id ?? ''); }).catch(setError); }, []);
   useEffect(() => {
     if (account === null) return;
-    setData(null); setError(null);
-    api.get(`/ads/drafts/instagram-posts${account ? `?account=${encodeURIComponent(account)}` : ''}`).then(setData).catch(setError);
-  }, [account]);
+    setData(null); setError(null); setLimit(24);
+    const q = new URLSearchParams({ ...(account ? { account } : {}), ...(reload ? { fresh: '1' } : {}) });
+    api.get(`/ads/drafts/instagram-posts?${q}`).then(setData).catch(setError);
+  }, [account, reload]);
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matching = (data?.posts || []).filter((p) => {
+    if (kind === 'reels' && !p.isReel) return false;
+    if (kind === 'posts' && (p.isReel || p.mediaType !== 'IMAGE')) return false;
+    if (kind === 'carousels' && p.mediaType !== 'CAROUSEL_ALBUM') return false;
+    const text = (p.caption || '').toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
   const pick = async (p) => {
     if (p.draftId) { onPicked(p.draftId); return; }
     setBusy(p.id); setError(null);
@@ -203,11 +216,22 @@ function InstagramPicker({ onPicked, onClose }) {
             ))}
           </div>
         )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Input className="!w-64 !py-1.5" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(24); }} placeholder="Search captions, e.g. shiva, helix, lips" aria-label="Search posts" />
+          <div className="inline-flex rounded-lg border border-white/20 overflow-hidden text-sm" role="group" aria-label="Kind">
+            {[['all', 'All'], ['reels', 'Reels'], ['posts', 'Photos'], ['carousels', 'Carousels']].map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setLimit(24); }} className={`px-3 py-1.5 ${kind === k ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{l}</button>
+            ))}
+          </div>
+          <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => setReload((r) => r + 1)}>Refresh</button>
+        </div>
         <ErrorBox error={error} />
-        {!data && !error && <p className="text-sm text-white/50">Loading your posts…</p>}
+        {!data && !error && <p className="text-sm text-white/50">Loading all your posts…</p>}
+        {data && <p className="text-xs text-white/50">{matching.length === data.posts.length ? `${data.posts.length} posts` : `${matching.length} of ${data.posts.length} posts`}</p>}
+        {data && matching.length === 0 && <p className="text-sm text-white/60">No posts match.</p>}
         {data && (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {data.posts.map((p) => (
+            {matching.slice(0, limit).map((p) => (
               <button key={p.id} type="button" disabled={!!busy} onClick={() => pick(p)} className="text-left rounded-xl border border-white/10 hover:border-white/40 bg-white/5 overflow-hidden disabled:opacity-50">
                 <div className="aspect-[4/5] bg-black/40 flex items-center justify-center">
                   {p.thumbnail ? <img src={p.thumbnail} alt="" className="w-full h-full object-cover" /> : <span className="text-xs text-white/40">{p.isReel ? 'Reel' : 'Post'}</span>}
@@ -225,6 +249,7 @@ function InstagramPicker({ onPicked, onClose }) {
             ))}
           </div>
         )}
+        {data && matching.length > limit && <div className="flex justify-center"><Button variant="secondary" onClick={() => setLimit(limit + 24)}>Show more ({matching.length - limit} left)</Button></div>}
       </div>
     </Drawer>
   );
