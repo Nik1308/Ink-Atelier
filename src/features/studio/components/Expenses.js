@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, rupees, todayIndia } from '../api';
 import { Button, DataTable, ErrorBox, Input, Label, Panel, Select } from './ui';
 
-const CATEGORIES = [['rent', 'Rent'], ['supplies', 'Supplies'], ['utilities', 'Electricity, water, internet'], ['marketing', 'Marketing and ads'], ['repairs', 'Repairs and maintenance'], ['professional_fees', 'Accountant and other fees'], ['wages', 'Wages: help not on payroll (cleaning, freelancers)'], ['other', 'Other']];
+const CATEGORIES = [['rent', 'Rent'], ['supplies', 'Supplies'], ['utilities', 'Electricity, water, internet'], ['marketing', 'Marketing and ads'], ['software', 'Software and online services'], ['repairs', 'Repairs and maintenance'], ['professional_fees', 'Accountant and other fees'], ['wages', 'Wages: help not on payroll (cleaning, freelancers)'], ['other', 'Other']];
 const LABEL = Object.fromEntries([...CATEGORIES, ['salary', 'Salary (from payroll)'], ['stock', 'Stock (supplier bills)']]);
 const METHODS = [['upi', 'UPI'], ['bank', 'Bank transfer'], ['card', 'Card'], ['cash', 'Cash']];
 const PER_PAGE = 5;
@@ -35,6 +35,14 @@ export default function Expenses({ isOwner }) {
     } catch (err) { setError(err); } finally { setBusy(false); }
   };
   const remove = async (id) => { try { await api.del(`/expenses/${id}`); load(); } catch (err) { setError(err); } };
+  // The real amount from an invoice, replacing the system's estimate (paid services).
+  const [fix, setFix] = useState(null);
+  const saveAmount = async () => {
+    try {
+      await api.patch(`/expenses/${fix.id}/amount`, { amount: Number(fix.amount), ...(fix.gst !== '' ? { gstPaid: Number(fix.gst) } : {}) });
+      setFix(null); load();
+    } catch (err) { setError(err); }
+  };
   const total = rows.reduce((s, r) => s + Number(r.amount), 0);
   const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   const current = Math.min(page, pages); // stays valid after deleting the last item on a page
@@ -62,7 +70,26 @@ export default function Expenses({ isOwner }) {
             { key: 'date', label: 'Date', render: (r) => day(new Date(r.expenseDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) },
             { key: 'purpose', label: 'What for', render: (r) => <div><div>{r.purpose}</div>{r.vendor && <div className="text-xs text-white/50">{r.vendor}</div>}</div> },
             { key: 'category', label: 'Type', render: (r) => LABEL[r.category] || r.category || 'Other' },
-            { key: 'amount', label: 'Amount', right: true, render: (r) => <><div>{rupees(r.amount)}</div>{r.paymentMethod === 'credit' && <div className="text-xs text-amber-300">Not paid yet</div>}</> },
+            { key: 'amount', label: 'Amount', right: true, render: (r) => (fix?.id === r.id ? (
+              <div className="flex flex-col items-end gap-1">
+                <Input className="!w-28 !py-1 text-right" type="number" min="0" step="0.01" value={fix.amount} onChange={(e) => setFix({ ...fix, amount: e.target.value })} aria-label="Invoice amount" autoFocus />
+                <Input className="!w-28 !py-1 text-right" type="number" min="0" step="0.01" value={fix.gst} onChange={(e) => setFix({ ...fix, gst: e.target.value })} placeholder="GST (optional)" aria-label="GST on the invoice" />
+                <span className="flex gap-1">
+                  <Button className="!py-1 !px-2 text-xs" disabled={!(Number(fix.amount) >= 0) || fix.amount === ''} onClick={saveAmount}>Save</Button>
+                  <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => setFix(null)}>Cancel</Button>
+                </span>
+              </div>
+            ) : (
+              <>
+                <div>{rupees(r.amount)}</div>
+                {r.paymentMethod === 'credit' && <div className="text-xs text-amber-300">Not paid yet</div>}
+                {r.estimated && (
+                  <div className="text-xs text-amber-300">
+                    Estimate{isOwner && <> · <button type="button" className="underline" onClick={() => setFix({ id: r.id, amount: String(Number(r.amount)), gst: r.gstPaid != null ? String(Number(r.gstPaid)) : '' })}>enter invoice amount</button></>}
+                  </div>
+                )}
+              </>
+            )) },
             { key: 'x', label: '', right: true, render: (r) => isOwner && r.category !== 'salary' ? <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => remove(r.id)}>Delete</Button> : null },
           ]}
         />
