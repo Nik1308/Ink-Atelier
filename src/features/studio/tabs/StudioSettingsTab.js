@@ -879,11 +879,27 @@ const TEMPLATE_WHEN = {
   pmu_refresh: 'To PMU clients about a year after their procedure.',
 };
 
+/** The file WhatsApp shows at the top of the message, which the client taps to open. */
+const TEMPLATE_ATTACHMENT = {
+  visit_thanks: ['The invoice PDF', 'Invoice IA-2026-27-0042.pdf'],
+  invoice_receipt: ['The invoice PDF', 'Invoice IA-2026-27-0042.pdf'],
+  aftercare_tattoo: ['The tattoo aftercare guide PDF', 'Tattoo aftercare.pdf'],
+  aftercare_piercing: ['The piercing aftercare guide PDF', 'Piercing aftercare.pdf'],
+  payslip: ["The month's payslip PDF", 'Payslip 2026-11.pdf'],
+};
+
 /** What each blank stands for, e.g. {{1}} Client's first name · Priya. */
-function Blanks({ fields }) {
-  if (!fields?.length) return null;
+function Blanks({ fields, name }) {
+  const file = TEMPLATE_ATTACHMENT[name];
+  if (!fields?.length && !file) return null;
   return (
     <div className="rounded-lg bg-white/5 px-3 py-2">
+      {file && (
+        <div className="text-xs mb-2 pb-2 border-b border-white/10">
+          <span className="text-white/50">Attached on top of the message (not a link): </span>
+          <span className="text-white/85">📎 {file[0]}</span><span className="text-white/40"> · e.g. {file[1]}</span>
+        </div>
+      )}
       <div className="text-xs text-white/50 mb-1">The system fills in</div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         {fields.map((f, i) => (
@@ -947,7 +963,7 @@ function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
           {editing ? (
             <>
               <Textarea rows={Math.min(14, Math.max(4, text.split('\n').length + 2))} value={text} onChange={(e) => setText(e.target.value)} aria-label={`Wording of ${t.name}`} />
-              <Blanks fields={t.fields} />
+              <Blanks fields={t.fields} name={t.name} />
               <div className="rounded-lg border border-white/10 px-3 py-2">
                 <div className="text-xs text-white/50 mb-1">Preview with example details</div>
                 <p className="text-sm text-white/85 whitespace-pre-line">{fillExample(text, t.fields)}</p>
@@ -965,7 +981,7 @@ function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
           ) : (
             <>
               <p className="text-sm text-white/80 whitespace-pre-line">{t.text}</p>
-              <Blanks fields={t.fields} />
+              <Blanks fields={t.fields} name={t.name} />
               <p className="text-xs text-white/35 font-mono">{t.name}</p>
               {t.reason && <p className="text-xs text-red-300">Meta's reason: {t.reason.replace(/_/g, ' ').toLowerCase()}</p>}
               {t.metaCategory && <p className="text-xs text-amber-200">Meta filed this as {t.metaCategory.toLowerCase()} (affects the price per message).</p>}
