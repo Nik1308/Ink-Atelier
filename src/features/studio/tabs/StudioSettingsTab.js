@@ -731,7 +731,7 @@ function MessageTemplates() {
   return (
     <Card
       title={`Message templates · ${count('APPROVED')} of ${d.templates.length} approved`}
-      hint="Meta must approve each message's wording before it can be sent. Approval usually takes minutes; a few can take a day."
+      hint="Meta must approve each message's wording before it can be sent. Approval usually takes minutes; a few can take a day. Birthday and festive messages are in the Promotions tab, which sends their wording to Meta itself."
     >
       <ErrorBox error={error} />
       {!d.connected && <p className="text-sm text-white/60 px-1 pb-2">Connect the WhatsApp account (go-live checklist) to submit these to Meta.</p>}
