@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat, Textarea } from '../components/ui';
+import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Stat, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 
 const ROLES = { artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
@@ -108,10 +108,10 @@ function Person({ id, onClose, onChanged }) {
   const load = useCallback(() => api.get(`/staff/employees/${id}`).then(setP).catch(setError), [id]);
   useEffect(() => { load(); api.get('/staff/leave-policies').then(setPolicies).catch(() => {}); }, [load]);
   const done = (msg) => { setNotice(msg); setError(null); load(); onChanged(); };
-  if (!p) return <ErrorBox error={error} />;
+  if (!p) return <Drawer title="Loading…" onClose={onClose}><ErrorBox error={error} /></Drawer>;
 
   return (
-    <Panel title={p.name} actions={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+    <Drawer title={p.name} onClose={onClose}>
       <div className="space-y-6">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
@@ -122,7 +122,7 @@ function Person({ id, onClose, onChanged }) {
         <Advances p={p} onSaved={() => done('Advance recorded.')} onError={setError} />
         <Documents p={p} onSaved={() => done('Document uploaded.')} onError={setError} />
       </div>
-    </Panel>
+    </Drawer>
   );
 }
 
@@ -142,10 +142,10 @@ function Basics({ p, onSaved, onError }) {
   return (
     <form onSubmit={save} className="space-y-3">
       <h3 className="font-semibold">Details</h3>
-      <div className="grid md:grid-cols-4 gap-3">
+      <div className="grid md:grid-cols-2 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Label>
-        <div className="md:col-span-2 space-y-1"><p className="text-sm text-white/70">Roles</p><RolePicker value={f.roles} onChange={(roles) => setF({ ...f, roles })} /></div>
         <Label label="Mobile"><PhoneInput value={f.phone || ''} onChange={(v) => setF({ ...f, phone: v })} /></Label>
+        <div className="md:col-span-2 space-y-1"><p className="text-sm text-white/70">Roles</p><RolePicker value={f.roles} onChange={(roles) => setF({ ...f, roles })} /></div>
         <Label label="Email"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Label>
         <Label label="Status"><Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Working</option><option value="notice">On notice</option><option value="left">Left</option></Select></Label>
         <Label label="Last day (if leaving)"><Input type="date" value={f.leftOn} onChange={(e) => setF({ ...f, leftOn: e.target.value })} /></Label>

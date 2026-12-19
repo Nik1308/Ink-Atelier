@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 /** Small set of controls for the studio screens, matching the admin's dark glass look. */
 
@@ -149,5 +150,34 @@ export function CopyField({ value, label = 'Copy' }) {
       <Input ref={ref} readOnly value={value} onFocus={(e) => e.target.select()} />
       <Button variant="secondary" onClick={copy}>{copied ? 'Copied' : label}</Button>
     </div>
+  );
+}
+
+/**
+ * A panel that slides in from the right over the page (e.g. a person's details). Closes on Esc, the ✕ or a click
+ * on the dimmed page. Rendered inside the admin theme so light/dark still apply.
+ */
+export function Drawer({ title, onClose, children, width = 'max-w-3xl' }) {
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', key);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', key); document.body.style.overflow = overflow; };
+  }, [onClose]);
+  const root = document.querySelector('[data-admin-theme]') || document.body;
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'}>
+      <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.45)' }} onClick={onClose} />
+      <aside className={`relative h-full w-full ${width} bg-black border-l border-white/15 text-white shadow-2xl flex flex-col`} style={{ animation: 'drawer-in 160ms ease-out' }}>
+        <header className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10">
+          <h2 className="text-lg font-semibold truncate">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-lg text-white/70 hover:text-white hover:bg-white/10 text-lg">✕</button>
+        </header>
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">{children}</div>
+      </aside>
+      <style>{'@keyframes drawer-in { from { transform: translateX(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }'}</style>
+    </div>,
+    root,
   );
 }
