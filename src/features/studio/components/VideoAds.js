@@ -32,21 +32,27 @@ function Journey({ funnel, drop }) {
   );
 }
 
-function VideoCard({ v }) {
-  const a = v.analysis;
+/** Interaction counts for any ad. */
+export function Interactions({ v }) {
   const i = v.interactions;
   return (
-    <article className="rounded-xl border border-white/10 bg-black/30 p-4 space-y-4">
-      <header className="flex flex-wrap justify-between gap-2">
-        <div>
-          <h3 className="font-semibold">{v.adName}</h3>
-          <p className="text-xs text-white/50">{v.adsetName}{v.lengthSec ? ` · ${secs(v.lengthSec)} video` : ' · video'}{v.status !== 'ACTIVE' ? ' · paused' : ''}</p>
-        </div>
-        <p className="text-sm text-white/70">Spent ₹{n(v.spend)} · {v.conversations} chats · {v.bookings} bookings</p>
-      </header>
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Stat label="Impressions" value={n(v.impressions)} />
-        <Stat label="People reached" value={n(v.reach)} />
+    <div>
+      <h4 className="text-sm font-semibold mb-2">Interactions ({n(i.total)})</h4>
+      <dl className="grid grid-cols-3 gap-2 text-sm">
+        {[['Link taps', i.linkClicks], ['Reactions', i.reactions], ['Comments', i.comments], ['Shares', i.shares], ['Saves', i.saves], ['Profile visits', v.profileVisits]].map(([k, val]) => (
+          <div key={k} className="rounded-lg bg-white/5 px-3 py-2"><dt className="text-xs text-white/60">{k}</dt><dd className="font-semibold tabular-nums">{n(val)}</dd></div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** A video ad's viewing journey, interactions and what to change (without a header). */
+export function VideoInsights({ v }) {
+  const a = v.analysis;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <Stat label="Watched 3 s (of shown)" value={pct(a.rates.hook)} tone={a.rates.hook < 0.2 ? 'warn' : undefined} />
         <Stat label="ThruPlays (15 s or to the end)" value={n(a.thruplays)} />
         <Stat label="Average watch" value={`${secs(Number(a.rates.avgWatchSec.toFixed(1)))}${v.lengthSec ? ` of ${secs(v.lengthSec)}` : ''}`} />
@@ -58,20 +64,28 @@ function VideoCard({ v }) {
           <p className="text-xs text-white/50 mt-2">Bars show the share of people who started the video. {n(a.funnel[0].count)} were shown it; {pct(a.funnel[1].ofShown)} started playing.</p>
         </div>
         <div className="space-y-4">
-          <div>
-            <h4 className="text-sm font-semibold mb-2">Interactions ({n(i.total)})</h4>
-            <dl className="grid grid-cols-3 gap-2 text-sm">
-              {[['Link taps', i.linkClicks], ['Reactions', i.reactions], ['Comments', i.comments], ['Shares', i.shares], ['Saves', i.saves], ['Profile visits', v.profileVisits]].map(([k, val]) => (
-                <div key={k} className="rounded-lg bg-white/5 px-3 py-2"><dt className="text-xs text-white/60">{k}</dt><dd className="font-semibold tabular-nums">{n(val)}</dd></div>
-              ))}
-            </dl>
-          </div>
+          <Interactions v={v} />
           {a.strengths.length > 0 && (
             <div><h4 className="text-sm font-semibold mb-1">Working well</h4><ul className="list-disc pl-5 text-sm space-y-1 text-white/85">{a.strengths.map((s) => <li key={s}>{s}</li>)}</ul></div>
           )}
           <div><h4 className="text-sm font-semibold mb-1">What to improve</h4><ul className="list-disc pl-5 text-sm space-y-1 text-white/85">{a.suggestions.map((s) => <li key={s}>{s}</li>)}</ul></div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function VideoCard({ v }) {
+  return (
+    <article className="rounded-xl border border-white/10 bg-black/30 p-4 space-y-4">
+      <header className="flex flex-wrap justify-between gap-2">
+        <div>
+          <h3 className="font-semibold">{v.adName}</h3>
+          <p className="text-xs text-white/50">{v.adsetName}{v.lengthSec ? ` · ${secs(v.lengthSec)} video` : ' · video'}{v.status !== 'ACTIVE' ? ' · paused' : ''}</p>
+        </div>
+        <p className="text-sm text-white/70">Spent ₹{n(v.spend)} · {v.conversations} chats · {v.bookings} bookings</p>
+      </header>
+      <VideoInsights v={v} />
     </article>
   );
 }

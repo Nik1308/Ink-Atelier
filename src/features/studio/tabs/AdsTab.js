@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Stat } from '../components/ui';
-import VideoAds from '../components/VideoAds';
+import { api, todayIndia } from '../api';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
 import AdIdeas from '../components/AdIdeas';
+import AdDetail from '../components/AdDetail';
 
 const whole = (v) => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
 const KIND = {
@@ -13,6 +13,25 @@ const KIND = {
   fix_tracking: 'Fix tracking',
 };
 const AUTOMATIC = ['pause_ad', 'raise_budget', 'lower_budget'];
+const PAGE = 10;
+
+const shiftDay = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+/** Date ranges to pick from; each ends yesterday (Meta's numbers are complete up to the last full day). */
+const PRESETS = [
+  ['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days'], ['90', 'Last 3 months'], ['month', 'This month'],
+  ['last-month', 'Last month'], ['365', 'Last 12 months'], ['custom', 'Choose dates…'],
+];
+function presetRange(key) {
+  const y = shiftDay(todayIndia(), -1);
+  if (key === 'month') { const first = `${todayIndia().slice(0, 8)}01`; return { from: first > y ? y : first, to: y }; }
+  if (key === 'last-month') {
+    const first = `${todayIndia().slice(0, 8)}01`;
+    const end = shiftDay(first, -1);
+    return { from: `${end.slice(0, 8)}01`, to: end };
+  }
+  return { from: shiftDay(y, -(Number(key) - 1)), to: y };
+}
+const longDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Meta ads judged by what they bring to the studio: bookings and takings, not clicks. Owner only. */
 export default function AdsTab() {
@@ -22,16 +41,22 @@ export default function AdsTab() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [preset, setPreset] = useState('14');
+  const [dates, setDates] = useState(() => presetRange('14'));
+  const [show, setShow] = useState('all'); // all | active | paused
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState(null); // the ad shown in the drawer
+  const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
-    setError(null);
+    setError(null); setLoading(true);
     try {
-      const [p, r, s] = await Promise.all([api.get('/ads/performance'), api.get('/ads/recommendations'), api.get('/ads/settings')]);
-      setPerf(p); setRecs(r); setSettings(s); setReloadKey((k) => k + 1);
-    } catch (e) { setError(e); }
-  }, []);
+      const [p, r, s] = await Promise.all([api.get(`/ads/performance?from=${dates.from}&to=${dates.to}`), api.get('/ads/recommendations'), api.get('/ads/settings')]);
+      setPerf(p); setRecs(r); setSettings(s);
+    } catch (e) { setError(e); } finally { setLoading(false); }
+  }, [dates]);
   useEffect(() => { load(); }, [load]);
+  const choosePreset = (key) => { setPreset(key); setPage(1); if (key !== 'custom') setDates(presetRange(key)); };
 
   const act = async (key, fn, message) => {
     setBusy(key);
@@ -45,6 +70,13 @@ export default function AdsTab() {
 
   const t = perf?.total;
   const test = perf?.mode === 'test';
+  // Running ads first, then by spend; filtered and in pages of 10.
+  const all = (perf?.ads || []).map((a) => ({ ...a, id: a.adId })).sort((x, y) => (y.status === 'ACTIVE') - (x.status === 'ACTIVE') || y.spend - x.spend);
+  const counts = { all: all.length, active: all.filter((a) => a.status === 'ACTIVE').length };
+  counts.paused = counts.all - counts.active;
+  const shown = all.filter((a) => show === 'all' || (show === 'active' ? a.status === 'ACTIVE' : a.status !== 'ACTIVE'));
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const rows = shown.slice((Math.min(page, pages) - 1) * PAGE, Math.min(page, pages) * PAGE);
   return (
     <div className="space-y-6">
       {perf?.readOnly && (
@@ -58,8 +90,21 @@ export default function AdsTab() {
           and "Apply" changes nothing in Meta. Connect the account (go-live checklist) to see your real ads.
         </div>
       )}
-      <Panel title={`Ads: last ${settings?.lookbackDays ?? 14} days`} actions={<Button variant="secondary" busy={busy === 'run'} onClick={() => act('run', () => api.post('/ads/run'), 'Reviewed.')}>Review now</Button>}>
+      <Panel title="Ads" actions={<>
+        <Select className="!w-44 !py-1.5" value={preset} onChange={(e) => choosePreset(e.target.value)} aria-label="Dates">
+          {PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </Select>
+        {preset === 'custom' && (
+          <span className="flex items-center gap-1.5 text-sm">
+            <Input type="date" className="!w-40 !py-1.5" max={dates.to} value={dates.from} onChange={(e) => { if (e.target.value) { setDates({ ...dates, from: e.target.value }); setPage(1); } }} aria-label="From" />
+            <span className="text-white/50">to</span>
+            <Input type="date" className="!w-40 !py-1.5" min={dates.from} max={shiftDay(todayIndia(), -1)} value={dates.to} onChange={(e) => { if (e.target.value) { setDates({ ...dates, to: e.target.value }); setPage(1); } }} aria-label="To" />
+          </span>
+        )}
+        <Button variant="secondary" busy={busy === 'run'} onClick={() => act('run', () => api.post('/ads/run'), 'Reviewed.')}>Review now</Button>
+      </>}>
         <div className="space-y-4">
+          {perf && <p className="text-sm text-white/55">{longDay(perf.from)} – {longDay(perf.to)}{loading ? ' · loading…' : ''}</p>}
           <ErrorBox error={error} />
           {notice && <Notice>{notice}</Notice>}
           {t && (
@@ -72,14 +117,24 @@ export default function AdsTab() {
             </div>
           )}
           {perf && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
+              {[['all', 'All'], ['active', 'Running'], ['paused', 'Paused']].map(([k, l]) => (
+                <button key={k} type="button" aria-pressed={show === k} onClick={() => { setShow(k); setPage(1); }}
+                  className={`px-3 py-1.5 rounded-lg text-sm border ${show === k ? 'bg-white text-black border-white' : 'border-white/20 text-white/70 hover:bg-white/10'}`}>{l} ({counts[k]})</button>
+              ))}
+            </div>
+          )}
+          {perf && (
             <DataTable
-              rows={perf.ads.map((a) => ({ ...a, id: a.adId }))}
-              empty="No ad spend in this period."
+              rows={rows}
+              onRowClick={(a) => setOpen(a)}
+              empty={show === 'all' ? 'No ad spend in these dates.' : `No ${show === 'active' ? 'running' : 'paused'} ads with spend in these dates.`}
               columns={[
                 { key: 'adName', label: 'Ad', render: (a) => <div><div className="font-medium">{a.adName}</div><div className="text-xs text-white/50">{a.adsetName}</div></div> },
                 { key: 'status', label: 'Status', render: (a) => <Badge tone={a.status === 'ACTIVE' ? 'ok' : 'neutral'}>{a.status === 'ACTIVE' ? 'Running' : 'Paused'}</Badge> },
                 { key: 'spend', label: 'Spent', right: true, render: (a) => whole(a.spend) },
                 { key: 'conversations', label: 'Chats', right: true },
+                { key: 'cpc', label: 'Per chat', right: true, render: (a) => (a.conversations ? whole(a.spend / a.conversations) : '–') },
                 { key: 'bookings', label: 'Bookings', right: true },
                 { key: 'cpb', label: 'Per booking', right: true, render: (a) => (a.bookings ? whole(a.spend / a.bookings) : '–') },
                 { key: 'revenue', label: 'Billed', right: true, render: (a) => whole(a.revenue) },
@@ -87,13 +142,20 @@ export default function AdsTab() {
               ]}
             />
           )}
+          {shown.length > PAGE && (
+            <div className="flex items-center justify-end gap-2 text-sm">
+              <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</Button>
+              <span className="text-white/60">Page {Math.min(page, pages)} of {pages}</span>
+              <Button variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label="Next page">›</Button>
+            </div>
+          )}
           <p className="text-xs text-white/50">
             A booking or bill counts for an ad if the client came from that ad (tapped a WhatsApp ad, or opened the website from an ad link) in the 30 days before.
           </p>
         </div>
       </Panel>
 
-      <VideoAds reloadKey={reloadKey} />
+      {open && <AdDetail adId={open.adId} name={open.adName} from={perf.from} to={perf.to} onClose={() => setOpen(null)} />}
 
       <AdIdeas />
 
