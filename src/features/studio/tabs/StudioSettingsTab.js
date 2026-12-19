@@ -736,7 +736,8 @@ function MessageTemplates() {
       <ErrorBox error={error} />
       {!d.connected && <p className="text-sm text-white/60 px-1 pb-2">Connect the WhatsApp account (go-live checklist) to submit these to Meta.</p>}
       {d.error && <p className="text-sm text-red-300 px-1 pb-2">WhatsApp: {d.error}</p>}
-      {result && (
+      {result?.note && <Notice>{result.note}</Notice>}
+      {result?.submitted && (
         <Notice>
           {result.submitted.length ? `Sent ${result.submitted.length} to Meta for approval.` : 'Nothing new to send.'}
           {result.failed.length > 0 && ` ${result.failed.length} failed: ${result.failed.map((f) => `${f.name} (${f.error})`).join('; ')}`}
@@ -747,24 +748,79 @@ function MessageTemplates() {
         {d.canSubmit && <Button type="button" variant="secondary" onClick={() => { setResult(null); load(); }}>Refresh</Button>}
       </div>
       <ul className="divide-y divide-white/10">
-        {d.templates.map((t) => {
-          const [tone, label] = TEMPLATE_STATUS[t.status] || [undefined, t.status];
-          return (
-            <li key={t.name} className="py-2 px-1">
-              <details>
-                <summary className="flex items-center justify-between gap-3 cursor-pointer text-sm">
-                  <span className="font-mono text-xs truncate">{t.name}<span className="text-white/40"> · {t.category.toLowerCase()}{t.header ? ' · with PDF' : ''}</span></span>
-                  <Badge tone={tone}>{label}</Badge>
-                </summary>
-                <p className="text-sm text-white/75 mt-2">{t.text}</p>
-                {t.reason && <p className="text-xs text-red-300 mt-1">Meta's reason: {t.reason.replace(/_/g, ' ').toLowerCase()}</p>}
-                {t.metaCategory && <p className="text-xs text-amber-200 mt-1">Meta filed this as {t.metaCategory.toLowerCase()} (affects the price per message).</p>}
-              </details>
-            </li>
-          );
-        })}
+        {d.templates.map((t) => (
+          <TemplateRow key={t.name} t={t} canSubmit={d.canSubmit} onChanged={(templates, note) => { setD((x) => ({ ...x, templates })); setResult(note ? { note } : null); }} />
+        ))}
       </ul>
     </Card>
+  );
+}
+
+/** One template: its status, wording (editable, same blanks) and, if not on Meta yet, a submit button. */
+function TemplateRow({ t, canSubmit, onChanged }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(t.text);
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const [tone, label] = TEMPLATE_STATUS[t.status] || [undefined, t.status];
+  const reviewing = ['PENDING', 'IN_APPEAL'].includes(t.status);
+  const blanks = Array.from({ length: t.variables }, (_, i) => `{{${i + 1}}}`);
+  const save = async (value) => {
+    setBusy('save'); setError(null);
+    try {
+      const r = await api.put(`/messaging/templates/${t.name}`, { text: value });
+      setEditing(false);
+      onChanged(r.templates, r.error ? `Saved, but Meta refused the change: ${r.error}` : r.sentToMeta ? `${t.name}: new wording sent to Meta for approval.` : `${t.name}: wording saved.`);
+    } catch (e) { setError(e); } finally { setBusy(null); }
+  };
+  const submitOne = async () => {
+    setBusy('submit'); setError(null);
+    try {
+      const r = await api.post(`/messaging/templates/submit?only=${t.key}`);
+      onChanged(r.templates, r.failed.length ? `${t.name}: ${r.failed[0].error}` : `${t.name}: sent to Meta for approval.`);
+    } catch (e) { setError(e); } finally { setBusy(null); }
+  };
+  return (
+    <li className="py-2 px-1">
+      <details>
+        <summary className="flex items-center justify-between gap-3 cursor-pointer text-sm">
+          <span className="font-mono text-xs truncate">
+            {t.name}<span className="text-white/40"> · {t.category.toLowerCase()}{t.header ? ' · with PDF' : ''}</span>
+            {t.edited && <span className="ml-2 font-sans text-amber-200/80">your wording</span>}
+          </span>
+          <Badge tone={tone}>{label}</Badge>
+        </summary>
+        <div className="mt-2 space-y-2">
+          <ErrorBox error={error} />
+          {editing ? (
+            <>
+              <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} aria-label={`Wording of ${t.name}`} />
+              <p className="text-xs text-white/50">
+                Keep the blanks {blanks.join(', ')}: the system fills them in (name, service, date…). {text.length}/1024 characters.
+                {t.metaId && !reviewing && ' Saving sends the new wording to Meta; the old one keeps working until it is approved.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" busy={busy === 'save'} onClick={() => save(text)}>{t.metaId ? 'Save and send to Meta' : 'Save'}</Button>
+                <Button type="button" variant="secondary" onClick={() => { setEditing(false); setText(t.text); setError(null); }}>Cancel</Button>
+                {text !== t.defaultText && <Button type="button" variant="secondary" onClick={() => setText(t.defaultText)}>Use original wording</Button>}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-white/75 whitespace-pre-line">{t.text}</p>
+              {t.reason && <p className="text-xs text-red-300">Meta's reason: {t.reason.replace(/_/g, ' ').toLowerCase()}</p>}
+              {t.metaCategory && <p className="text-xs text-amber-200">Meta filed this as {t.metaCategory.toLowerCase()} (affects the price per message).</p>}
+              <div className="flex flex-wrap gap-2">
+                {reviewing
+                  ? <span className="text-xs text-white/50">Meta is reviewing this wording; you can edit it once it's approved or rejected.</span>
+                  : <Button type="button" variant="secondary" onClick={() => { setText(t.text); setEditing(true); }}>Edit wording</Button>}
+                {canSubmit && t.status === 'NOT_SUBMITTED' && <Button type="button" busy={busy === 'submit'} onClick={submitOne}>Submit to Meta</Button>}
+              </div>
+            </>
+          )}
+        </div>
+      </details>
+    </li>
   );
 }
 
