@@ -6,6 +6,21 @@ import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select
 import PhoneInput from '../components/PhoneInput';
 
 const ROLES = { artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
+const rolesOf = (p) => (p.roles?.length ? p.roles : [p.role]);
+const roleNames = (p) => rolesOf(p).map((r) => ROLES[r] || r).join(', ');
+
+/** Tick every role the person does (e.g. tattoo artist and piercer); the first ticked is their main role. */
+function RolePicker({ value, onChange }) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="Roles">
+      {Object.entries(ROLES).map(([k, v]) => (
+        <label key={k} className="flex items-center gap-1.5 text-sm">
+          <input type="checkbox" checked={value.includes(k)} onChange={(e) => onChange(e.target.checked ? [...value, k] : value.filter((x) => x !== k))} /> {v}
+        </label>
+      ))}
+    </div>
+  );
+}
 const RUN_TONE = { draft: 'warn', approved: 'info', paid: 'ok' };
 
 /** Owner-only: people, pay, leave, advances, documents and monthly payroll. */
@@ -29,7 +44,7 @@ export default function StaffTab() {
           empty="No one added yet."
           columns={[
             { key: 'name', label: 'Name', render: (r) => <>{r.name}{r.status !== 'active' && <span className="ml-2"><Badge tone={r.status === 'left' ? 'neutral' : 'warn'}>{r.status}</Badge></span>}</> },
-            { key: 'role', label: 'Role', render: (r) => ROLES[r.role] },
+            { key: 'role', label: 'Roles', render: (r) => roleNames(r) },
             { key: 'joined', label: 'Joined', render: (r) => day(r.joinedOn) },
             { key: 'pay', label: 'Fixed pay', right: true, render: (r) => (r.compensations?.[0] ? rupees(r.compensations[0].fixedMonthly) : '') },
             { key: 'bank', label: 'Bank', render: (r) => r.bankSummary || <Badge tone="warn">Missing</Badge> },
@@ -58,13 +73,13 @@ function Reminders() {
 }
 
 function NewPerson({ onDone }) {
-  const [f, setF] = useState({ name: '', role: 'artist', phone: '', joinedOn: todayIndia(), fixedMonthly: '' });
+  const [f, setF] = useState({ name: '', roles: ['artist'], phone: '', joinedOn: todayIndia(), fixedMonthly: '' });
   const [error, setError] = useState(null);
   const save = async (e) => {
     e.preventDefault();
     try {
       const created = await api.post('/staff/employees', {
-        name: f.name, role: f.role, phone: f.phone, joinedOn: f.joinedOn,
+        name: f.name, roles: f.roles, phone: f.phone, joinedOn: f.joinedOn,
         ...(f.fixedMonthly !== '' ? { fixedMonthly: Number(f.fixedMonthly) } : {}),
       });
       onDone(created.id);
@@ -75,12 +90,12 @@ function NewPerson({ onDone }) {
       <ErrorBox error={error} />
       <div className="grid md:grid-cols-3 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Label>
-        <Label label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Label>
         <Label label="Mobile"><PhoneInput value={f.phone} onChange={(v) => setF({ ...f, phone: v })} required /></Label>
         <Label label="Joined on"><Input type="date" value={f.joinedOn} onChange={(e) => setF({ ...f, joinedOn: e.target.value })} required /></Label>
         <Label label="Fixed monthly pay ₹"><Input type="number" min="0" value={f.fixedMonthly} onChange={(e) => setF({ ...f, fixedMonthly: e.target.value })} /></Label>
       </div>
-      <div className="flex gap-2"><Button type="submit">Add</Button><Button variant="secondary" onClick={() => onDone(null)}>Cancel</Button></div>
+      <div className="space-y-1"><p className="text-sm text-white/70">Roles (tick all they do)</p><RolePicker value={f.roles} onChange={(roles) => setF({ ...f, roles })} /></div>
+      <div className="flex gap-2"><Button type="submit" disabled={!f.roles.length}>Add</Button><Button variant="secondary" onClick={() => onDone(null)}>Cancel</Button></div>
     </form>
   );
 }
@@ -112,12 +127,12 @@ function Person({ id, onClose, onChanged }) {
 }
 
 function Basics({ p, onSaved, onError }) {
-  const [f, setF] = useState({ name: p.name, role: p.role, phone: p.phone, email: p.email || '', status: p.status, leftOn: p.leftOn?.slice(0, 10) || '', sendPayslip: p.sendPayslip, notes: p.notes || '' });
+  const [f, setF] = useState({ name: p.name, roles: rolesOf(p), phone: p.phone, email: p.email || '', status: p.status, leftOn: p.leftOn?.slice(0, 10) || '', sendPayslip: p.sendPayslip, notes: p.notes || '' });
   const save = async (e) => {
     e.preventDefault();
     try {
       await api.patch(`/staff/employees/${p.id}`, {
-        name: f.name, role: f.role, phone: f.phone, status: f.status, notes: f.notes,
+        name: f.name, roles: f.roles, phone: f.phone, status: f.status, notes: f.notes,
         ...(f.email ? { email: f.email } : {}), ...(f.leftOn ? { leftOn: f.leftOn } : {}),
         ...(f.sendPayslip !== null && f.sendPayslip !== undefined ? { sendPayslip: f.sendPayslip } : {}),
       });
@@ -129,7 +144,7 @@ function Basics({ p, onSaved, onError }) {
       <h3 className="font-semibold">Details</h3>
       <div className="grid md:grid-cols-4 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Label>
-        <Label label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Label>
+        <div className="md:col-span-2 space-y-1"><p className="text-sm text-white/70">Roles</p><RolePicker value={f.roles} onChange={(roles) => setF({ ...f, roles })} /></div>
         <Label label="Mobile"><PhoneInput value={f.phone || ''} onChange={(v) => setF({ ...f, phone: v })} /></Label>
         <Label label="Email"><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Label>
         <Label label="Status"><Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Working</option><option value="notice">On notice</option><option value="left">Left</option></Select></Label>
