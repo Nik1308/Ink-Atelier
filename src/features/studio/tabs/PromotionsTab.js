@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, todayIndia } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Notice, Panel, Select, Stat, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
+import { API_BASE_URL } from '../../../shared/api/endpoints';
+import { getAuthToken } from '../../../shared/utils/auth';
 import { Card, HOURS, Row, Toggle } from './StudioSettingsTab';
 
 const SERVICES = [['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU']];
@@ -48,7 +50,7 @@ function FollowUps({ steps, onChange }) {
         </div>
       ))}
       <div className="px-4 py-3 flex items-center justify-between gap-3">
-        <span className="text-xs text-white/45">{steps.length ? 'The WhatsApp number line and STOP note are added like the first message.' : 'No follow-ups: clients get the first message only.'}</span>
+        <span className="text-xs text-white/45">{steps.length ? 'Placeholders like {name} and {offer} work here too. The WhatsApp number line and STOP note are added.' : 'No follow-ups: clients get the first message only.'}</span>
         {steps.length < 3 && <Button variant="secondary" onClick={add}>+ Add a follow-up</Button>}
       </div>
     </Card>
@@ -74,12 +76,25 @@ function StatusBadge({ p }) {
   return p.enabled ? <Badge tone="ok">On</Badge> : <Badge>Off</Badge>;
 }
 
+/** Placeholders the message can use; filled for each client when it is sent. */
+const TOKENS = [['name', 'Name'], ['offer', 'Discount'], ['until', 'Offer ends'], ['points', 'Points'], ['worth', 'Points worth ₹']];
+
+const offerText = (f) => (!f.offerType || !Number(f.offerValue) ? '' : f.offerType === 'percent' ? `${Number(f.offerValue)}% off` : `₹${Number(f.offerValue).toLocaleString('en-IN')} off`);
+const shortDay = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+/** Example values for the preview (the client's own name and points go in when sent). */
+function sample(f) {
+  const until = f.kind === 'birthday' ? (Number(f.offerDays) ? shortDay(new Date(Date.now() + Number(f.offerDays) * 86400000)) : '') : f.offerEndsOn ? shortDay(new Date(`${f.offerEndsOn}T00:00:00`)) : '';
+  return { name: 'Asha', offer: offerText(f) || '{offer}', until: until || '{until}', points: '450', worth: '₹450' };
+}
+const fillIn = (message, v) => (message || '').trim().replace(/\{(\w+)\}/g, (all, t) => v[t] ?? all);
+
 /** The message as the client will see it on WhatsApp. */
-function Preview({ message }) {
-  const text = (message || '').trim().replace('{name}', 'Asha');
+function Preview({ message, values, image }) {
+  const text = fillIn(message, values);
   return (
     <div className="rounded-xl bg-[#0b141a] p-3">
       <div className="max-w-sm rounded-lg rounded-tl-none bg-[#202c33] px-3 py-2 text-sm text-white/90 whitespace-pre-wrap">
+        {image && <img src={image} alt="" className="mb-2 rounded-md w-full max-h-64 object-cover" />}
         {text || <span className="text-white/40">Your message</span>}
         {'\n\n'}To book, message us on WhatsApp at <span className="text-sky-300">wa.me/your-number</span>.
         <div className="mt-1 text-xs text-white/45">{FOOTER}</div>
@@ -105,12 +120,13 @@ function Checks({ options, value, onChange, disabled }) {
 /** Live count of clients the promotion would reach with the current choices. */
 function useAudience(form) {
   const [count, setCount] = useState(null);
-  const key = JSON.stringify([form.kind, form.daysBefore, form.categories, form.tiers, form.visitedWithinMonths, form.skipBooked]);
+  const key = JSON.stringify([form.kind, form.daysBefore, form.categories, form.tiers, form.visitedWithinMonths, form.skipBooked, form.minPoints]);
   useEffect(() => {
     const t = setTimeout(() => {
       api.post('/promotions/audience', {
         kind: form.kind, categories: form.categories, tiers: form.tiers, skipBooked: !!form.skipBooked,
         visitedWithinMonths: form.visitedWithinMonths ? Number(form.visitedWithinMonths) : null,
+        minPoints: Number(form.minPoints) > 0 ? Number(form.minPoints) : null,
         ...(form.kind === 'birthday' ? { daysBefore: Number(form.daysBefore) } : {}),
       }).then(setCount).catch(() => setCount(null));
     }, 300);
@@ -125,6 +141,7 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [testPhone, setTestPhone] = useState('');
+  const [picture, setPicture] = useState(null); // chosen before a new promotion is created
   const box = useRef(null);
   const load = useCallback(() => { if (id) api.get(`/promotions/${id}`).then(setForm).catch(setError); }, [id]);
   useEffect(load, [load]);
@@ -133,18 +150,35 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
 
   const set = (patch) => { setNotice(null); setForm({ ...form, ...patch }); };
   const sent = !!form.launchedAt;
-  const insertName = () => {
+  const insert = (t) => {
     const el = box.current;
-    if (!el || form.message.includes('{name}')) return;
+    if (!el || form.message.includes(`{${t}}`)) return;
     const at = el.selectionStart ?? form.message.length;
-    set({ message: `${form.message.slice(0, at)}{name}${form.message.slice(at)}` });
+    set({ message: `${form.message.slice(0, at)}{${t}}${form.message.slice(at)}` });
+  };
+  const upload = async (promoId, file) => {
+    const data = new FormData();
+    data.append('file', file);
+    const res = await fetch(`${API_BASE_URL}/promotions/${promoId}/image`, { method: 'POST', headers: { Authorization: `Bearer ${getAuthToken()}` }, body: data });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.message || 'The picture could not be uploaded');
+    return out;
+  };
+  const choosePicture = (file) => {
+    if (!file) return;
+    if (!id) { setPicture({ file, url: URL.createObjectURL(file) }); return; }
+    run(() => upload(id, file), (r) => { setForm(r); setNotice('Picture saved.'); });
   };
   const steps = () => (form.steps || []).map((st) => ({ ...(st.id ? { id: st.id } : {}), daysAfter: Number(st.daysAfter), message: st.message }));
   const body = () => (sent ? { steps: steps() } : {
     steps: steps(),
     name: form.name, message: form.message, sendHour: Number(form.sendHour), categories: form.categories, tiers: form.tiers,
     visitedWithinMonths: form.visitedWithinMonths ? Number(form.visitedWithinMonths) : null, skipBooked: !!form.skipBooked,
-    ...(form.kind === 'birthday' ? { daysBefore: Number(form.daysBefore) } : { sendOn: form.sendOn || null }),
+    minPoints: Number(form.minPoints) > 0 ? Number(form.minPoints) : null,
+    offerType: form.offerType || null, offerValue: form.offerType ? Number(form.offerValue) || null : null,
+    ...(form.kind === 'birthday'
+      ? { daysBefore: Number(form.daysBefore), offerDays: form.offerType && Number(form.offerDays) ? Number(form.offerDays) : null }
+      : { sendOn: form.sendOn || null, offerEndsOn: form.offerType ? form.offerEndsOn || null : null }),
   });
   const run = async (fn, done) => {
     setBusy(true); setError(null); setNotice(null);
@@ -156,8 +190,9 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
       const saved = id
         ? await api.put(`/promotions/${id}`, { ...body(), enabled: !!form.enabled })
         : await api.post('/promotions', { kind: form.kind, ...body() });
+      const done = !id && picture ? await upload(saved.id, picture.file) : saved;
       onSaved(saved.id);
-      return saved;
+      return done;
     }, (saved) => { setForm(saved); setNotice(saved.templateVersion > (form.templateVersion || 1) ? 'Saved. The new wording goes to WhatsApp for approval.' : 'Saved.'); });
   };
 
@@ -192,13 +227,67 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
           <div className="px-4 py-3 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm">What clients get</span>
-              {!sent && <button type="button" className="text-sm underline text-white/60 hover:text-white disabled:opacity-40" disabled={form.message.includes('{name}')} onClick={insertName}>Insert client's first name</button>}
             </div>
             <Textarea ref={box} rows={4} value={form.message} maxLength={900} disabled={sent} onChange={(e) => set({ message: e.target.value })} />
-            <p className="text-xs text-white/45">{'{name}'} becomes the client's first name. The line with your WhatsApp number and "{FOOTER}" are added for you.</p>
-            <Preview message={form.message} />
+            {!sent && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-white/45">Insert:</span>
+                {TOKENS.map(([t, label]) => (
+                  <button key={t} type="button" disabled={form.message.includes(`{${t}}`)} onClick={() => insert(t)}
+                    className="px-2 py-1 rounded-md border border-white/20 text-white/70 hover:bg-white/10 disabled:opacity-30">{label}</button>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-white/45">Each is filled in for the client when sent: their first name, the discount below, its last day, and their usable points. The line with your WhatsApp number and "{FOOTER}" are added for you.</p>
+            <Preview message={form.message} values={sample(form)} image={picture?.url || form.imageUrl} />
             {status && <p className={`text-sm ${status[0] === 'danger' ? 'text-rose-200' : status[0] === 'warn' ? 'text-amber-200' : status[0] === 'ok' ? 'text-emerald-200' : 'text-sky-200'}`}>{status[1]}</p>}
             {id && form.templateStatus === 'rejected' && <Button variant="secondary" busy={busy} onClick={() => run(() => api.post(`/promotions/${id}/resubmit`), setForm)}>Send to WhatsApp again</Button>}
+          </div>
+        </Card>
+
+        <Card title="Discount" hint="Shown in the message as {offer}, and offered at billing to clients who got it.">
+          <Row label="Discount">
+            <span className="flex items-center gap-2">
+              <span className="inline-flex rounded-lg border border-white/20 overflow-hidden text-sm">
+                {[['', 'None'], ['percent', '% off'], ['amount', '₹ off']].map(([v, l]) => (
+                  <button key={l} type="button" disabled={sent} aria-pressed={(form.offerType || '') === v} onClick={() => set({ offerType: v || null })}
+                    className={`px-3 py-1.5 ${(form.offerType || '') === v ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{l}</button>
+                ))}
+              </span>
+              {form.offerType && (
+                <Input className="!w-24 !py-1.5 text-right" type="number" min="1" max={form.offerType === 'percent' ? 90 : undefined} disabled={sent} value={form.offerValue ?? ''}
+                  onChange={(e) => set({ offerValue: e.target.value })} aria-label={form.offerType === 'percent' ? 'Percent off' : 'Rupees off'} placeholder={form.offerType === 'percent' ? '%' : '₹'} />
+              )}
+            </span>
+          </Row>
+          {form.offerType && (form.kind === 'birthday' ? (
+            <Row label="Offer lasts" hint="From the day the client gets the message">
+              <Select className="!w-48 !py-1.5" value={form.offerDays ?? ''} onChange={(e) => set({ offerDays: e.target.value || null })}>
+                <option value="">No end date</option>
+                {[7, 14, 30, 45, 60].map((d) => <option key={d} value={d}>{d} days</option>)}
+              </Select>
+            </Row>
+          ) : (
+            <Row label="Offer ends on" hint="Billing stops offering it after this day">
+              <Input type="date" className="!w-48 !py-1.5" min={form.sendOn || todayIndia()} disabled={sent} value={form.offerEndsOn || ''} onChange={(e) => set({ offerEndsOn: e.target.value })} />
+            </Row>
+          ))}
+        </Card>
+
+        <Card title="Picture" hint="Optional. Shown above the first message (JPEG or PNG, under 5 MB).">
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+            {(picture?.url || form.imageUrl) && <img src={picture?.url || form.imageUrl} alt="Promotion" className="h-20 w-20 rounded-lg object-cover border border-white/15" />}
+            {!sent && (
+              <label className="px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 border border-white/20 hover:bg-white/20 cursor-pointer">
+                {picture?.url || form.imageUrl ? 'Change picture' : 'Add a picture'}
+                <input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(e) => { choosePicture(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+            )}
+            {!sent && (picture?.url || form.imageUrl) && (
+              <button type="button" className="text-sm underline text-white/60 hover:text-white"
+                onClick={() => (id ? run(() => api.del(`/promotions/${id}/image`), (r) => { setForm(r); setNotice('Picture removed.'); }) : setPicture(null))}>Remove</button>
+            )}
+            {!picture && !form.imageUrl && sent && <span className="text-sm text-white/50">No picture.</span>}
           </div>
         </Card>
 
@@ -231,6 +320,9 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
             <Select className="!w-48 !py-1.5" value={form.visitedWithinMonths ?? ''} disabled={sent} onChange={(e) => set({ visitedWithinMonths: e.target.value || null })}>
               {VISITED.map(([v, l]) => <option key={l} value={v}>{l}</option>)}
             </Select>
+          </Row>
+          <Row label="Loyalty points" hint="Only clients with at least this many points to use">
+            <Input className="!w-48 !py-1.5 text-right" type="number" min="1" placeholder="Any" disabled={sent} value={form.minPoints ?? ''} onChange={(e) => set({ minPoints: e.target.value || null })} aria-label="At least this many points" />
           </Row>
           <Row label="Leave out clients with an appointment booked"><Toggle label="Leave out booked clients" checked={!!form.skipBooked} onChange={(v) => !sent && set({ skipBooked: v })} /></Row>
           <div className="px-4 py-3 text-sm text-white/70">

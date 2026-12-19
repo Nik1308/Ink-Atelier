@@ -162,6 +162,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   const [pickKey, setPickKey] = useState(0);
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
+  const [offers, setOffers] = useState([]); // promotion offers this client got and can still use
   const [lines, setLines] = useState([]);
   const [billDiscount, setBillDiscount] = useState({ value: '', mode: 'rs' }); // rs | pct
   const [cashOff, setCashOff] = useState(true); // cash discount worth the GST, when paying in cash
@@ -183,9 +184,11 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
   useEffect(() => {
     setLoyalty(null);
     setAdvances([]);
+    setOffers([]);
     if (customerId) {
       api.get(`/loyalty/customers/${customerId}`).then(setLoyalty).catch(() => setLoyalty(null));
       api.get(`/clients/${customerId}/advances`).then(setAdvances).catch(() => setAdvances([]));
+      api.get(`/promotions/offers/${customerId}`).then(setOffers).catch(() => setOffers([]));
     }
   }, [customerId]);
 
@@ -452,6 +455,16 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                   </div>
                 </div>
               </div>
+              {customerId && offers.map((o) => {
+                const value = { value: String(o.offerValue), mode: o.offerType === 'percent' ? 'pct' : 'rs' };
+                const on = billDiscount.value === value.value && billDiscount.mode === value.mode;
+                return (
+                  <div key={o.promotionId} className="flex items-center justify-between gap-2 pb-2 text-xs">
+                    <span className="text-emerald-200">{o.name}: {o.offerType === 'percent' ? `${o.offerValue}% off` : `${rupees(o.offerValue)} off`} <span className="text-white/45">till {new Date(`${o.until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span></span>
+                    <button type="button" className="underline text-white/70 hover:text-white disabled:no-underline disabled:text-white/40" disabled={on} onClick={() => setBillDiscount(value)}>{on ? 'Applied' : 'Apply'}</button>
+                  </div>
+                );
+              })}
               {(manual > 0 || cashPart > 0) && <Row k="Items before discount" v={rupees(lines.reduce((t, l) => t + (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1), 0))} />}
               {manual > 0 && <Row k="Discount" v={`− ${rupees(manual)}`} />}
               {cashPart > 0 && <Row k={allCash ? 'Cash discount (worth the GST)' : 'Cash discount (GST on the cash part)'} v={`− ${rupees(cashPart)}`} />}
