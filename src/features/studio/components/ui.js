@@ -181,3 +181,33 @@ export function Drawer({ title, onClose, children, width = 'max-w-3xl' }) {
     root,
   );
 }
+
+const REVEAL_CSS = `
+@keyframes ia-reveal-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes ia-reveal-left { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@keyframes ia-reveal-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.ia-reveal-right { animation: ia-reveal-right 240ms cubic-bezier(.2,.8,.2,1) both; }
+.ia-reveal-left { animation: ia-reveal-left 240ms cubic-bezier(.2,.8,.2,1) both; }
+.ia-stagger > * { animation: ia-reveal-up 320ms cubic-bezier(.2,.8,.2,1) both; }
+.ia-stagger > *:nth-child(2) { animation-delay: 40ms; } .ia-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.ia-stagger > *:nth-child(4) { animation-delay: 120ms; } .ia-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.ia-stagger > *:nth-child(n+6) { animation-delay: 200ms; }
+@keyframes ia-pulse { 50% { opacity: .45; } }
+.ia-skeleton { animation: ia-pulse 1.4s ease-in-out infinite; background: rgba(255,255,255,.06); border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .ia-reveal-right, .ia-reveal-left, .ia-stagger > *, .ia-skeleton { animation: none; } }
+`;
+
+/** Slides a view in when it opens (e.g. a client's details from the list), and its sections in one after another. */
+export function Reveal({ from = 'right', stagger = false, className = '', children }) {
+  return (
+    <div className={`ia-reveal-${from} ${stagger ? 'ia-stagger' : ''} ${className}`}>
+      <style>{REVEAL_CSS}</style>
+      {children}
+    </div>
+  );
+}
+
+/** A grey placeholder block that pulses while something loads. */
+export function Skeleton({ className = 'h-24' }) {
+  return <div className={`ia-skeleton ${className}`}><style>{REVEAL_CSS}</style></div>;
+}

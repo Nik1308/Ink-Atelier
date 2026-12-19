@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, day, openSignedLink, rupees } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Reveal, Select, Skeleton, Stat } from '../components/ui';
 import PhoneInput, { formatPhone } from '../components/PhoneInput';
 import OldConsentView from '../components/OldConsentView';
 
@@ -33,14 +33,32 @@ export default function ClientsTab({ role }) {
   const load = useCallback(() => api.get(`/clients?q=${encodeURIComponent(q)}&page=${page}&sort=${sort}&show=${show}`).then(setData).catch(setError), [q, page, sort, show]);
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
-  if (selected) return <ClientProfile key={selected} id={selected} role={role} onOpen={setSelected} onBack={() => { setSelected(null); load(); }} />;
+  // Open a client: remember where the list was scrolled, show their details from the top; back returns to the same spot.
+  const listScroll = useRef(0);
+  const [returning, setReturning] = useState(false);
+  const open = (id) => {
+    if (!selected) listScroll.current = window.scrollY;
+    setReturning(false); setSelected(id);
+    window.scrollTo({ top: 0 });
+  };
+  useLayoutEffect(() => {
+    if (!selected && returning) window.scrollTo({ top: listScroll.current });
+  }, [selected, returning]);
+
+  if (selected) {
+    return (
+      <Reveal key={selected} from="right">
+        <ClientProfile id={selected} role={role} onOpen={open} onBack={() => { setReturning(true); setSelected(null); load(); }} />
+      </Reveal>
+    );
+  }
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
-    <div className="space-y-6">
+    <Reveal from={returning ? 'left' : 'none'} className="space-y-6">
       <Panel title="Clients" actions={<Button onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add client'}</Button>}>
         <div className="space-y-4">
           <ErrorBox error={error} />
-          {adding && <NewClient onAdded={(c) => { setAdding(false); setSelected(c.id); }} />}
+          {adding && <NewClient onAdded={(c) => { setAdding(false); open(c.id); }} />}
           <div className="grid md:grid-cols-4 gap-3">
             <Input className="md:col-span-2" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Search by name or phone…" aria-label="Search clients" />
             <Select value={show} onChange={(e) => { setShow(e.target.value); setPage(1); }} aria-label="Show">{SHOWS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select>
@@ -51,7 +69,7 @@ export default function ClientsTab({ role }) {
               <DataTable
                 rows={data.clients}
                 empty={q || show !== 'all' ? 'No client matches that.' : 'No clients yet.'}
-                onRowClick={(r) => setSelected(r.id)}
+                onRowClick={(r) => open(r.id)}
                 columns={[
                   { key: 'name', label: 'Client', render: (r) => <div><div className="font-medium">{r.name}{r.wasReferred && <span className="ml-2 text-xs text-white/50">via referral</span>}</div><div className="text-xs text-white/50">{formatPhone(r.phone)}{!r.phoneOk && <span className="ml-2"><Badge tone="warn">Check number</Badge></span>}</div></div> },
                   { key: 'visits', label: 'Visits', right: true },
@@ -71,7 +89,7 @@ export default function ClientsTab({ role }) {
           )}
         </div>
       </Panel>
-    </div>
+    </Reveal>
   );
 }
 
@@ -128,7 +146,20 @@ function ClientProfile({ id, role, onBack, onOpen }) {
     try { await api.post(`/advances/${a.id}/refund`, { reason }); setNotice('Advance marked as refunded.'); load(); } catch (err) { setError(err); }
   };
 
-  if (!p) return <ErrorBox error={error} />;
+  if (!p) {
+    return (
+      <div className="space-y-6">
+        <Button variant="secondary" onClick={onBack}>‹ All clients</Button>
+        {error ? <ErrorBox error={error} /> : (
+          <div className="space-y-4" aria-busy="true" aria-label="Loading client">
+            <Skeleton className="h-28" />
+            <div className="grid sm:grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}</div>
+            <Skeleton className="h-56" />
+          </div>
+        )}
+      </div>
+    );
+  }
   if (oldForm) return <OldConsentView type={oldForm.type} id={oldForm.id} onBack={() => setOldForm(null)} backLabel={p.client.name} />;
   const c = p.client;
   // New and old-system forms together, newest first.
@@ -137,7 +168,7 @@ function ClientProfile({ id, role, onBack, onOpen }) {
     ...p.oldConsents.map((o) => ({ id: `old-${o.type}-${o.id}`, date: o.date, type: o.type, artist: o.artist, detail: o.detail, old: true, o })),
   ].sort((a, b) => new Date(b.date) - new Date(a.date));
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 ia-stagger">
       <Button variant="secondary" onClick={onBack}>‹ All clients</Button>
       <ErrorBox error={error} />
       {notice && <Notice>{notice}</Notice>}
