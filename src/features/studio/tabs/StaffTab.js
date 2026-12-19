@@ -301,7 +301,7 @@ function Leave({ p, policies, onSaved, onError }) {
       <form onSubmit={save} className="rounded-xl border border-white/10 p-4 space-y-3">
         <h3 className="font-semibold">Record leave</h3>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Label label="Type"><Select value={f.policyId} onChange={(e) => setF({ ...f, policyId: e.target.value })} required><option value="">Choose…</option>{active.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Label>
+          <Label label="Type"><Select value={f.policyId} onChange={(e) => setF({ ...f, policyId: e.target.value })} required><option value="">Choose…</option>{active.map((x) => <option key={x.id} value={x.id}>{x.name}{x.usesPolicyId ? ` (from ${policies.find((y) => y.id === x.usesPolicyId)?.name || 'paid leave'})` : ''}</option>)}</Select></Label>
           <div className="flex items-end gap-2">
             <div className="flex rounded-lg border border-white/15 overflow-hidden text-sm" role="group" aria-label="Length">
               {[[false, 'Full day(s)'], [true, 'Half day']].map(([v, t]) => (
