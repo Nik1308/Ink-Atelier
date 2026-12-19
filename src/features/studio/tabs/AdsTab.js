@@ -47,6 +47,11 @@ export default function AdsTab() {
   const test = perf?.mode === 'test';
   return (
     <div className="space-y-6">
+      {perf?.readOnly && (
+        <div className="rounded-xl border border-sky-300/40 bg-sky-400/10 text-sky-100 p-4 text-sm">
+          <strong>Your real ads, read only.</strong> This copy shows your live ad account but never changes it: "Apply" won't pause ads or change budgets here.
+        </div>
+      )}
       {test && (
         <div className="rounded-xl border border-amber-300/40 bg-amber-400/10 text-amber-100 p-4 text-sm">
           <strong>Test mode, sample ads.</strong> No ad account is connected, so these numbers are made up to show how the agent works,
