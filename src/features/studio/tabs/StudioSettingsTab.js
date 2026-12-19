@@ -913,6 +913,50 @@ function Blanks({ fields, name }) {
   );
 }
 
+const POINTS_LINES = [
+  ['pointsLineEarned', 'When the bill earned points', '{earned} points earned, {date} they can be used from, {balance} total', { earned: 24, date: '26 Dec', balance: 124 }],
+  ['pointsLineNone', 'When the bill earned no points', '{balance} total', { balance: 124 }],
+  ['pointsLineOff', 'When loyalty points are switched off', 'no numbers', {}],
+];
+
+/** The loyalty line of the invoice messages in the studio's own words; the system only puts in the numbers. */
+function PointsLineEditor() {
+  const [s, setS] = useState(null);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get('/messaging/settings').then(setS).catch(setError); }, []);
+  if (!s) return <ErrorBox error={error} />;
+  const save = async () => {
+    setBusy(true); setError(null); setSaved(false);
+    try {
+      const r = await api.put('/messaging/settings', Object.fromEntries(POINTS_LINES.map(([k]) => [k, s[k]])));
+      setS(r); setSaved(true);
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const fill = (line, v) => String(line || '').replace(/\{(\w+)\}/g, (all, k) => (k in v ? v[k] : all));
+  return (
+    <div className="rounded-lg border border-white/10 px-3 py-3 space-y-3">
+      <div>
+        <div className="text-sm font-medium">Loyalty points line</div>
+        <p className="text-xs text-white/50">Your wording; the system only puts in the numbers. One line each, no line breaks. Used in both invoice messages.</p>
+      </div>
+      <ErrorBox error={error} />
+      {POINTS_LINES.map(([k, label, tokens, ex]) => (
+        <div key={k} className="space-y-1">
+          <div className="text-xs text-white/70">{label} <span className="text-white/40">· you can use {tokens}</span></div>
+          <Input className="!py-1.5" value={s[k] || ''} onChange={(e) => { setSaved(false); setS({ ...s, [k]: e.target.value }); }} aria-label={label} />
+          <div className="text-xs text-white/45">e.g. {fill(s[k], ex)}</div>
+        </div>
+      ))}
+      <div className="flex items-center gap-3">
+        <Button type="button" variant="secondary" busy={busy} onClick={save}>Save points line</Button>
+        {saved && <span className="text-xs text-emerald-300">Saved. Used from the next bill; no Meta approval needed.</span>}
+      </div>
+    </div>
+  );
+}
+
 const fillExample = (text, fields) => text.replace(/\{\{(\d+)\}\}/g, (all, n) => fields?.[Number(n) - 1]?.example || all);
 
 /** One template: its status, wording (editable, same blanks) and, if not on Meta yet, a submit button. */
@@ -982,6 +1026,7 @@ function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
             <>
               <p className="text-sm text-white/80 whitespace-pre-line">{t.text}</p>
               <Blanks fields={t.fields} name={t.name} />
+              {['visit_thanks', 'invoice_receipt'].includes(t.name) && <PointsLineEditor />}
               <p className="text-xs text-white/35 font-mono">{t.name}</p>
               {t.reason && <p className="text-xs text-red-300">Meta's reason: {t.reason.replace(/_/g, ' ').toLowerCase()}</p>}
               {t.metaCategory && <p className="text-xs text-amber-200">Meta filed this as {t.metaCategory.toLowerCase()} (affects the price per message).</p>}
