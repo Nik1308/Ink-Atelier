@@ -12,9 +12,52 @@ const rupees = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const hourLabel = (h) => HOURS.find(([v]) => v === Number(h))?.[1] ?? '';
 const dayLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
+const FOLLOW_DAYS = [1, 2, 3, 4, 5, 7, 10, 14, 21, 30];
+
+/** Approval of a follow-up's wording, only when it needs attention. */
+function stepStatus(st) {
+  if (st.templateStatus === 'pending' || (st.id && st.templateStatus === 'draft')) return <p className="text-xs text-amber-200">Waiting for WhatsApp to approve this wording.</p>;
+  if (st.templateStatus === 'rejected') return <p className="text-xs text-rose-200">WhatsApp didn't approve this wording{st.templateNote ? `: ${st.templateNote}` : ''}. Change it and save.</p>;
+  return null;
+}
+
+/** Follow-up messages: each its own wording, some days after the client's first message. */
+function FollowUps({ steps, onChange }) {
+  const set = (i, patch) => onChange(steps.map((st, j) => (j === i ? { ...st, ...patch } : st)));
+  const add = () => {
+    const last = steps.length ? Math.max(...steps.map((st) => Number(st.daysAfter))) : 0;
+    const daysAfter = FOLLOW_DAYS.find((d) => d >= last + 3) ?? 30;
+    onChange([...steps, { daysAfter, message: 'Hi {name}, just a reminder: ' }]);
+  };
+  return (
+    <Card title="Follow-up messages" hint="Go only to clients who haven't booked or come in since the first message.">
+      {steps.map((st, i) => (
+        <div key={st.id ?? `new-${i}`} className="px-4 py-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-sm">
+              Send
+              <Select className="!w-24 !py-1.5" value={st.daysAfter} onChange={(e) => set(i, { daysAfter: Number(e.target.value) })} aria-label="Days after the first message">
+                {FOLLOW_DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
+              </Select>
+              day{Number(st.daysAfter) === 1 ? '' : 's'} after the first message
+            </span>
+            <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => onChange(steps.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+          <Textarea rows={2} value={st.message} maxLength={900} onChange={(e) => set(i, { message: e.target.value })} aria-label={`Follow-up ${i + 1} message`} />
+          {stepStatus(st)}
+        </div>
+      ))}
+      <div className="px-4 py-3 flex items-center justify-between gap-3">
+        <span className="text-xs text-white/45">{steps.length ? 'The WhatsApp number line and STOP note are added like the first message.' : 'No follow-ups: clients get the first message only.'}</span>
+        {steps.length < 3 && <Button variant="secondary" onClick={add}>+ Add a follow-up</Button>}
+      </div>
+    </Card>
+  );
+}
+
 const NEW = {
-  birthday: { kind: 'birthday', name: 'Birthday', message: 'Happy birthday {name} from all of us at Ink Atelier! Enjoy 15% off any visit in your birthday month.', daysBefore: 0, sendHour: 10, categories: [], tiers: [], visitedWithinMonths: null, skipBooked: false },
-  date: { kind: 'date', name: '', message: 'Hi {name}, ', sendOn: '', sendHour: 11, categories: [], tiers: [], visitedWithinMonths: null, skipBooked: true },
+  birthday: { kind: 'birthday', name: 'Birthday', message: 'Happy birthday {name} from all of us at Ink Atelier! Enjoy 15% off any visit in your birthday month.', daysBefore: 0, sendHour: 10, categories: [], tiers: [], visitedWithinMonths: null, skipBooked: false, steps: [] },
+  date: { kind: 'date', name: '', message: 'Hi {name}, ', sendOn: '', sendHour: 11, categories: [], tiers: [], visitedWithinMonths: null, skipBooked: true, steps: [] },
 };
 
 /** When a promotion goes out, in words. */
@@ -96,7 +139,9 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
     const at = el.selectionStart ?? form.message.length;
     set({ message: `${form.message.slice(0, at)}{name}${form.message.slice(at)}` });
   };
-  const body = () => ({
+  const steps = () => (form.steps || []).map((st) => ({ ...(st.id ? { id: st.id } : {}), daysAfter: Number(st.daysAfter), message: st.message }));
+  const body = () => (sent ? { steps: steps() } : {
+    steps: steps(),
     name: form.name, message: form.message, sendHour: Number(form.sendHour), categories: form.categories, tiers: form.tiers,
     visitedWithinMonths: form.visitedWithinMonths ? Number(form.visitedWithinMonths) : null, skipBooked: !!form.skipBooked,
     ...(form.kind === 'birthday' ? { daysBefore: Number(form.daysBefore) } : { sendOn: form.sendOn || null }),
@@ -129,7 +174,7 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
       <form onSubmit={save} className="space-y-4">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
-        {sent && <Notice>Sent on {new Date(form.launchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} to {form.launchedCount ?? 0} clients. To send it again, duplicate it.</Notice>}
+        {sent && <Notice>Sent on {new Date(form.launchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} to {form.launchedCount ?? 0} clients. You can still add follow-ups; to send it again, duplicate it.</Notice>}
 
         {id && form.results && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -177,6 +222,8 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
           </Row>
         </Card>
 
+        <FollowUps steps={form.steps || []} onChange={(v) => set({ steps: v })} />
+
         <Card title="Who gets it" hint="Only clients who agreed to WhatsApp offers. Nothing selected means everyone.">
           <Row label="Had these services"><Checks options={SERVICES} value={form.categories} disabled={sent} onChange={(v) => set({ categories: v })} /></Row>
           <Row label="Loyalty tier"><Checks options={tiers} value={form.tiers} disabled={sent} onChange={(v) => set({ tiers: v })} /></Row>
@@ -193,9 +240,9 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
           </div>
         </Card>
 
-        {id && !sent && (
+        {id && (
           <Card title="Switch on">
-            <Row label={form.kind === 'birthday' ? 'Send birthday messages' : 'Send on the day'} hint={form.templateStatus === 'pending' ? 'It starts once WhatsApp approves the wording' : undefined}>
+            <Row label={sent ? 'Send the follow-ups' : form.kind === 'birthday' ? 'Send birthday messages' : 'Send on the day'} hint={form.templateStatus === 'pending' ? 'It starts once WhatsApp approves the wording' : undefined}>
               <Toggle label="On" checked={!!form.enabled} onChange={(v) => set({ enabled: v })} />
             </Row>
           </Card>
@@ -215,7 +262,7 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
             {id && <Button variant="secondary" busy={busy} onClick={() => run(() => api.post(`/promotions/${id}/duplicate`), (r) => onSaved(r.id, true))}>Duplicate</Button>}
             {id && !sent && <Button variant="danger" busy={busy} onClick={() => window.confirm(`Delete "${form.name}"?`) && run(() => api.del(`/promotions/${id}`), () => { onSaved(null); onClose(); })}>Delete</Button>}
           </div>
-          {!sent && <Button type="submit" busy={busy}>{id ? 'Save' : 'Create'}</Button>}
+          <Button type="submit" busy={busy}>{id ? 'Save' : 'Create'}</Button>
         </div>
       </form>
     </Drawer>
