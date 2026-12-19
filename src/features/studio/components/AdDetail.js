@@ -36,6 +36,47 @@ function SpendChart({ daily }) {
   );
 }
 
+const FORMATS = [['INSTAGRAM_STANDARD', 'Instagram feed'], ['INSTAGRAM_REELS', 'Reels'], ['INSTAGRAM_STORY', 'Story'], ['MOBILE_FEED_STANDARD', 'Facebook feed']];
+
+/** The ad exactly as people see it, from Meta's preview, in the chosen placement. */
+function AdPreview({ adId }) {
+  const [format, setFormat] = useState('INSTAGRAM_STANDARD');
+  const [p, setP] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    setP(null); setError(null);
+    api.get(`/ads/ad/${encodeURIComponent(adId)}/preview?format=${format}`).then(setP).catch(setError);
+  }, [adId, format]);
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">The ad</h4>
+        <div className="inline-flex rounded-lg border border-white/20 overflow-hidden text-xs" role="group" aria-label="Placement">
+          {FORMATS.map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={format === k} onClick={() => setFormat(k)}
+              className={`px-2.5 py-1.5 ${format === k ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <div className="flex justify-center rounded-xl bg-white/5 p-3 min-h-[200px]">
+        {!p && !error && <p className="self-center text-sm text-white/50">Loading the ad…</p>}
+        {error && <ErrorBox error={error} />}
+        {p && !p.src && <p className="self-center text-sm text-white/60 text-center max-w-sm">{p.error || 'No preview in test mode. Connect the ad account to see the real ad.'}</p>}
+        {p?.src && (
+          <iframe title="Ad preview" src={p.src} width={p.width} height={p.height} className="rounded-lg bg-white max-w-full" style={{ border: 0 }}
+            sandbox="allow-scripts allow-same-origin allow-popups" referrerPolicy="no-referrer" />
+        )}
+      </div>
+      {(p?.instagramUrl || p?.adsManagerUrl) && (
+        <p className="flex flex-wrap gap-4 text-sm">
+          {p.instagramUrl && <a className="underline text-white/70 hover:text-white" href={p.instagramUrl} target="_blank" rel="noopener noreferrer">Open the post on Instagram</a>}
+          {p.adsManagerUrl && <a className="underline text-white/70 hover:text-white" href={p.adsManagerUrl} target="_blank" rel="noopener noreferrer">Open in Ads Manager</a>}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** One ad in detail for the chosen dates: what it is, what it cost, what it brought, day by day, and how the video was watched. */
 export default function AdDetail({ adId, name, from, to, onClose }) {
   const [ad, setAd] = useState(null);
@@ -73,6 +114,8 @@ export default function AdDetail({ adId, name, from, to, onClose }) {
             <Stat label="Bookings traced" value={n(ad.bookings)} />
             <Stat label="Billed to them" value={rupees(ad.revenue)} />
           </div>
+
+          <AdPreview adId={ad.adId} />
 
           <SpendChart daily={ad.daily} />
 
