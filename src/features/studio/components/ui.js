@@ -44,7 +44,7 @@ export const Label = ({ label, hint, children, className = '' }) => (
 );
 
 export const Input = React.forwardRef(({ className = '', ...props }, ref) => <input ref={ref} {...props} className={`${field} ${className}`} />);
-export const Textarea = ({ className = '', ...props }) => <textarea rows={3} {...props} className={`${field} ${className}`} />;
+export const Textarea = React.forwardRef(({ className = '', ...props }, ref) => <textarea ref={ref} rows={3} {...props} className={`${field} ${className}`} />);
 export const Select = ({ className = '', children, ...props }) => (
   <select {...props} className={`${field} ${className}`}>
     {children}

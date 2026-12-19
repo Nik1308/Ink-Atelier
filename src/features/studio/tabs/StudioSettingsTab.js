@@ -16,7 +16,7 @@ const SETTINGS = [
   ] },
   { group: 'Clients', pages: [
     { key: 'loyalty', label: 'Loyalty points', hint: 'Earning, value, bonuses, tiers', render: () => <LoyaltyRules /> },
-    { key: 'followups', label: 'Follow-ups', hint: 'Win-back, birthdays, offers', render: () => <FollowUpSettings /> },
+    { key: 'followups', label: 'Follow-ups', hint: 'Win-back, PMU refresh, calls', render: () => <FollowUpSettings /> },
   ] },
   { group: 'Messages', pages: [
     { key: 'whatsapp', label: 'WhatsApp messages', hint: 'What is sent automatically, and when', render: () => <WhatsAppSettings /> },
@@ -511,7 +511,7 @@ function Tablets() {
 
 // ── Settings building blocks: a titled card of rows; each row = what it is (left) and its control (right) ──
 
-function Card({ title, hint, children, right }) {
+export function Card({ title, hint, children, right }) {
   return (
     <section className="rounded-xl border border-white/10">
       <div className="flex items-start justify-between gap-3 px-4 pt-3 pb-2">
@@ -523,7 +523,7 @@ function Card({ title, hint, children, right }) {
   );
 }
 
-function Row({ label, hint, children }) {
+export function Row({ label, hint, children }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
       <div className="min-w-0 flex-1 basis-56"><div className="text-sm">{label}</div>{hint && <div className="text-xs text-white/45">{hint}</div>}</div>
@@ -550,7 +550,7 @@ function Num({ value, onChange, before, after, step = 'any', min = 0, max, width
   );
 }
 
-function Toggle({ checked, onChange, label }) {
+export function Toggle({ checked, onChange, label }) {
   return (
     <button type="button" role="switch" aria-checked={!!checked} aria-label={label} onClick={() => onChange(!checked)}
       className={`relative w-10 h-6 rounded-full transition-colors ${checked ? 'bg-emerald-500' : 'bg-white/20'}`}>
@@ -559,7 +559,7 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
-const HOURS = Array.from({ length: 24 }, (_, h) => [h, `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'am' : 'pm'}`]);
+export const HOURS = Array.from({ length: 24 }, (_, h) => [h, `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'am' : 'pm'}`]);
 
 function LoyaltyRules() {
   const [form, setForm] = useState(null);
@@ -797,8 +797,8 @@ function FollowUpSettings() {
   const save = async (e) => {
     e.preventDefault();
     try {
-      const { enabled, autoSend, lapsedDays, pmuRefreshMonths, birthday, birthdayAuto, birthdayDaysBefore, birthdayOffer, callList, minGapDays } = s;
-      setS(await api.put('/retention/settings', { enabled, autoSend, birthday, birthdayAuto, birthdayDaysBefore: Number(birthdayDaysBefore), birthdayOffer: (birthdayOffer || '').trim() || null, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
+      const { enabled, autoSend, lapsedDays, pmuRefreshMonths, callList, minGapDays } = s;
+      setS(await api.put('/retention/settings', { enabled, autoSend, callList, lapsedDays: Number(lapsedDays), pmuRefreshMonths: Number(pmuRefreshMonths), minGapDays: Number(minGapDays) }));
       setNotice('Saved.');
     } catch (err) { setError(err); }
   };
@@ -817,30 +817,7 @@ function FollowUpSettings() {
           <Row label="Suggest calls" hint="For clients without WhatsApp consent">{on('callList')}</Row>
           <Row label="Send offers without asking me" hint="Off: you approve each message in Follow-ups">{on('autoSend')}</Row>
         </Card>
-        <Card title="Birthdays" right={on('birthday')}>
-          {s.birthday && <Row label="Send the birthday message automatically" hint="On WhatsApp, to clients who agreed">{on('birthdayAuto')}</Row>}
-          {s.birthday && s.birthdayAuto && (
-            <>
-              <Row label="When to send">
-                <Select className="!w-48 !py-1.5" value={s.birthdayDaysBefore ?? 0} onChange={(e) => setS({ ...s, birthdayDaysBefore: e.target.value })}>
-                  <option value={0}>On the birthday</option>
-                  {[1, 2, 3, 5, 7, 10, 14, 21, 30].map((d) => <option key={d} value={d}>{d} day{d === 1 ? '' : 's'} before</option>)}
-                </Select>
-              </Row>
-              <div className="px-4 py-3 space-y-2">
-                <Label label="Birthday offer (optional)" hint="Shown in the message; apply the discount when they come in. Empty: mentions bonus points instead.">
-                  <Input value={s.birthdayOffer || ''} maxLength={200} onChange={(e) => setS({ ...s, birthdayOffer: e.target.value.replace(/[\r\n]/g, ' ') })} placeholder="e.g. Enjoy 15% off any visit in your birthday month." />
-                </Label>
-                <p className="text-sm rounded-lg bg-white/5 px-3 py-2">
-                  <span className="text-white/50 text-xs block">Preview</span>
-                  {Number(s.birthdayDaysBefore) > 0 ? 'Hi Asha, your birthday is coming up! ' : 'Happy birthday Asha from all of us at Ink Atelier! '}
-                  {(s.birthdayOffer || '').trim() || 'Visits in your birthday month earn bonus points.'} To book, message us on WhatsApp at your usual number.
-                </p>
-              </div>
-            </>
-          )}
-          {!s.birthday && <p className="px-4 py-3 text-sm text-white/50">Birthday wishes are off.</p>}
-        </Card>
+        <p className="text-sm text-white/50">Birthday messages are now in <b className="text-white/80">Promotions</b>, with your other WhatsApp offers.</p>
         <div className="flex justify-end"><Button type="submit">Save follow-up settings</Button></div>
       </form>
     </Panel>

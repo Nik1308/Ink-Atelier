@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdminTheme } from '../../studio/theme';
-import { FiHome, FiUsers, FiLogOut, FiMenu, FiX, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiBriefcase, FiClock, FiInbox, FiPhoneCall, FiTrendingUp, FiSearch, FiArchive, FiFileText, FiDownload } from 'react-icons/fi';
+import { FiHome, FiUsers, FiLogOut, FiMenu, FiX, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiBriefcase, FiClock, FiInbox, FiPhoneCall, FiTrendingUp, FiSearch, FiArchive, FiFileText, FiDownload, FiGift } from 'react-icons/fi';
 
 /** Tabs grouped by what people do; each role only sees the tabs it is allowed. */
 export const NAV_GROUPS = [
@@ -24,6 +24,7 @@ export const NAV_GROUPS = [
     { label: 'Settings', key: 'settings', icon: <FiSettings /> },
   ] },
   { title: 'Growth', links: [
+    { label: 'Promotions', key: 'promotions', icon: <FiGift /> },
     { label: 'Ads', key: 'ads', icon: <FiTrendingUp /> },
     { label: 'Search', key: 'search', icon: <FiSearch /> },
   ] },
