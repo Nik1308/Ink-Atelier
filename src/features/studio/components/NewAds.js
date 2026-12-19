@@ -176,16 +176,33 @@ function InstagramPicker({ onPicked, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
-  useEffect(() => { api.get('/ads/drafts/instagram-posts').then(setData).catch(setError); }, []);
+  const [accounts, setAccounts] = useState(null);
+  const [account, setAccount] = useState(null);
+  useEffect(() => { api.get('/ads/drafts/instagram-accounts').then((a) => { setAccounts(a); setAccount(a[0]?.id ?? ''); }).catch(setError); }, []);
+  useEffect(() => {
+    if (account === null) return;
+    setData(null); setError(null);
+    api.get(`/ads/drafts/instagram-posts${account ? `?account=${encodeURIComponent(account)}` : ''}`).then(setData).catch(setError);
+  }, [account]);
   const pick = async (p) => {
     if (p.draftId) { onPicked(p.draftId); return; }
     setBusy(p.id); setError(null);
-    try { onPicked((await api.post('/ads/drafts/from-instagram', { mediaId: p.id })).id); } catch (e) { setError(e); } finally { setBusy(null); }
+    try { onPicked((await api.post('/ads/drafts/from-instagram', { mediaId: p.id, ...(account ? { accountId: account } : {}) })).id); } catch (e) { setError(e); } finally { setBusy(null); }
   };
   return (
     <Drawer title="Run an Instagram post as an ad" onClose={onClose}>
       <div className="space-y-4">
         <p className="text-sm text-white/60">The post runs as it is (its likes and comments stay with it), with a WhatsApp "Send message" button.</p>
+        {accounts?.length > 1 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Instagram account">
+            {accounts.map((a) => (
+              <button key={a.id} type="button" aria-pressed={account === a.id} onClick={() => setAccount(a.id)}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm border ${account === a.id ? 'bg-white text-black border-white' : 'border-white/20 text-white/70 hover:bg-white/10'}`}>
+                {a.picture && <img src={a.picture} alt="" className="w-5 h-5 rounded-full" />}@{a.username}
+              </button>
+            ))}
+          </div>
+        )}
         <ErrorBox error={error} />
         {!data && !error && <p className="text-sm text-white/50">Loading your posts…</p>}
         {data && (
