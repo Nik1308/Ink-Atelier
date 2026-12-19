@@ -617,7 +617,7 @@ function LoyaltyRules() {
           <div className="hidden sm:grid grid-cols-[1fr_10rem_10rem] gap-3 px-4 py-1.5 text-xs text-white/45"><span>Tier</span><span>From spend</span><span>Points</span></div>
           {form.tiers.map((t, i) => (
             <div key={t.key} className="grid grid-cols-[1fr_10rem_10rem] gap-3 items-center px-4 py-2">
-              <Input className="!py-1.5" value={t.name} onChange={(e) => setTier(i, { name: e.target.value })} aria-label="Tier name" />
+              <Input className="!py-1.5 max-w-[15rem]" value={t.name} onChange={(e) => setTier(i, { name: e.target.value })} aria-label="Tier name" />
               {i === 0 ? <span className="text-sm text-white/50 pl-3">Everyone</span> : <Num before="₹" width="!w-28" value={t.minSpend} onChange={(e) => setTier(i, { minSpend: e.target.value })} aria-label={`${t.name} starts at`} />}
               <Num after="×" step="0.05" min={1} width="!w-20" value={t.multiplier} onChange={(e) => setTier(i, { multiplier: e.target.value })} aria-label={`${t.name} multiplier`} />
             </div>
