@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel } from './ui';
+import { Badge, Button, DataTable, ErrorBox, Input, Notice, Panel } from './ui';
+import { Card, Num, Row } from '../tabs/StudioSettingsTab';
 
 const rupees = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
 const PAGE = 10;
@@ -62,12 +63,16 @@ export default function AdBudget({ onChanged }) {
           </p>
         </div>
 
-        <form onSubmit={saveLimits} className="flex flex-wrap items-end gap-4">
-          <Label label="Monthly budget (₹)"><Input className="!w-36" type="number" min="1000" value={limits.monthlyBudget} onChange={(e) => setLimits({ ...limits, monthlyBudget: e.target.value })} placeholder="No limit" /></Label>
-          <Label label="Most per day, all ads (₹)"><Input className="!w-36" type="number" min="100" value={limits.maxDailyBudget} onChange={(e) => setLimits({ ...limits, maxDailyBudget: e.target.value })} /></Label>
-          <Button type="submit" variant="secondary" busy={busy === 'limits'}>Save limits</Button>
+        <form onSubmit={saveLimits}>
+          <Card title="Limits" hint="Budget changes here, new ads and the review's suggestions all stay within both" right={<Button type="submit" variant="secondary" busy={busy === 'limits'}>Save limits</Button>}>
+            <Row label="Monthly budget" hint="Empty: no monthly limit">
+              <Num before="₹" min={1000} value={limits.monthlyBudget} placeholder="No limit" onChange={(e) => setLimits({ ...limits, monthlyBudget: e.target.value })} />
+            </Row>
+            <Row label="Most per day, all ads together">
+              <Num before="₹" min={100} value={limits.maxDailyBudget} onChange={(e) => setLimits({ ...limits, maxDailyBudget: e.target.value })} />
+            </Row>
+          </Card>
         </form>
-        <p className="text-xs text-white/45">Budget changes here, new ads and the review's suggestions all stay within both limits.</p>
 
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

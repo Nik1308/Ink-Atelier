@@ -546,7 +546,7 @@ export function Row({ label, hint, children }) {
  * A number box with its unit written inside it, e.g. [ 7      days ] or [ ₹ 2000 ]. Every box has the same width
  * and sits at the right of its row, so boxes line up in one column down a card whatever the unit.
  */
-function Num({ value, onChange, before, after, step = 'any', min = 0, max, width, ...rest }) {
+export function Num({ value, onChange, before, after, step = 'any', min = 0, max, width, ...rest }) {
   const unit = (side, text) => text && (
     <span className={`pointer-events-none absolute inset-y-0 ${side} flex items-center text-sm text-white/45`}>{text}</span>
   );
