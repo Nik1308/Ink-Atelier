@@ -104,7 +104,10 @@ export default function AdsTab() {
         <Button variant="secondary" busy={busy === 'run'} onClick={() => act('run', () => api.post('/ads/run'), 'Reviewed.')}>Review now</Button>
       </>}>
         <div className="space-y-4">
-          {perf && <p className="text-sm text-white/55">{longDay(perf.from)} – {longDay(perf.to)}{loading ? ' · loading…' : ''}</p>}
+          <p className="text-sm text-white/55">
+            {longDay(dates.from)} – {longDay(dates.to)}
+            {loading && ' · getting these dates from Meta… (the first time for older dates can take up to a minute)'}
+          </p>
           <ErrorBox error={error} />
           {notice && <Notice>{notice}</Notice>}
           {t && (
