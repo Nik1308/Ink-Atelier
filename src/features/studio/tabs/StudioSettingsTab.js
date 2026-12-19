@@ -20,6 +20,7 @@ const SETTINGS = [
   ] },
   { group: 'Messages', pages: [
     { key: 'whatsapp', label: 'WhatsApp messages', hint: 'What is sent automatically, and when', render: () => <WhatsAppSettings /> },
+    { key: 'templates', label: 'Message wording', hint: 'Each message and its Meta approval', render: () => <MessageTemplates /> },
     { key: 'summary', label: 'Morning summary', hint: 'Your daily WhatsApp summary', render: () => <SummarySettings /> },
     { key: 'assistant', label: 'Chat assistant', hint: 'What the website assistant knows', render: () => <AssistantSettings /> },
   ] },
@@ -702,7 +703,6 @@ function WhatsAppSettings() {
           </Row>
         </Card>
         <div className="flex justify-end"><Button type="submit">Save message settings</Button></div>
-        <MessageTemplates />
       </form>
     </Panel>
   );
@@ -714,65 +714,102 @@ const TEMPLATE_STATUS = {
 };
 
 const GROUP_HINT = {
-  Bills: 'when a bill is made',
-  'After a visit': 'aftercare, check-ins and reminders after a service',
-  Appointments: 'bookings, forms and reminders',
-  'Follow-ups': 'clients who haven\'t been back (Follow-ups tab)',
-  'Loyalty points': 'points about to expire',
-  'To you and staff': 'morning summary and payslips',
+  Bills: 'when a bill is made, with the invoice PDF',
+  'After a visit': 'after a service: aftercare guides, a healing check-in, the review request and touch-up or downsize reminders',
+  Appointments: 'when an appointment is booked, with the consent form link, and as reminders before it',
+  'Follow-ups': 'to clients who haven\'t been back, when you approve them in the Follow-ups tab',
+  'Loyalty points': 'when a client\'s points are about to expire',
+  'To you and staff': 'to you (the morning summary) and to staff (payslips)',
 };
 
-/** The message templates Meta must approve before automatic messages can go out, and submitting them. */
+const TEMPLATE_TITLE = {
+  invoice_receipt: 'Invoice receipt', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
+  healing_checkin: 'Healing check-in', review_request: 'Google review request', pmu_touchup_reminder: 'PMU touch-up reminder',
+  piercing_downsize_reminder: 'Piercing downsize reminder', booking_confirmation: 'Booking confirmation', consent_link: 'Consent form link',
+  appointment_reminder: 'Appointment reminder', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
+  payslip: 'Payslip', winback: 'Win-back', pmu_refresh: 'PMU colour refresh', points_expiring: 'Points expiring',
+};
+const STORE_TPL = 'ia.settings.templates';
+
+/** The message templates Meta must approve before automatic messages can go out: one tab per kind of message. */
 function MessageTemplates() {
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const [tab, setTab] = useState(() => { try { return localStorage.getItem(STORE_TPL) || null; } catch { return null; } });
   const load = useCallback(() => api.get('/messaging/templates/status').then(setD).catch(setError), []);
   useEffect(() => { load(); }, [load]);
   if (!d) return <ErrorBox error={error} />;
-  const count = (st) => d.templates.filter((t) => t.status === st).length;
+  const groups = [...new Set(d.templates.map((t) => t.group))];
+  const current = groups.includes(tab) ? tab : groups[0];
+  const choose = (g) => { setTab(g); try { localStorage.setItem(STORE_TPL, g); } catch { /* private mode */ } };
+  const count = (st, list = d.templates) => list.filter((t) => t.status === st).length;
   const missing = count('NOT_SUBMITTED');
+  const shown = d.templates.filter((t) => t.group === current);
   const submit = async () => {
     setBusy(true); setError(null); setResult(null);
     try { const r = await api.post('/messaging/templates/submit'); setD((x) => ({ ...x, templates: r.templates })); setResult(r); } catch (e) { setError(e); } finally { setBusy(false); }
   };
   return (
-    <Card
-      title={`Message templates · ${count('APPROVED')} of ${d.templates.length} approved`}
-      hint="Meta must approve each message's wording before it can be sent. Approval usually takes minutes; a few can take a day. Birthday and festive messages are in the Promotions tab, which sends their wording to Meta itself."
-    >
-      <ErrorBox error={error} />
-      {!d.connected && <p className="text-sm text-white/60 px-1 pb-2">Connect the WhatsApp account (go-live checklist) to submit these to Meta.</p>}
-      {d.error && <p className="text-sm text-red-300 px-1 pb-2">WhatsApp: {d.error}</p>}
-      {result?.note && <Notice>{result.note}</Notice>}
-      {result?.submitted && (
-        <Notice>
-          {result.submitted.length ? `Sent ${result.submitted.length} to Meta for approval.` : 'Nothing new to send.'}
-          {result.failed.length > 0 && ` ${result.failed.length} failed: ${result.failed.map((f) => `${f.name} (${f.error})`).join('; ')}`}
-        </Notice>
+    <Panel
+      title="Message wording"
+      actions={d.canSubmit && (
+        <>
+          <Button type="button" variant="secondary" onClick={() => { setResult(null); load(); }}>Refresh</Button>
+          {missing > 0 && <Button type="button" busy={busy} onClick={submit}>Submit all {missing} to Meta</Button>}
+        </>
       )}
-      <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
-        {d.canSubmit && missing > 0 && <Button type="button" busy={busy} onClick={submit}>Submit {missing} to Meta</Button>}
-        {d.canSubmit && <Button type="button" variant="secondary" onClick={() => { setResult(null); load(); }}>Refresh</Button>}
-      </div>
-      {[...new Set(d.templates.map((t) => t.group))].map((g) => (
-        <div key={g} className="mt-3">
-          <div className="text-sm font-medium text-white/80 px-1 pb-1">{g}{GROUP_HINT[g] ? <span className="font-normal text-white/45"> · {GROUP_HINT[g]}</span> : null}</div>
-          <ul className="divide-y divide-white/10">
-            {d.templates.filter((t) => t.group === g).map((t) => (
-              <TemplateRow key={t.name} t={t} canSubmit={d.canSubmit} onChanged={(templates, note) => { setD((x) => ({ ...x, templates })); setResult(note ? { note } : null); }} />
-            ))}
-          </ul>
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <span><strong>{count('APPROVED')}</strong> <span className="text-white/60">of {d.templates.length} approved</span></span>
+          {count('PENDING') > 0 && <span className="text-amber-200">{count('PENDING')} waiting for Meta</span>}
+          {count('REJECTED') > 0 && <span className="text-red-300">{count('REJECTED')} rejected</span>}
+          {missing > 0 && <span className="text-white/60">{missing} not submitted</span>}
         </div>
-      ))}
-    </Card>
+        <p className="text-sm text-white/55">
+          Meta approves each message's wording before it can be sent; usually within minutes. Birthday and festive messages are in the Promotions tab.
+        </p>
+        <ErrorBox error={error} />
+        {!d.connected && <Notice>Connect the WhatsApp account (go-live checklist) to submit these to Meta.</Notice>}
+        {d.error && <p className="text-sm text-red-300">WhatsApp: {d.error}</p>}
+        {result?.note && <Notice>{result.note}</Notice>}
+        {result?.submitted && (
+          <Notice>
+            {result.submitted.length ? `Sent ${result.submitted.length} to Meta for approval.` : 'Nothing new to send.'}
+            {result.failed.length > 0 && ` ${result.failed.length} failed: ${result.failed.map((f) => `${TEMPLATE_TITLE[f.name] || f.name} (${f.error})`).join('; ')}`}
+          </Notice>
+        )}
+
+        <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1" aria-label="Kinds of message">
+          {groups.map((g) => {
+            const list = d.templates.filter((t) => t.group === g);
+            const done = count('APPROVED', list) === list.length;
+            return (
+              <button key={g} type="button" aria-current={current === g ? 'page' : undefined} onClick={() => choose(g)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium ${current === g ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
+                {g} <span className={current === g ? 'text-black/50' : done ? 'text-emerald-300' : 'text-white/40'}>{done ? '✓' : list.length}</span>
+              </button>
+            );
+          })}
+        </nav>
+        {GROUP_HINT[current] && <p className="text-sm text-white/55 -mt-2">Sent {GROUP_HINT[current]}.</p>}
+
+        <ul className="space-y-2">
+          {shown.map((t) => (
+            <TemplateRow key={t.name} t={t} canSubmit={d.canSubmit} onChanged={(templates, note) => { setD((x) => ({ ...x, templates })); setResult(note ? { note } : null); }} />
+          ))}
+        </ul>
+      </div>
+    </Panel>
   );
 }
 
 /** One template: its status, wording (editable, same blanks) and, if not on Meta yet, a submit button. */
 function TemplateRow({ t, canSubmit, onChanged }) {
   const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
   const [text, setText] = useState(t.text);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -784,27 +821,34 @@ function TemplateRow({ t, canSubmit, onChanged }) {
     try {
       const r = await api.put(`/messaging/templates/${t.name}`, { text: value });
       setEditing(false);
-      onChanged(r.templates, r.error ? `Saved, but Meta refused the change: ${r.error}` : r.sentToMeta ? `${t.name}: new wording sent to Meta for approval.` : `${t.name}: wording saved.`);
+      const title = TEMPLATE_TITLE[t.name] || t.name;
+      onChanged(r.templates, r.error ? `Saved, but Meta refused the change: ${r.error}` : r.sentToMeta ? `${title}: new wording sent to Meta for approval.` : `${title}: wording saved.`);
     } catch (e) { setError(e); } finally { setBusy(null); }
   };
   const submitOne = async () => {
     setBusy('submit'); setError(null);
     try {
       const r = await api.post(`/messaging/templates/submit?only=${t.key}`);
-      onChanged(r.templates, r.failed.length ? `${t.name}: ${r.failed[0].error}` : `${t.name}: sent to Meta for approval.`);
+      const title = TEMPLATE_TITLE[t.name] || t.name;
+      onChanged(r.templates, r.failed.length ? `${title}: ${r.failed[0].error}` : `${title}: sent to Meta for approval.`);
     } catch (e) { setError(e); } finally { setBusy(null); }
   };
   return (
-    <li className="py-2 px-1">
-      <details>
-        <summary className="flex items-center justify-between gap-3 cursor-pointer text-sm">
-          <span className="font-mono text-xs truncate">
-            {t.name}<span className="text-white/40"> · {t.category.toLowerCase()}{t.header ? ' · with PDF' : ''}</span>
-            {t.edited && <span className="ml-2 font-sans text-amber-200/80">your wording</span>}
+    <li className="rounded-xl border border-white/10 bg-black/30">
+      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary className="flex items-start justify-between gap-3 cursor-pointer px-4 py-3 list-none">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">
+              {TEMPLATE_TITLE[t.name] || t.name}
+              {t.header && <span className="ml-2 text-xs font-normal text-white/45">with PDF</span>}
+              {t.category === 'MARKETING' && <span className="ml-2 text-xs font-normal text-white/45">marketing</span>}
+              {t.edited && <span className="ml-2 text-xs font-normal text-amber-200/80">your wording</span>}
+            </span>
+            {!open && <span className="block text-sm text-white/55 truncate">{t.text}</span>}
           </span>
           <Badge tone={tone}>{label}</Badge>
         </summary>
-        <div className="mt-2 space-y-2">
+        <div className="px-4 pb-4 space-y-2">
           <ErrorBox error={error} />
           {editing ? (
             <>
@@ -821,7 +865,8 @@ function TemplateRow({ t, canSubmit, onChanged }) {
             </>
           ) : (
             <>
-              <p className="text-sm text-white/75 whitespace-pre-line">{t.text}</p>
+              <p className="text-sm text-white/80 whitespace-pre-line">{t.text}</p>
+              <p className="text-xs text-white/35 font-mono">{t.name}</p>
               {t.reason && <p className="text-xs text-red-300">Meta's reason: {t.reason.replace(/_/g, ' ').toLowerCase()}</p>}
               {t.metaCategory && <p className="text-xs text-amber-200">Meta filed this as {t.metaCategory.toLowerCase()} (affects the price per message).</p>}
               <div className="flex flex-wrap gap-2">
