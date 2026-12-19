@@ -11,6 +11,7 @@ const KIND = {
   lower_budget: 'Lower budget',
   refresh_creative: 'New creative',
   fix_tracking: 'Fix tracking',
+  restart_ad: 'Turn back on',
 };
 const AUTOMATIC = ['pause_ad', 'raise_budget', 'lower_budget'];
 const PAGE = 10;
@@ -41,8 +42,8 @@ export default function AdsTab() {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(null);
-  const [preset, setPreset] = useState('14');
-  const [dates, setDates] = useState(() => presetRange('14'));
+  const [preset, setPreset] = useState('7');
+  const [dates, setDates] = useState(() => presetRange('7'));
   const [show, setShow] = useState('all'); // all | active | paused
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(null); // the ad shown in the drawer
@@ -158,7 +159,7 @@ export default function AdsTab() {
         </div>
       </Panel>
 
-      {open && <AdDetail adId={open.adId} name={open.adName} from={perf.from} to={perf.to} onClose={() => setOpen(null)} />}
+      {open && <AdDetail adId={open.adId} name={open.adName} from={open.from90 ? shiftDay(perf.to, -89) : perf.from} to={perf.to} onClose={() => setOpen(null)} />}
 
       <AdIdeas />
 
@@ -168,9 +169,10 @@ export default function AdsTab() {
             {recs.map((r) => (
               <li key={r.id} className="py-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
                 <div className="text-sm space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><Badge tone={r.kind === 'pause_ad' || r.kind === 'lower_budget' ? 'warn' : 'info'}>{KIND[r.kind]}</Badge><span className="font-medium">{r.targetName}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><Badge tone={r.kind === 'pause_ad' || r.kind === 'lower_budget' ? 'warn' : r.kind === 'restart_ad' ? 'ok' : 'info'}>{KIND[r.kind]}</Badge><span className="font-medium">{r.targetName}</span></div>
                   <p className="text-white/80">{r.reason}</p>
                   {r.proposal && <p className="text-white/60">Daily budget {whole(r.proposal.from)} → {whole(r.proposal.to)}</p>}
+                  {r.kind === 'restart_ad' && <p className="text-white/50 text-xs">Turn it on in Meta Ads Manager, then mark it done here. <button type="button" className="underline hover:text-white" onClick={() => setOpen({ adId: r.targetId, adName: r.targetName, from90: true })}>See the ad</button></p>}
                 </div>
                 <div className="flex gap-2">
                   {AUTOMATIC.includes(r.kind)
