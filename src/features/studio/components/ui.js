@@ -107,7 +107,7 @@ export const DataTable = ({ columns, rows, empty = 'Nothing here yet.', onRowCli
                 className={`border-b border-white/10 ${onRowClick ? 'cursor-pointer hover:bg-white/5' : ''} ${open ? 'bg-white/5' : ''}`}
               >
                 {columns.map((c) => (
-                  <td key={c.key} className={`px-2 py-2 align-top ${c.right ? 'text-right tabular-nums' : ''}`}>
+                  <td key={c.key} className={`px-2 py-2 align-middle ${c.right ? 'text-right tabular-nums' : ''}`}>
                     {c.render ? c.render(r) : r[c.key]}
                   </td>
                 ))}
