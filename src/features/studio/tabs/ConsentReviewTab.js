@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, todayIndia } from '../api';
 import ClientSearch from '../components/ClientSearch';
-import { Badge, Button, CopyField, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
 import { formatPhone, waDigits } from '../components/PhoneInput';
 import { OldConsentList } from '../components/OldConsentView';
 
@@ -93,7 +93,7 @@ function ConsentDetail({ id, role, onClose, onChanged }) {
     } catch (e) { setError(e); }
   };
 
-  if (!form) return <ErrorBox error={error} />;
+  if (!form) return <Drawer title="Form" onClose={onClose}>{error ? <ErrorBox error={error} /> : <p className="text-sm text-white/60">Loading…</p>}</Drawer>;
   const schema = form.template.schema;
   const all = { ...form.answers, ...(form.medical || {}) };
 
@@ -109,13 +109,13 @@ function ConsentDetail({ id, role, onClose, onChanged }) {
   );
 
   return (
-    <Panel title={`${form.customer.name} · ${form.template.title}`} actions={
-      <>
-        {canReview && <Button variant="secondary" onClick={() => openSignedLink(`/consents/${id}/pdf-link`).catch(setError)}>Signed PDF</Button>}
-        <Button variant="secondary" onClick={onClose}>Close</Button>
-      </>
-    }>
+    <Drawer title={`${form.customer.name} · ${form.template.title}`} onClose={onClose}>
       <div className="space-y-5">
+        {canReview && (
+          <div className="flex justify-end -mt-1">
+            <Button variant="secondary" onClick={() => openSignedLink(`/consents/${id}/pdf-link`).catch(setError)}>Signed PDF</Button>
+          </div>
+        )}
         <ErrorBox error={error} />
         {!canReview && <p className="text-sm text-white/60">Health answers are visible to artists and the owner only.</p>}
 
@@ -171,7 +171,7 @@ function ConsentDetail({ id, role, onClose, onChanged }) {
 
         {canReview && <ProcedureRecord form={form} onSaved={load} />}
       </div>
-    </Panel>
+    </Drawer>
   );
 }
 
