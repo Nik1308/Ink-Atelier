@@ -11,6 +11,7 @@ export const MESSAGE_LABEL = {
   visit_thanks: 'Thank you, invoice and aftercare', booking_confirmation: 'Booking confirmation', consent_link: 'Consent form link', appointment_reminder: 'Appointment reminder',
   appointment_reminder_soon: 'Reminder (2 hours before)', winback: 'Welcome back offer', pmu_refresh: 'PMU refresh offer',
   birthday_wish: 'Birthday wish', birthday_soon: 'Birthday (coming up)', text: 'Chat reply',
+  chat_redirect: 'Automatic reply: chat on the usual number', promotion: 'Promotion', payslip: 'Payslip',
 };
 const FILTERS = [['all', 'All'], ['problems', 'Problems'], ['waiting', 'Waiting to send']];
 const PER_PAGE = 10;

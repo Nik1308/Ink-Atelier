@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { api } from '../../studio/api';
 import { Link } from 'react-router-dom';
 import { useAdminTheme } from '../../studio/theme';
 import { FiHome, FiUsers, FiLogOut, FiMenu, FiX, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiBriefcase, FiClock, FiInbox, FiPhoneCall, FiTrendingUp, FiSearch, FiArchive, FiFileText, FiDownload, FiGift } from 'react-icons/fi';
@@ -33,6 +34,25 @@ export const NAV_GROUPS = [
   ] },
 ];
 
+/**
+ * How many Inbox chats have client messages nobody has opened. Checked every 30 seconds, and straight away when a
+ * chat is opened (the Inbox sends an "ia:inbox" event).
+ */
+function useInboxUnread(enabled) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let alive = true;
+    const check = () => api.get('/concierge/unread').then((r) => { if (alive) setCount(r?.count || 0); }).catch(() => undefined);
+    check();
+    const t = setInterval(check, 30000);
+    const now = (e) => (typeof e.detail?.count === 'number' ? setCount(e.detail.count) : check());
+    window.addEventListener('ia:inbox', now);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('ia:inbox', now); };
+  }, [enabled]);
+  return count;
+}
+
 export const labelFor = (key) => NAV_GROUPS.flatMap((g) => g.links).find((l) => l.key === key)?.label ?? '';
 
 /**
@@ -58,6 +78,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
   const slim = compact && isDesktop;
   const groups = NAV_GROUPS.map((g) => ({ ...g, links: g.links.filter((l) => !allowedTabs || allowedTabs.includes(l.key)) })).filter((g) => g.links.length);
   const choose = (key) => { onTabChange(key); if (!isDesktop) setOpen(false); };
+  const unread = useInboxUnread(!allowedTabs || allowedTabs.includes('inbox'));
 
   return (
     <>
@@ -113,8 +134,14 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
                       title={slim ? l.label : undefined}
                       className={`w-full flex items-center gap-3 ${slim ? 'justify-center px-0' : 'px-3'} py-2.5 rounded-lg text-left font-medium transition ${activeTab === l.key ? 'bg-white text-black' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
                     >
-                      <span className="text-lg">{l.icon}</span>
+                      <span className="text-lg relative">
+                        {l.icon}
+                        {slim && l.key === 'inbox' && unread > 0 && <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-neutral-950" aria-hidden="true" />}
+                      </span>
                       {!slim && <span>{l.label}</span>}
+                      {!slim && l.key === 'inbox' && unread > 0 && (
+                        <span className="ml-auto min-w-[1.4rem] h-5 px-1.5 rounded-full bg-emerald-400 text-black text-xs font-semibold flex items-center justify-center" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>
+                      )}
                     </button>
                   </li>
                 ))}
