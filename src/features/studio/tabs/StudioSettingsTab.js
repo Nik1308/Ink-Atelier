@@ -1019,7 +1019,7 @@ function TemplateRow({ t, canSubmit, onChanged, startOpen = false }) {
                 <p className="text-sm text-white/85 whitespace-pre-line">{fillExample(text, t.fields)}</p>
               </div>
               <p className="text-xs text-white/50">
-                Keep the blanks {blanks.join(', ')}: the system fills them in (name, service, date…). {text.length}/1024 characters.
+                Use any of the blanks {blanks.join(', ')} and leave out the ones you don't want (e.g. the artist); the system fills them in. {text.length}/1024 characters.
                 {t.metaId && !reviewing && ' Saving sends the new wording to Meta; the old one keeps working until it is approved.'}
               </p>
               <div className="flex flex-wrap gap-2">
