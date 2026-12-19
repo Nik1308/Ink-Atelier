@@ -38,7 +38,7 @@ export const labelFor = (key) => NAV_GROUPS.flatMap((g) => g.links).find((l) => 
  * Side drawer navigation. On large screens it is pinned open beside the page (the menu button hides it);
  * on smaller screens it slides over the page and closes after choosing, tapping outside or pressing Esc.
  */
-const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen, isDesktop, userName }) => {
+const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen, isDesktop, userName, compact = false }) => {
   const panelRef = useRef(null);
   const overlay = open && !isDesktop;
 
@@ -53,6 +53,8 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
     return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = body; };
   }, [overlay, setOpen]);
 
+  // Icons only (e.g. on Settings, which has its own menu); names show on hover. Only when pinned on a desktop.
+  const slim = compact && isDesktop;
   const groups = NAV_GROUPS.map((g) => ({ ...g, links: g.links.filter((l) => !allowedTabs || allowedTabs.includes(l.key)) })).filter((g) => g.links.length);
   const choose = (key) => { onTabChange(key); if (!isDesktop) setOpen(false); };
 
@@ -92,13 +94,13 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
         id="admin-drawer"
         ref={panelRef}
         aria-label="Admin sections"
-        className={`fixed top-16 bottom-0 left-0 z-40 w-64 bg-neutral-950/95 backdrop-blur-lg border-r border-white/10 overflow-y-auto transition-transform duration-200 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed top-16 bottom-0 left-0 z-40 ${slim ? 'w-16' : 'w-64'} bg-neutral-950/95 backdrop-blur-lg border-r border-white/10 overflow-y-auto overflow-x-hidden transition-[transform,width] duration-200 ${open ? 'translate-x-0' : '-translate-x-full'}`}
         {...(!open ? { inert: '' } : {})}
       >
         <div className="py-3 px-2 space-y-4">
           {groups.map((g) => (
             <div key={g.title}>
-              <p className="px-3 pb-1 text-[11px] uppercase tracking-wider text-white/40">{g.title}</p>
+              {slim ? <div className="mx-3 mb-1 border-t border-white/10" /> : <p className="px-3 pb-1 text-[11px] uppercase tracking-wider text-white/40">{g.title}</p>}
               <ul className="space-y-0.5">
                 {g.links.map((l) => (
                   <li key={l.key}>
@@ -106,18 +108,20 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
                       type="button"
                       onClick={() => choose(l.key)}
                       aria-current={activeTab === l.key ? 'page' : undefined}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left font-medium transition ${activeTab === l.key ? 'bg-white text-black' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+                      aria-label={slim ? l.label : undefined}
+                      title={slim ? l.label : undefined}
+                      className={`w-full flex items-center gap-3 ${slim ? 'justify-center px-0' : 'px-3'} py-2.5 rounded-lg text-left font-medium transition ${activeTab === l.key ? 'bg-white text-black' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
                     >
                       <span className="text-lg">{l.icon}</span>
-                      <span>{l.label}</span>
+                      {!slim && <span>{l.label}</span>}
                     </button>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
-          <ThemeSwitch />
-          {userName && <p className="px-3 pt-2 border-t border-white/10 text-xs text-white/40">Signed in as {userName}</p>}
+          {!slim && <ThemeSwitch />}
+          {!slim && userName && <p className="px-3 pt-2 border-t border-white/10 text-xs text-white/40">Signed in as {userName}</p>}
         </div>
       </nav>
     </>

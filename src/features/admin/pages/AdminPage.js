@@ -118,8 +118,8 @@ const AdminPage = () => {
       />
       <div data-admin-theme={theme.effective} className={`min-h-screen pb-10 ${theme.effective === 'dark' ? 'bg-gradient-to-br from-black via-gray-900 to-white' : ''}`}>
         <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} userName={userData?.name}
-          open={drawer.open} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} />
-        <div className={`transition-[padding] duration-200 ${drawer.isDesktop && drawer.open ? 'pl-64' : ''}`}>
+          open={drawer.open} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} compact={activeTab === 'settings'} />
+        <div className={`transition-[padding] duration-200 ${drawer.isDesktop && drawer.open ? (activeTab === 'settings' ? 'pl-16' : 'pl-64') : ''}`}>
         <div className="pt-20 max-w-7xl mx-auto px-2 sm:px-6">
           {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <><MorningSummary /><BusinessOverview /></>}
           {activeTab === 'clients' && allowedTabs.includes('clients') && <ClientsTab role={userData?.role} />}
