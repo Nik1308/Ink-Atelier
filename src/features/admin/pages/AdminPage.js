@@ -25,7 +25,7 @@ import '../../studio/theme-light.css';
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
   admin: ['dashboard', 'inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'accountant', 'staff', 'ads', 'search', 'old-records', 'settings'],
-  manager: ['inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'old-records'],
+  manager: ['inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'staff', 'old-records'],
   front_desk: ['inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory'],
   artist: ['appointments', 'consent-forms', 'inventory'],
 };
@@ -134,7 +134,7 @@ const AdminPage = () => {
           {activeTab === 'ads' && allowedTabs.includes('ads') && <AdsTab />}
           {activeTab === 'search' && allowedTabs.includes('search') && <SearchTab />}
           {activeTab === 'consent-forms' && allowedTabs.includes('consent-forms') && <ConsentReviewTab role={userData?.role} />}
-          {activeTab === 'staff' && allowedTabs.includes('staff') && <StaffTab />}
+          {activeTab === 'staff' && allowedTabs.includes('staff') && <StaffTab role={userData?.role} />}
           {activeTab === 'settings' && allowedTabs.includes('settings') && <StudioSettingsTab />}
         </div>
         </div>

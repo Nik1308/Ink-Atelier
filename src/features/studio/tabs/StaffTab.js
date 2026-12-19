@@ -24,7 +24,51 @@ function RolePicker({ value, onChange }) {
 const RUN_TONE = { draft: 'warn', approved: 'info', paid: 'ok' };
 
 /** Owner-only: people, pay, leave, advances, documents and monthly payroll. */
-export default function StaffTab() {
+/** Managers record leave only: the team's names and roles, and each person's Leave tab. Pay stays owner-only. */
+function ManagerLeave() {
+  const [team, setTeam] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.get('/staff/team').then(setTeam).catch(setError); }, []);
+  return (
+    <div className="space-y-6">
+      <Panel title="Team leave">
+        <ErrorBox error={error} />
+        <DataTable rows={team} empty="No one added yet." onRowClick={(r) => setSelected(r.id)} columns={[
+          { key: 'name', label: 'Name', render: (r) => <>{r.name}{r.status === 'notice' && <span className="ml-2"><Badge tone="warn">notice</Badge></span>}</> },
+          { key: 'role', label: 'Roles', render: (r) => roleNames(r) },
+        ]} />
+        <p className="text-xs text-white/50 mt-2">Click a person to record or cancel their leave.</p>
+      </Panel>
+      {selected && <LeaveOnly id={selected} onClose={() => setSelected(null)} />}
+    </div>
+  );
+}
+
+function LeaveOnly({ id, onClose }) {
+  const [p, setP] = useState(null);
+  const [policies, setPolicies] = useState([]);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const load = useCallback(() => api.get(`/staff/employees/${id}/leave`).then((x) => setP({ ...x, id })).catch(setError), [id]);
+  useEffect(() => { load(); api.get('/staff/leave-policies').then(setPolicies).catch(() => {}); }, [load]);
+  return (
+    <Drawer title={p ? `${p.name} · Leave` : 'Loading…'} onClose={onClose}>
+      <div className="space-y-4">
+        <ErrorBox error={error} />
+        {notice && <Notice>{notice}</Notice>}
+        {p && <Leave p={p} policies={policies} onSaved={(w) => { setNotice(w || 'Leave recorded.'); setError(null); load(); }} onError={setError} />}
+      </div>
+    </Drawer>
+  );
+}
+
+export default function StaffTab({ role }) {
+  if (role === 'manager') return <ManagerLeave />;
+  return <OwnerStaff />;
+}
+
+function OwnerStaff() {
   const [people, setPeople] = useState([]);
   const [selected, setSelected] = useState(null);
   const [adding, setAdding] = useState(false);
