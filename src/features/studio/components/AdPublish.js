@@ -228,7 +228,7 @@ export default function AdPublish({ draft, onDone, setError }) {
     setBusy('publish'); setError(null);
     const whatsappNumber = plan.goal !== 'whatsapp' || waChoice === 'page' ? null : waChoice === 'usual' ? ctx.usualWhatsApp : plan.whatsappNumber;
     const body = mode === 'new'
-      ? { mode, active, plan: { ...plan, whatsappNumber }, names, greeting: greeting.on && plan.goal === 'whatsapp' && !fromIg ? { text: greeting.text, questions: greeting.questions.filter((q) => q.trim()) } : null }
+      ? { mode, active, plan: { ...plan, whatsappNumber }, names, greeting: greeting.on && plan.goal === 'whatsapp' ? { text: greeting.text, questions: greeting.questions.filter((q) => q.trim()) } : null }
       : { mode, adsetId, active, button };
     try { onDone(await api.post(`/ads/drafts/${draft.id}/publish`, body)); } catch (e) { setError(e); } finally { setBusy(null); }
   };
@@ -375,19 +375,22 @@ export default function AdPublish({ draft, onDone, setError }) {
                 <Select className="!w-64" value={plan.whatsappButton || 'WHATSAPP_MESSAGE'} onChange={(e) => set({ whatsappButton: e.target.value })}>{WA_BUTTONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
               </Label>
             )}
-            {plan.goal === 'whatsapp' && !fromIg && (
+            {plan.goal === 'whatsapp' ? (
               <div className="space-y-2">
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={greeting.on} onChange={(e) => setGreeting({ ...greeting, on: e.target.checked })} /> WhatsApp greeting and quick questions</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={greeting.on} onChange={(e) => setGreeting({ ...greeting, on: e.target.checked })} /> Greeting message, sent automatically when someone taps the button</label>
                 {greeting.on && (
                   <div className="space-y-2 pl-6">
-                    <Textarea rows={2} maxLength={300} value={greeting.text} onChange={(e) => setGreeting({ ...greeting, text: e.target.value })} aria-label="Greeting" />
+                    <Textarea rows={3} maxLength={300} value={greeting.text} onChange={(e) => setGreeting({ ...greeting, text: e.target.value })} aria-label="Greeting" />
+                    <p className="text-xs text-white/40 text-right">{greeting.text.length}/300</p>
                     <div className="grid sm:grid-cols-2 gap-2">
                       {greeting.questions.map((q, i) => <Input key={i} maxLength={80} value={q} placeholder={`Quick question ${i + 1}`} onChange={(e) => setGreeting({ ...greeting, questions: greeting.questions.map((x, j) => (j === i ? e.target.value : x)) })} />)}
                     </div>
-                    <p className="text-xs text-white/50">Shown in WhatsApp when someone taps the ad; tapping a question sends it to you.</p>
+                    <p className="text-xs text-white/50">Shown in WhatsApp as soon as someone taps the ad, before they type. Quick questions (optional, up to 4) appear as buttons; tapping one sends it to you.</p>
                   </div>
                 )}
               </div>
+            ) : (
+              <p className="text-xs text-white/50">A WhatsApp greeting message can be added when the goal is <b>WhatsApp chats</b>.</p>
             )}
           </Section>
 
