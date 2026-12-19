@@ -532,11 +532,16 @@ function Row({ label, hint, children }) {
   );
 }
 
-/** A small number box with its unit, e.g. [ 7 ] days or ₹ [ 2000 ]. */
-function Num({ value, onChange, before, after, step = 'any', min = 0, max, width = '!w-24', ...rest }) {
+/**
+ * A small number box with its unit, e.g. [ 7 ] days or ₹ [ 2000 ]. The unit spaces and the box have fixed widths,
+ * so boxes line up in one column down a card whatever the unit.
+ */
+function Num({ value, onChange, before, after, step = 'any', min = 0, max, width, ...rest }) {
   return (
     <span className="flex items-center gap-1.5 text-sm text-white/70">
-      {before}<Input className={`${width} !py-1.5 text-right`} type="number" min={min} max={max} step={step} value={value} onChange={onChange} {...rest} />{after}
+      <span className="w-4 text-right">{before}</span>
+      <Input className="!w-28 !py-1.5 text-right" type="number" min={min} max={max} step={step} value={value} onChange={onChange} {...rest} />
+      <span className="w-20">{after}</span>
     </span>
   );
 }
