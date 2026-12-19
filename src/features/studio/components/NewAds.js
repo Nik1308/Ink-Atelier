@@ -279,8 +279,13 @@ function Builder({ id, onClose, onChanged }) {
   const load = useCallback(() => api.get(`/ads/drafts/${id}`).then((x) => { setD(x); setForm({ name: x.name, service: x.service, goal: x.goal || '', primaryText: x.primaryText, headline: x.headline }); return x; }).catch(setError), [id]);
   useEffect(() => {
     // A reel from Instagram arrives with its cover only; take frames across the video for the review.
-    load().then((x) => {
-      if (x && x.source === 'instagram' && x.mediaType === 'video' && x.mediaUrl && (x.frames || []).length <= 1 && x.status !== 'published') {
+    load().then(async (x) => {
+      // An older Instagram draft with nothing saved: fetch the post's picture, video or cover now.
+      if (x && x.source === 'instagram' && !x.mediaKey && x.status !== 'published') {
+        setBusy('frames');
+        try { x = await api.post(`/ads/drafts/${x.id}/instagram-media`); setD(x); } catch (e) { setError(e); } finally { setBusy(null); }
+      }
+      if (x && x.source === 'instagram' && x.mediaType === 'video' && !x.coverOnly && x.mediaUrl && (x.frames || []).length <= 1 && x.status !== 'published') {
         setBusy('frames');
         framesFromUrl(x.id, x.mediaUrl).then((r) => setD(r)).catch(() => setNotice('Couldn\'t take frames from the reel here, so the review will look at its cover only.')).finally(() => setBusy(null));
       }
@@ -320,11 +325,12 @@ function Builder({ id, onClose, onChanged }) {
           </div>
           <Label label="What should it do?" hint="e.g. weekday brow bookings, first-time ear piercings, the Diwali offer"><Input value={form.goal} disabled={published} maxLength={500} onChange={(e) => setForm({ ...form, goal: e.target.value })} /></Label>
           <div className="flex flex-wrap items-start gap-4">
-            {d.mediaUrl && (d.mediaType === 'video'
+            {d.mediaUrl && (d.mediaType === 'video' && !d.coverOnly
               ? <video src={d.mediaUrl} controls playsInline className="w-48 rounded-lg border border-white/10 bg-black" />
               : <img src={d.mediaUrl} alt="The ad" className="w-48 rounded-lg border border-white/10" />)}
             <div className="text-sm space-y-2">
-              {d.mediaType && <p className="text-white/60">{d.mediaType === 'video' ? `Video, ${Number(d.durationSec || 0).toFixed(1)} s` : 'Picture'}{d.mediaWidth ? `, ${d.mediaWidth}×${d.mediaHeight}` : ''}</p>}
+              {d.mediaType && !d.coverOnly && <p className="text-white/60">{d.mediaType === 'video' ? `Video${d.durationSec ? `, ${Number(d.durationSec).toFixed(1)} s` : ''}` : 'Picture'}{d.mediaWidth ? `, ${d.mediaWidth}×${d.mediaHeight}` : ''}</p>}
+              {d.coverOnly && <p className="text-white/60 max-w-xs">Reel. Instagram doesn't share the video of reels with licensed music, so only its cover is shown and reviewed here. The ad still runs the full reel.</p>}
               {busy === 'frames' && <p className="text-white/60">Taking frames from the reel…</p>}
               {!published && !fromIg && (
                 <label className="inline-block px-4 py-2 rounded-lg text-sm font-semibold bg-white/10 border border-white/20 hover:bg-white/20 cursor-pointer">
