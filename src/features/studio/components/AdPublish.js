@@ -9,6 +9,17 @@ const BUTTONS = [['BOOK_NOW', 'Book now'], ['LEARN_MORE', 'Learn more'], ['CONTA
 const WA_BUTTONS = [['WHATSAPP_MESSAGE', 'Send WhatsApp message'], ['BOOK_NOW', 'Book now'], ['LEARN_MORE', 'Learn more'], ['GET_QUOTE', 'Get quote'], ['CONTACT_US', 'Contact us'], ['GET_OFFER', 'Get offer'], ['SHOP_NOW', 'Shop now'], ['ORDER_NOW', 'Order now'], ['SIGN_UP', 'Sign up'], ['APPLY_NOW', 'Apply now'], ['SUBSCRIBE', 'Subscribe']];
 const PREVIEW_FORMATS = [['INSTAGRAM_STANDARD', 'Instagram feed'], ['INSTAGRAM_STORY', 'Story'], ['INSTAGRAM_REELS', 'Reels'], ['MOBILE_FEED_STANDARD', 'Facebook feed']];
 
+/** The greeting and replies used on the last published ad, to start the next one from (this browser only). */
+const GREETING_KEY = 'ia.adGreeting';
+function lastGreeting() {
+  try {
+    const g = JSON.parse(localStorage.getItem(GREETING_KEY) || 'null');
+    if (!g || typeof g.text !== 'string' || !Array.isArray(g.questions)) return null;
+    const four = (a) => [0, 1, 2, 3].map((i) => (typeof a?.[i] === 'string' ? a[i] : ''));
+    return { on: true, text: g.text, questions: four(g.questions), answers: four(g.answers) };
+  } catch { return null; }
+}
+
 const fmtSize = (n) => (n == null ? '' : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M people` : n >= 1e3 ? `${Math.round(n / 1e3)}K people` : `${n} people`);
 
 /**
@@ -187,7 +198,7 @@ export default function AdPublish({ draft, onDone, setError }) {
   const [button, setButton] = useState('WHATSAPP_MESSAGE');
   const [names, setNames] = useState({ campaign: draft.name, adset: '', ad: draft.name });
   const [waChoice, setWaChoice] = useState('page');
-  const [greeting, setGreeting] = useState({ on: false, text: 'Hi! Thanks for messaging Ink Atelier. How can we help?', questions: ['What are your prices?', 'Can I book a slot?', '', ''] });
+  const [greeting, setGreeting] = useState(() => lastGreeting() ?? { on: false, text: 'Hi! Thanks for messaging Ink Atelier. How can we help?', questions: ['What are your prices?', 'Can I book a slot?', '', ''], answers: ['', '', '', ''] });
   const [presetName, setPresetName] = useState('');
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(null);
@@ -228,9 +239,13 @@ export default function AdPublish({ draft, onDone, setError }) {
     setBusy('publish'); setError(null);
     const whatsappNumber = plan.goal !== 'whatsapp' || waChoice === 'page' ? null : waChoice === 'usual' ? ctx.usualWhatsApp : plan.whatsappNumber;
     const body = mode === 'new'
-      ? { mode, active, plan: { ...plan, whatsappNumber }, names, greeting: greeting.on && plan.goal === 'whatsapp' ? { text: greeting.text, questions: greeting.questions.filter((q) => q.trim()) } : null }
+      ? { mode, active, plan: { ...plan, whatsappNumber }, names, greeting: greeting.on && plan.goal === 'whatsapp' ? { text: greeting.text, questions: greeting.questions, answers: greeting.answers } : null }
       : { mode, adsetId, active, button };
-    try { onDone(await api.post(`/ads/drafts/${draft.id}/publish`, body)); } catch (e) { setError(e); } finally { setBusy(null); }
+    try {
+      const res = await api.post(`/ads/drafts/${draft.id}/publish`, body);
+      if (body.greeting) { try { localStorage.setItem(GREETING_KEY, JSON.stringify(greeting)); } catch { /* not kept; fine */ } }
+      onDone(res);
+    } catch (e) { setError(e); } finally { setBusy(null); }
   };
 
   return (
@@ -382,10 +397,18 @@ export default function AdPublish({ draft, onDone, setError }) {
                   <div className="space-y-2 pl-6">
                     <Textarea rows={3} maxLength={300} value={greeting.text} onChange={(e) => setGreeting({ ...greeting, text: e.target.value })} aria-label="Greeting" />
                     <p className="text-xs text-white/40 text-right">{greeting.text.length}/300</p>
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {greeting.questions.map((q, i) => <Input key={i} maxLength={80} value={q} placeholder={`Quick question ${i + 1}`} onChange={(e) => setGreeting({ ...greeting, questions: greeting.questions.map((x, j) => (j === i ? e.target.value : x)) })} />)}
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {greeting.questions.map((q, i) => (
+                        <div key={i} className="space-y-1.5 rounded-lg border border-white/10 p-2">
+                          <Input maxLength={80} value={q} placeholder={`Quick question ${i + 1}`} aria-label={`Quick question ${i + 1}`}
+                            onChange={(e) => setGreeting({ ...greeting, questions: greeting.questions.map((x, j) => (j === i ? e.target.value : x)) })} />
+                          <Textarea rows={2} maxLength={500} value={greeting.answers[i]} disabled={!q.trim()} aria-label={`Automatic reply to quick question ${i + 1}`}
+                            placeholder={q.trim() ? 'Automatic reply (optional)' : 'Type a question first'}
+                            onChange={(e) => setGreeting({ ...greeting, answers: greeting.answers.map((x, j) => (j === i ? e.target.value : x)) })} />
+                        </div>
+                      ))}
                     </div>
-                    <p className="text-xs text-white/50">Shown in WhatsApp as soon as someone taps the ad, before they type. Quick questions (optional, up to 4) appear as buttons; tapping one sends it to you.</p>
+                    <p className="text-xs text-white/50">Shown in WhatsApp as soon as someone taps the ad, before they type. Quick questions (optional, up to 4) appear as buttons; tapping one sends it to you, and its automatic reply (if written) is sent back straight away. Leave a reply empty to answer it yourself.</p>
                   </div>
                 )}
               </div>
