@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api } from '../api';
-import { Badge, Button, ErrorBox, Input, Label, Notice, Panel, Stat, Textarea } from '../components/ui';
+import { api, refreshCounts } from '../api';
+import { Badge, Button, Check, ErrorBox, Input, Label, Notice, Panel, SectionTabs, Stat, Textarea } from '../components/ui';
 
 const n = (v) => Math.round(v || 0).toLocaleString('en-IN');
 const PRI = { high: ['danger', 'Fix first'], medium: ['warn', 'Worth doing'], low: ['neutral', 'When you can'] };
@@ -24,11 +24,12 @@ export default function SearchTab() {
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
   const [conn, setConn] = useState(null);
+  const [section, setSection] = useState('fix');
 
   const load = useCallback(async () => {
     try {
       const [ov, st, c] = await Promise.all([api.get('/search/overview'), api.get('/search/settings'), api.get('/search/google')]);
-      setO(ov); setS(st); setConn(c);
+      setO(ov); setS(st); setConn(c); refreshCounts();
     } catch (e) { setError(e); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -63,10 +64,9 @@ export default function SearchTab() {
   const g = o.google;
   const ai = o.ai;
   const pages = o.health ? o.health.results.length : 0;
-  return (
-    <div className="space-y-6">
-      {conn && (
-        <div className="rounded-xl border border-white/15 bg-black/40 p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+  const fixFirst = o.recommendations.filter((r) => r.priority === 'high').length;
+  const connection = conn && (
+        <div className="rounded-2xl border border-white/15 bg-black/55 backdrop-blur-lg p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-white">
           {conn.mode === 'none' ? (
             <span><strong>Google Search Console isn't connected</strong>, so the Google numbers below are sample data. The website check and AI answers are real.</span>
           ) : (
@@ -79,11 +79,17 @@ export default function SearchTab() {
               : <span className="text-white/50">Add the Google sign-in keys to the server first (go-live checklist)</span>)}
           </span>
         </div>
-      )}
+  );
+  return (
+    <div className="space-y-4">
+      <SectionTabs label="Search sections" value={section} onChange={setSection} items={[
+        ['fix', 'What to fix', fixFirst], ['google', 'Google'], ['ai', 'AI assistants'],
+        ...(o.health ? [['website', 'Website check']] : []), ...(s ? [['settings', 'Settings']] : []),
+      ]} />
       <ErrorBox error={error} />
       {notice && <Notice>{notice}</Notice>}
 
-      <Panel title="What to fix" actions={<Button variant="secondary" busy={busy === 'run'} onClick={() => act('run', () => api.post('/search/run'), 'Google data and website checked.')}>Check now</Button>}>
+      {section === 'fix' && <Panel title="What to fix" actions={<Button variant="secondary" busy={busy === 'run'} onClick={() => act('run', () => api.post('/search/run'), 'Google data and website checked.')}>Check now</Button>}>
         {o.recommendations.length === 0 ? <p className="text-sm text-white/60">Nothing to fix right now.</p> : (
           <ul className="divide-y divide-white/10">
             {o.recommendations.map((r) => (
@@ -94,9 +100,10 @@ export default function SearchTab() {
             ))}
           </ul>
         )}
-      </Panel>
+      </Panel>}
 
-      <Panel title={`Google: last 4 weeks (to ${g.to})`}>
+      {section === 'google' && connection}
+      {section === 'google' && <Panel title={`Google: last 4 weeks (to ${g.to})`}>
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Stat label="Clicks to the website" value={n(g.totals.clicks)} />
@@ -124,9 +131,9 @@ export default function SearchTab() {
             <p className="text-xs text-white/50 mt-1">Position 1 is the top result; 1-10 is Google's first page.</p>
           </div>
         </div>
-      </Panel>
+      </Panel>}
 
-      <Panel title="What AI assistants say" actions={<Button variant="secondary" busy={busy === 'ai'} onClick={() => act('ai', () => api.post('/search/ai-check'), 'AI answers checked.')}>{busy === 'ai' ? 'Asking (about a minute)…' : 'Ask now'}</Button>}>
+      {section === 'ai' && <Panel title="What AI assistants say" actions={<Button variant="secondary" busy={busy === 'ai'} onClick={() => act('ai', () => api.post('/search/ai-check'), 'AI answers checked.')}>{busy === 'ai' ? 'Asking (about a minute)…' : 'Ask now'}</Button>}>
         <div className="space-y-3">
           <p className="text-sm text-white/60">
             Each week Claude, with web search, is asked the questions people in Bengaluru ask. It shows whether Ink Atelier is named, who else is, and which websites the answer relied on (being listed on those helps).
@@ -151,9 +158,9 @@ export default function SearchTab() {
             </details>
           ))}
         </div>
-      </Panel>
+      </Panel>}
 
-      {o.health && (
+      {section === 'website' && o.health && (
         <Panel title={`Website check: ${pages} pages, ${o.health.issues} issue${o.health.issues === 1 ? '' : 's'}`}>
           <ul className="text-sm space-y-2">
             {Object.entries(o.health.results.reduce((m, r) => { r.issues.forEach((i) => { (m[i] = m[i] || []).push(path(r.url)); }); return m; }, {})).map(([issue, list]) => (
@@ -167,7 +174,8 @@ export default function SearchTab() {
         </Panel>
       )}
 
-      {s && (
+      {section === 'settings' && connection}
+      {section === 'settings' && s && (
         <Panel title="Search settings">
           <form onSubmit={save} className="space-y-3">
             <Label label="Website to check"><Input value={s.websiteUrl || ''} onChange={(e) => setS({ ...s, websiteUrl: e.target.value })} /></Label>
@@ -175,7 +183,7 @@ export default function SearchTab() {
               <Label label="Google searches to track (one per line)"><Textarea rows={8} value={s.queriesText ?? s.queries.join('\n')} onChange={(e) => setS({ ...s, queriesText: e.target.value })} /></Label>
               <Label label="Questions to ask AI assistants (one per line)"><Textarea rows={8} value={s.questionsText ?? s.aiQuestions.join('\n')} onChange={(e) => setS({ ...s, questionsText: e.target.value })} /></Label>
             </div>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.aiCheck} onChange={(e) => setS({ ...s, aiCheck: e.target.checked })} /> Ask AI assistants every week (about $0.20 a week)</label>
+            <Check checked={s.aiCheck} onChange={(v) => setS({ ...s, aiCheck: v })} label="Ask AI assistants every week" hint="About $0.20 a week" />
             <Button type="submit" busy={busy === 'save'}>Save</Button>
           </form>
         </Panel>
