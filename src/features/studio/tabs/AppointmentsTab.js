@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, day, openSignedLink, rupees, todayIndia, uploadFile } from '../api';
-import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
+import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
 import PhoneInput, { formatPhone, waDigits } from '../components/PhoneInput';
 
 const STATUS = {
@@ -170,6 +170,7 @@ function SlotPicker({ serviceId, employeeId, duration, onPick, selected }) {
   const [date, setDate] = useState(todayIndia());
   const [free, setFree] = useState(null);
   const [error, setError] = useState(null);
+  const [who, setWho] = useState(null);
   const minutes = Number(duration) >= 5 && Number(duration) <= 720 ? Math.round(Number(duration)) : null;
   useEffect(() => {
     if (!serviceId) { setFree(null); return; }
@@ -177,35 +178,40 @@ function SlotPicker({ serviceId, employeeId, duration, onPick, selected }) {
     if (duration !== undefined && !minutes) return;
     api.get(`/booking/availability?serviceId=${serviceId}&date=${date}${employeeId ? `&employeeId=${employeeId}` : ''}${minutes ? `&duration=${minutes}` : ''}`).then(setFree).catch(setError);
   }, [serviceId, date, employeeId, duration, minutes]);
-  const [who, setWho] = useState(null);
   const shown = free?.find((f) => f.employee.id === who) ?? free?.[0];
+  const today = todayIndia();
   return (
     <div className="space-y-3">
       <ErrorBox error={error} />
-      <div className="flex flex-wrap gap-2 items-end">
-        <Label label="Day"><Input type="date" min={todayIndia()} value={date} onChange={(e) => setDate(e.target.value)} /></Label>
-        <Button variant="secondary" onClick={() => setDate(shiftDate(date, 1))}>Next day</Button>
+      <div className="flex flex-wrap gap-3 items-end">
+        <Label label="Date">
+          <div className="flex items-center gap-1">
+            <Button variant="secondary" disabled={date <= today} onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">‹</Button>
+            <Input type="date" className="!w-44" min={today} value={date} onChange={(e) => setDate(e.target.value)} />
+            <Button variant="secondary" onClick={() => setDate(shiftDate(date, 1))} aria-label="Next day">›</Button>
+          </div>
+        </Label>
+        {free && free.length > 0 && (
+          <Label label="Artist">
+            <Select className="!w-56" value={shown?.employee.id ?? ''} onChange={(e) => setWho(Number(e.target.value))}>
+              {free.map((f) => <option key={f.employee.id} value={f.employee.id}>{f.employee.name} ({f.slots.length} free)</option>)}
+            </Select>
+          </Label>
+        )}
       </div>
       {!free && !error && <p className="text-sm text-white/50">Finding free times…</p>}
       {free && free.length === 0 && <p className="text-sm text-white/60">No free times on {day(date)}. Try another day, or check working hours in Staff.</p>}
-      {free && free.length > 1 && (
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Who">
-          {free.map((f) => (
-            <button key={f.employee.id} type="button" role="tab" aria-selected={shown?.employee.id === f.employee.id} onClick={() => setWho(f.employee.id)}
-              className={`px-3 py-1.5 rounded-lg text-sm border ${shown?.employee.id === f.employee.id ? 'bg-white text-black border-white' : 'border-white/20 hover:bg-white/10'}`}>
-              {f.employee.name} <span className={shown?.employee.id === f.employee.id ? 'text-black/50' : 'text-white/40'}>· {f.slots.length}</span>
-            </button>
-          ))}
-        </div>
-      )}
       {shown && (
-        <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-1.5">
-          {shown.slots.map((s) => (
-            <button key={s} type="button" onClick={() => onPick({ employeeId: shown.employee.id, startsAt: s, employeeName: shown.employee.name })}
-              className={`py-1.5 rounded-lg text-sm border tabular-nums ${selected?.startsAt === s && selected?.employeeId === shown.employee.id ? 'bg-white text-black border-white' : 'border-white/15 hover:bg-white/10'}`}>
-              {time(s)}
-            </button>
-          ))}
+        <div className="grid grid-cols-4 sm:grid-cols-6 xl:grid-cols-8 gap-1.5">
+          {shown.slots.map((t) => {
+            const on = selected?.startsAt === t && selected?.employeeId === shown.employee.id;
+            return (
+              <button key={t} type="button" aria-pressed={on} onClick={() => onPick({ employeeId: shown.employee.id, startsAt: t, employeeName: shown.employee.name })}
+                className={`py-1.5 rounded-md text-sm tabular-nums border transition-colors ${on ? 'bg-white text-black border-white' : 'border-white/10 bg-white/[0.03] hover:bg-white/10'}`}>
+                {time(t)}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -229,6 +235,7 @@ function NewBooking({ onBooked, onShowDay }) {
   const [design, setDesign] = useState(null);
   const [styles, setStyles] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   useEffect(() => {
@@ -260,7 +267,7 @@ function NewBooking({ onBooked, onShowDay }) {
       if (isTattoo && design) {
         try { await uploadFile(`/booking/appointments/${b.id}/design`, design); } catch (e) { designNote = ` The design picture didn't upload (${e.message}); add it from the appointment's Details.`; }
       }
-      setDone(`Booked ${service?.name} with ${slot.employeeName} at ${time(slot.startsAt)}, ${day(new Date(slot.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}.${advanceAmount ? ` Advance ${rupees(advanceAmount)} recorded.` : ''} The client gets a WhatsApp confirmation and consent form link.${b.advanceRequired && !advanceAmount ? ' This client has missed appointments before: take an advance.' : ''}${designNote}`);
+      setDone(`Booked ${service?.name} with ${slot.employeeName} at ${time(slot.startsAt)}, ${day(new Date(slot.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}.${advanceAmount ? ` Advance ${rupees(advanceAmount)} recorded.` : ''} They get a WhatsApp confirmation; send the consent form from Forms when they arrive.${b.advanceRequired && !advanceAmount ? ' This client has missed appointments before: take an advance.' : ''}${designNote}`);
       setSlot(null); setNotes(''); setCustomerId(''); setSearch(''); setNewClient({ name: '', phone: '' });
       setTotal(''); setAdvance(EMPTY_ADVANCE()); setStyle(''); setOtherStyle(''); setDesign(null);
       onBooked(b);
@@ -268,23 +275,27 @@ function NewBooking({ onBooked, onShowDay }) {
   };
 
   const clientReady = customerId || (newClient.name && newClient.phone);
+  const clientName = customerId ? search.split(' · ')[0] : newClient.name;
+  const missing = !clientReady ? 'Choose or add the client' : !serviceId ? 'Choose the service' : !slot ? 'Pick a time' : null;
   return (
     <Panel title="New appointment">
-      <div className="space-y-5">
-        <ErrorBox error={error} />
-        {done && <Notice>{done} <button type="button" className="underline" onClick={onShowDay}>See the day</button></Notice>}
-        {services.length === 0 && <p className="text-sm text-white/60">No active services yet. Add services in Settings → Services and prices.</p>}
+      <div className="grid lg:grid-cols-[1fr_300px] gap-6 items-start">
+        <div className="space-y-5 min-w-0">
+          <ErrorBox error={error} />
+          {done && <Notice>{done} <button type="button" className="underline" onClick={onShowDay}>See the day</button></Notice>}
+          {services.length === 0 && <p className="text-sm text-white/60">No active services yet. Add services in Settings → Services you bill.</p>}
 
-        <Step n="1" title="Client">
           {customerId ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2 md:max-w-md">
-              <span className="truncate">{search}</span>
-              <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { setCustomerId(''); setSearch(''); }}>Change</button>
-            </div>
+            <Label label="Client">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2">
+                <span className="truncate">{search}</span>
+                <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { setCustomerId(''); setSearch(''); }}>Change</button>
+              </div>
+            </Label>
           ) : (
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="grid sm:grid-cols-2 gap-3">
               <div className="relative">
-                <Label label="Existing client">
+                <Label label="Client">
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" autoComplete="off" name="client-search-nofill" />
                 </Label>
                 {matches.length > 0 && (
@@ -293,70 +304,76 @@ function NewBooking({ onBooked, onShowDay }) {
                   </ul>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Label label="or a new client"><Input value={newClient.name} placeholder="Name" onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
+              <div className="grid grid-cols-[1fr_1.3fr] gap-2">
+                <Label label="Or new client"><Input value={newClient.name} placeholder="Name" onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
                 <Label label="Mobile"><PhoneInput value={newClient.phone} onChange={(v) => setNewClient({ ...newClient, phone: v })} /></Label>
               </div>
             </div>
           )}
-        </Step>
 
-        <Step n="2" title="Service">
-          <div className="grid md:grid-cols-[1fr_auto] gap-4 items-end">
-            <ServicePicker services={services} value={service}
-              onChange={(sv) => { setServiceId(sv ? String(sv.id) : ''); setSlot(null); setTotal(''); setDuration(sv ? String(sv.durationMinutes || 60) : ''); }} />
-            {serviceId && (
-              <Label label="Length (min)" hint={service?.durationMinutes ? undefined : 'No set length'}>
-                <Input className="!w-28" type="number" min="5" max="720" step="5" value={duration} onChange={(e) => { setDuration(e.target.value); setSlot(null); }} />
-              </Label>
-            )}
+          <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
+            <Label label="Service">
+              <ServicePicker services={services} value={service}
+                onChange={(sv) => { setServiceId(sv ? String(sv.id) : ''); setSlot(null); setTotal(''); setDuration(sv ? String(sv.durationMinutes || 60) : ''); }} />
+            </Label>
+            <Label label="Minutes">
+              <Input className="!w-24" type="number" min="5" max="720" step="5" value={duration} disabled={!serviceId} onChange={(e) => { setDuration(e.target.value); setSlot(null); }} />
+            </Label>
           </div>
-        </Step>
 
-        {serviceId && (
-          <Step n="3" title="Time">
-            <SlotPicker serviceId={serviceId} duration={duration} onPick={setSlot} selected={slot} />
-          </Step>
-        )}
+          {serviceId && <SlotPicker serviceId={serviceId} duration={duration} onPick={setSlot} selected={slot} />}
 
-        {serviceId && (
-          <Step n="4" title="Details" hint="All optional">
-            <div className={`grid gap-4 ${isTattoo ? 'md:grid-cols-2' : 'md:grid-cols-2'}`}>
-              <div className="space-y-3">
-                <Label label="Total for this service ₹" hint={service ? `List price ${rupees(service.price)}` : undefined}>
-                  <Input type="number" min="0" value={total} onChange={(e) => setTotal(e.target.value)} placeholder={service ? String(Number(service.price)) : ''} />
-                </Label>
-                <AdvanceFields value={advance} onChange={setAdvance} />
-                {advanceAmount > 0 && totalAmount != null && !overTotal && <p className="text-sm text-white/70">To pay at the studio: <b>{rupees(totalAmount - advanceAmount)}</b></p>}
-                {overTotal && <p className="text-sm text-amber-200">The advance is more than the total.</p>}
-              </div>
-              <div className="space-y-3">
-                {isTattoo && (
-                  <>
-                    <Label label="Tattoo style">
-                      <Select value={style} onChange={(e) => setStyle(e.target.value)}>
-                        <option value="">Choose…</option>
-                        {styles.map((x) => <option key={x} value={x}>{x}</option>)}
-                      </Select>
+          {serviceId && (
+            <div className="border-t border-white/10 pt-4">
+              <button type="button" className="text-sm text-white/70 hover:text-white flex items-center gap-2" onClick={() => setMore(!more)} aria-expanded={more}>
+                <span className={`transition-transform ${more ? 'rotate-90' : ''}`}>›</span>
+                Price, advance{isTattoo ? ', design' : ''} and notes <span className="text-white/40">(optional)</span>
+              </button>
+              {more && (
+                <div className="grid sm:grid-cols-2 gap-4 mt-3">
+                  <div className="space-y-3">
+                    <Label label="Total for this service ₹" hint={service ? `List price ${rupees(service.price)}` : undefined}>
+                      <Input type="number" min="0" value={total} onChange={(e) => setTotal(e.target.value)} placeholder={service ? String(Number(service.price)) : ''} />
                     </Label>
-                    {style === 'Other' && <Input value={otherStyle} maxLength={60} onChange={(e) => setOtherStyle(e.target.value)} placeholder="Describe the style" aria-label="Other style" />}
-                    <DesignPicker file={design} onChange={setDesign} />
-                  </>
-                )}
-                <Label label="Notes for the artist"><Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Reference on WhatsApp, left forearm" /></Label>
-              </div>
+                    <AdvanceFields value={advance} onChange={setAdvance} />
+                    {overTotal && <p className="text-sm text-amber-200">The advance is more than the total.</p>}
+                  </div>
+                  <div className="space-y-3">
+                    {isTattoo && (
+                      <>
+                        <Label label="Tattoo style">
+                          <Select value={style} onChange={(e) => setStyle(e.target.value)}>
+                            <option value="">Choose…</option>
+                            {styles.map((x) => <option key={x} value={x}>{x}</option>)}
+                          </Select>
+                        </Label>
+                        {style === 'Other' && <Input value={otherStyle} maxLength={60} onChange={(e) => setOtherStyle(e.target.value)} placeholder="Describe the style" aria-label="Other style" />}
+                        <DesignPicker file={design} onChange={setDesign} />
+                      </>
+                    )}
+                    <Label label="Notes for the artist"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Reference on WhatsApp, left forearm" /></Label>
+                  </div>
+                </div>
+              )}
             </div>
-          </Step>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
-          <Button busy={busy} disabled={!slot || overTotal || !clientReady} onClick={book}>
-            {slot ? `Book ${time(slot.startsAt)} with ${slot.employeeName}` : 'Book'}
-          </Button>
-          {!clientReady && <span className="text-sm text-white/45">Choose or add the client</span>}
-          {clientReady && !serviceId && <span className="text-sm text-white/45">Choose the service</span>}
-          {clientReady && serviceId && !slot && <span className="text-sm text-white/45">Pick a time</span>}
+          )}
         </div>
+
+        <aside className="lg:sticky lg:top-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
+          <h3 className="text-sm font-semibold text-white/60">Summary</h3>
+          <dl className="text-sm space-y-2">
+            <SumRow label="Client" value={clientName} />
+            <SumRow label="Service" value={service?.name} />
+            <SumRow label="With" value={slot?.employeeName} />
+            <SumRow label="When" value={slot ? `${new Date(slot.startsAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' })}, ${time(slot.startsAt)}` : null} />
+            <SumRow label="Length" value={serviceId && duration ? `${duration} min` : null} />
+            {serviceId && <SumRow label="Total" value={rupees(totalAmount ?? Number(service?.price || 0))} />}
+            {advanceAmount > 0 && <SumRow label="Advance" value={`− ${rupees(advanceAmount)}`} />}
+            {advanceAmount > 0 && !overTotal && <SumRow label="To pay" value={<b>{rupees((totalAmount ?? Number(service?.price || 0)) - advanceAmount)}</b>} />}
+          </dl>
+          <Button className="w-full" busy={busy} disabled={!!missing || overTotal} onClick={book}>Book appointment</Button>
+          <p className="text-xs text-white/45 text-center">{missing || 'They get a WhatsApp confirmation and reminders.'}</p>
+        </aside>
       </div>
     </Panel>
   );
@@ -494,7 +511,7 @@ function BookingRules({ settings, online, onSaved, onError }) {
         {online && <Label label="Online hold (min)"><Input type="number" min="5" value={s.holdMinutes} onChange={num('holdMinutes')} /></Label>}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-white/50">Confirmations, the consent form link and reminders: Settings → WhatsApp messages.</p>
+        <p className="text-xs text-white/50">Confirmations and reminders: Settings → WhatsApp messages. Consent forms are sent from Forms when the client arrives.</p>
         <Button variant="secondary" onClick={save}>Save rules</Button>
       </div>
     </div>
@@ -557,16 +574,12 @@ function ServicePicker({ services, value, onChange }) {
   );
 }
 
-/** A numbered part of the New appointment form. */
-function Step({ n, title, hint, children }) {
+function SumRow({ label, value }) {
   return (
-    <section className="space-y-2">
-      <h4 className="flex items-center gap-2 text-sm font-semibold">
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-[11px]">{n}</span>{title}
-        {hint && <span className="font-normal text-white/45">· {hint}</span>}
-      </h4>
-      {children}
-    </section>
+    <div className="flex justify-between gap-3">
+      <dt className="text-white/50">{label}</dt>
+      <dd className={`text-right ${value ? '' : 'text-white/25'}`}>{value || '—'}</dd>
+    </div>
   );
 }
 
