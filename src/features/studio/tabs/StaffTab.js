@@ -47,19 +47,83 @@ function ManagerLeave() {
 
 function LeaveOnly({ id, onClose }) {
   const [p, setP] = useState(null);
+  const [tab, setTab] = useState('leave');
   const [policies, setPolicies] = useState([]);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const load = useCallback(() => api.get(`/staff/employees/${id}/leave`).then((x) => setP({ ...x, id })).catch(setError), [id]);
   useEffect(() => { load(); api.get('/staff/leave-policies').then(setPolicies).catch(() => {}); }, [load]);
   return (
-    <Drawer title={p ? `${p.name} · Leave` : 'Loading…'} onClose={onClose}>
+    <Drawer title={p ? p.name : 'Loading…'} onClose={onClose}>
       <div className="space-y-4">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
-        {p && <Leave p={p} policies={policies} onSaved={(w) => { setNotice(w || 'Leave recorded.'); setError(null); load(); }} onError={setError} />}
+        <div className="flex flex-wrap gap-1 border-b border-white/10" role="tablist">
+          {[['leave', 'Leave'], ['hours', 'Working hours']].map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setNotice(null); }}
+              className={`px-3 py-2 text-sm -mb-px border-b-2 ${tab === k ? 'border-white text-white font-semibold' : 'border-transparent text-white/60 hover:text-white'}`}>{label}</button>
+          ))}
+        </div>
+        {p && tab === 'leave' && <Leave p={p} policies={policies} onSaved={(w) => { setNotice(w || 'Leave recorded.'); setError(null); load(); }} onError={setError} />}
+        {p && tab === 'hours' && <WorkingHours p={p} onSaved={() => { setNotice('Working hours saved.'); setError(null); }} onError={setError} />}
       </div>
     </Drawer>
+  );
+}
+
+const WEEK = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday'], [0, 'Sunday']];
+
+/** When the person works each day (appointments are only offered inside these hours). */
+function WorkingHours({ p, onSaved, onError }) {
+  const [days, setDays] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.get(`/booking/hours/${p.id}`).then((rows) => {
+      setDays(Object.fromEntries(WEEK.map(([d]) => {
+        const r = rows.find((x) => x.weekday === d);
+        return [d, r ? { on: true, start: r.start, end: r.end } : { on: false, start: '11:00', end: '20:00' }];
+      })));
+    }).catch(onError);
+  }, [p.id, onError]);
+  if (!days) return <p className="text-sm text-white/50">Loading…</p>;
+  const set = (d, patch) => setDays({ ...days, [d]: { ...days[d], ...patch } });
+  const firstOn = WEEK.map(([d]) => days[d]).find((x) => x.on);
+  const sameForAll = () => firstOn && setDays(Object.fromEntries(WEEK.map(([d]) => [d, days[d].on ? { ...days[d], start: firstOn.start, end: firstOn.end } : days[d]])));
+  const bad = WEEK.filter(([d]) => days[d].on && !(days[d].start < days[d].end)).map(([, n]) => n);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.put(`/booking/hours/${p.id}`, { hours: WEEK.filter(([d]) => days[d].on).map(([d]) => ({ weekday: d, start: days[d].start, end: days[d].end })) });
+      onSaved();
+    } catch (e) { onError(e); } finally { setBusy(false); }
+  };
+  const working = WEEK.filter(([d]) => days[d].on).length;
+  return (
+    <div className="space-y-4">
+      <Summary items={[{ label: 'Works', value: working ? `${working} day${working === 1 ? '' : 's'} a week` : 'Not set', sub: working ? 'Appointments are offered only inside these hours' : 'No appointment times can be offered for them yet', tone: working ? undefined : 'warn' }]} />
+      <div className="rounded-xl border border-white/10 divide-y divide-white/10">
+        {WEEK.map(([d, name]) => (
+          <div key={d} className="flex flex-wrap items-center gap-3 px-3 py-2">
+            <label className="flex items-center gap-2 w-36 text-sm">
+              <input type="checkbox" checked={days[d].on} onChange={(e) => set(d, { on: e.target.checked })} /> {name}
+            </label>
+            {days[d].on ? (
+              <span className="flex items-center gap-2 text-sm">
+                <Input className="!w-32" type="time" value={days[d].start} onChange={(e) => set(d, { start: e.target.value })} aria-label={`${name} start`} />
+                <span className="text-white/50">to</span>
+                <Input className="!w-32" type="time" value={days[d].end} onChange={(e) => set(d, { end: e.target.value })} aria-label={`${name} end`} />
+              </span>
+            ) : <span className="text-sm text-white/40">Day off</span>}
+          </div>
+        ))}
+      </div>
+      {bad.length > 0 && <p className="text-sm text-amber-200">The finish must be after the start: {bad.join(', ')}.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button busy={busy} disabled={bad.length > 0} onClick={save}>Save working hours</Button>
+        {working > 1 && <Button variant="secondary" onClick={sameForAll}>Copy {WEEK.find(([d]) => days[d].on)[1]}'s hours to every working day</Button>}
+      </div>
+      <p className="text-xs text-white/45">Leave and studio closures are taken out automatically.</p>
+    </div>
   );
 }
 
@@ -144,7 +208,7 @@ function NewPerson({ onDone }) {
   );
 }
 
-const PERSON_TABS = [['details', 'Details'], ['bank', 'Bank and PAN'], ['pay', 'Pay'], ['leave', 'Leave'], ['advances', 'Salary advances'], ['documents', 'Documents']];
+const PERSON_TABS = [['details', 'Details'], ['bank', 'Bank and PAN'], ['pay', 'Pay'], ['leave', 'Leave'], ['hours', 'Working hours'], ['advances', 'Salary advances'], ['documents', 'Documents']];
 
 function Person({ id, onClose, onChanged }) {
   const [p, setP] = useState(null);
@@ -174,6 +238,7 @@ function Person({ id, onClose, onChanged }) {
         {tab === 'bank' && <Bank p={p} onSaved={() => done('Bank details saved.')} onError={setError} />}
         {tab === 'pay' && <Pay p={p} onSaved={() => done('New pay recorded.')} onError={setError} />}
         {tab === 'leave' && <Leave p={p} policies={policies} onSaved={(w) => done(w || 'Leave recorded.')} onError={setError} />}
+        {tab === 'hours' && <WorkingHours p={p} onSaved={() => done('Working hours saved.')} onError={setError} />}
         {tab === 'advances' && <Advances p={p} onSaved={() => done('Advance recorded.')} onError={setError} />}
         {tab === 'documents' && <Documents p={p} onSaved={() => done('Document uploaded.')} onError={setError} />}
       </div>
