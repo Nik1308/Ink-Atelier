@@ -742,7 +742,7 @@ function WhatsAppSettings() {
               </p>
               <ul className="space-y-2">
                 {tplOf(wording.names).map((t) => (
-                  <TemplateRow key={t.name} t={t} canSubmit={tpl.canSubmit} startOpen
+                  <TemplateRow key={t.name} t={t} canSubmit={tpl.canSubmit} startOpen={wording.names.length === 1}
                     onChanged={(templates, note) => { setTpl((x) => ({ ...x, templates })); setTplNote(note); }} />
                 ))}
               </ul>
