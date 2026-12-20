@@ -236,6 +236,7 @@ function NewBooking({ onBooked, onShowDay }) {
   const [styles, setStyles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
+  const [addingClient, setAddingClient] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   useEffect(() => {
@@ -268,13 +269,13 @@ function NewBooking({ onBooked, onShowDay }) {
         try { await uploadFile(`/booking/appointments/${b.id}/design`, design); } catch (e) { designNote = ` The design picture didn't upload (${e.message}); add it from the appointment's Details.`; }
       }
       setDone(`Booked ${service?.name} with ${slot.employeeName} at ${time(slot.startsAt)}, ${day(new Date(slot.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}.${advanceAmount ? ` Advance ${rupees(advanceAmount)} recorded.` : ''} They get a WhatsApp confirmation; send the consent form from Forms when they arrive.${b.advanceRequired && !advanceAmount ? ' This client has missed appointments before: take an advance.' : ''}${designNote}`);
-      setSlot(null); setNotes(''); setCustomerId(''); setSearch(''); setNewClient({ name: '', phone: '' });
+      setSlot(null); setNotes(''); setCustomerId(''); setSearch(''); setNewClient({ name: '', phone: '' }); setAddingClient(false);
       setTotal(''); setAdvance(EMPTY_ADVANCE()); setStyle(''); setOtherStyle(''); setDesign(null);
       onBooked(b);
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
 
-  const clientReady = customerId || (newClient.name && newClient.phone);
+  const clientReady = customerId || (addingClient && newClient.name && newClient.phone);
   const clientName = customerId ? search.split(' · ')[0] : newClient.name;
   const missing = !clientReady ? 'Choose or add the client' : !serviceId ? 'Choose the service' : !slot ? 'Pick a time' : null;
   return (
@@ -292,22 +293,27 @@ function NewBooking({ onBooked, onShowDay }) {
                 <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { setCustomerId(''); setSearch(''); }}>Change</button>
               </div>
             </Label>
+          ) : addingClient ? (
+            <div className="space-y-1">
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Label label="New client: name"><Input value={newClient.name} placeholder="Full name" onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
+                <Label label="Mobile"><PhoneInput value={newClient.phone} onChange={(v) => setNewClient({ ...newClient, phone: v })} /></Label>
+              </div>
+              <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => { setAddingClient(false); setNewClient({ name: '', phone: '' }); }}>Search existing clients instead</button>
+            </div>
           ) : (
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
               <div className="relative">
                 <Label label="Client">
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" autoComplete="off" name="client-search-nofill" />
                 </Label>
                 {matches.length > 0 && (
-                  <ul className="absolute z-20 mt-1 w-full rounded-lg bg-neutral-950 border border-white/15 divide-y divide-white/10 shadow-xl">
+                  <ul className="absolute z-20 top-full mt-1 w-full rounded-lg bg-neutral-950 border border-white/15 divide-y divide-white/10 shadow-xl">
                     {matches.map((c) => <li key={c.id}><button type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(`${c.name} · ${formatPhone(c.phone)}`); }}>{c.name} <span className="text-white/50">· {formatPhone(c.phone)}</span></button></li>)}
                   </ul>
                 )}
               </div>
-              <div className="grid grid-cols-[1fr_1.3fr] gap-2">
-                <Label label="Or new client"><Input value={newClient.name} placeholder="Name" onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
-                <Label label="Mobile"><PhoneInput value={newClient.phone} onChange={(v) => setNewClient({ ...newClient, phone: v })} /></Label>
-              </div>
+              <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => { setAddingClient(true); setNewClient({ name: /\d/.test(search) ? '' : search.trim(), phone: /\d/.test(search) ? search.replace(/[^\d+]/g, '') : '' }); setSearch(''); }}>+ New client</button>
             </div>
           )}
 
