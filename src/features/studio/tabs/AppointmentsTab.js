@@ -30,6 +30,8 @@ export default function AppointmentsTab({ role }) {
     if (canBook) api.get('/booking/attention').then((a) => { setAttention(a); refreshCounts(); }).catch(() => {});
   }, [date, canBook]);
   useEffect(() => { load(); }, [load]);
+  // Appointments turn Done by themselves when the client signs their consent form; keep the day current.
+  useEffect(() => { const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
 
   const act = (id, action, body) => api.post(`/booking/appointments/${id}/${action}`, body).then(load).catch(setError);
   const byArtist = useMemo(() => {
