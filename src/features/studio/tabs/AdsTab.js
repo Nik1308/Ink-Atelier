@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, todayIndia } from '../api';
+import { api, refreshCounts, todayIndia } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Notice, Panel, SectionTabs, Select, Stat } from '../components/ui';
 import AdIdeas from '../components/AdIdeas';
 import NewAds from '../components/NewAds';
@@ -60,7 +60,7 @@ export default function AdsTab() {
     setError(null); setLoading(true);
     try {
       const [p, r, s] = await Promise.all([api.get(`/ads/performance?from=${dates.from}&to=${dates.to}`), api.get('/ads/recommendations'), api.get('/ads/settings')]);
-      setPerf(p); setRecs(r); setSettings(s);
+      setPerf(p); setRecs(r); setSettings(s); refreshCounts();
     } catch (e) { setError(e); } finally { setLoading(false); }
   }, [dates]);
   useEffect(() => { load(); }, [load]);
@@ -189,9 +189,9 @@ export default function AdsTab() {
                 </div>
                 <div className="flex gap-2">
                   {AUTOMATIC.includes(r.kind)
-                    ? <Button busy={busy === r.id} onClick={() => act(r.id, () => api.post(`/ads/recommendations/${r.id}/apply`), test ? 'Recorded (test mode: nothing sent to Meta).' : 'Done in Meta.')}>Apply</Button>
-                    : <Button variant="secondary" disabled={busy === r.id} onClick={() => act(r.id, () => api.post(`/ads/recommendations/${r.id}/done`), 'Marked done.')}>Done</Button>}
-                  <Button variant="secondary" disabled={busy === r.id} onClick={() => act(r.id, () => api.post(`/ads/recommendations/${r.id}/dismiss`), 'Dismissed.')}>Dismiss</Button>
+                    ? <Button size="sm" busy={busy === r.id} onClick={() => act(r.id, () => api.post(`/ads/recommendations/${r.id}/apply`), test ? 'Recorded (test mode: nothing sent to Meta).' : 'Done in Meta.')}>Apply</Button>
+                    : <Button size="sm" variant="secondary" disabled={busy === r.id} onClick={() => act(r.id, () => api.post(`/ads/recommendations/${r.id}/done`), 'Marked done.')}>Done</Button>}
+                  <Button size="sm" variant="secondary" disabled={busy === r.id} onClick={() => act(r.id, () => api.post(`/ads/recommendations/${r.id}/dismiss`), 'Dismissed.')}>Dismiss</Button>
                 </div>
               </li>
             ))}
