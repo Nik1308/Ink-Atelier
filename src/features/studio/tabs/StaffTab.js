@@ -578,13 +578,15 @@ function PayrollSettings() {
       <div className="space-y-3">
         <ErrorBox error={error} />
         {saved && <Notice>Saved. Recalculate any draft to apply.</Notice>}
-        <div className="flex flex-wrap gap-4 items-end">
-          <Label label="Prepare the draft on day"><Input className="w-24" type="number" min="1" max="28" value={s.draftDay} onChange={(e) => setS({ ...s, draftDay: e.target.value })} /></Label>
-          <Label label="Salaries paid on day (of the next month)" hint="The salary expense is dated then, e.g. November's on 1 December">
-            <Input className="w-24" type="number" min="1" max="28" value={s.payDay ?? 1} onChange={(e) => setS({ ...s, payDay: e.target.value })} />
+        <div className="grid sm:grid-cols-2 gap-4 max-w-2xl items-start">
+          <Label label="Prepare the draft on day" hint="Of the payroll month">
+            <Input className="!w-28" type="number" min="1" max="28" value={s.draftDay} onChange={(e) => setS({ ...s, draftDay: e.target.value })} />
           </Label>
-          <p className="text-sm text-white/50 pb-2">Payslips on WhatsApp: Settings → WhatsApp messages.</p>
+          <Label label="Salaries paid on day" hint="Of the next month; the salary expense is dated then (November's on 1 December)">
+            <Input className="!w-28" type="number" min="1" max="28" value={s.payDay ?? 1} onChange={(e) => setS({ ...s, payDay: e.target.value })} />
+          </Label>
         </div>
+        <p className="text-sm text-white/50">Payslips on WhatsApp: Settings → WhatsApp messages.</p>
         <Button onClick={save}>Save payroll settings</Button>
       </div>
     </Panel>
