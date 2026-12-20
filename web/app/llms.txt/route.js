@@ -14,7 +14,7 @@ export async function GET() {
 
 - Address: ${fullAddress()}
 - Hours: ${SITE.hours.label}
-${SITE.phone ? `- Phone / WhatsApp: ${SITE.phone}\n` : ''}- Booking: ${SITE.url}/book (chat assistant books appointments) or WhatsApp
+${SITE.phone ? `- Phone / WhatsApp: ${SITE.phone}\n` : ''}- Booking: call or WhatsApp the studio (${SITE.url}/book)
 - Payment: ${SITE.payment}. No online payment.
 - Instagram: ${SITE.instagram}
 

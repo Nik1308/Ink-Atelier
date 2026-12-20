@@ -1213,7 +1213,7 @@ function AssistantSettings() {
   const save = async (e) => {
     e.preventDefault();
     try {
-      setS(await api.put('/concierge/settings', { webEnabled: s.webEnabled, whatsappEnabled: s.whatsappEnabled, assistantName: s.assistantName, knowledge: s.knowledge, dailyTurnLimit: Number(s.dailyTurnLimit), model: s.model }));
+      setS(await api.put('/concierge/settings', { webEnabled: s.webEnabled, whatsappEnabled: s.whatsappEnabled, webChatButton: s.webChatButton, onlineBooking: s.onlineBooking, assistantName: s.assistantName, knowledge: s.knowledge, dailyTurnLimit: Number(s.dailyTurnLimit), model: s.model }));
       setSaved(true);
     } catch (err) { setError(err); }
   };
@@ -1222,6 +1222,14 @@ function AssistantSettings() {
       <form onSubmit={save} className="space-y-3">
         <ErrorBox error={error} />
         {saved && <Notice>Saved. The assistant uses these from its next reply.</Notice>}
+        <div className="rounded-xl border border-white/10 p-3 space-y-2">
+          <div className="text-sm font-semibold">On the website</div>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!s.webChatButton} onChange={(e) => setS({ ...s, webChatButton: e.target.checked })} />
+            <span>Show the "Chat with us" button <span className="text-white/50">(off: no chat anywhere on the site)</span></span></label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!s.onlineBooking} onChange={(e) => setS({ ...s, onlineBooking: e.target.checked })} />
+            <span>Clients can book appointments themselves <span className="text-white/50">(off: the Book page says to call or WhatsApp, and the assistant can't book, move or cancel)</span></span></label>
+          <p className="text-xs text-white/45">The website picks up a change within a minute.</p>
+        </div>
         <div className="flex flex-wrap gap-6">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.webEnabled} onChange={(e) => setS({ ...s, webEnabled: e.target.checked })} /> Answer website chats</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.whatsappEnabled} onChange={(e) => setS({ ...s, whatsappEnabled: e.target.checked })} /> Answer WhatsApp messages</label>
