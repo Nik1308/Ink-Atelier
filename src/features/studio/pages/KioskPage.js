@@ -29,6 +29,17 @@ export default function KioskPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const client = useMemo(() => clientApi({ kioskToken: token }), [token]);
+  const [waiting, setWaiting] = useState(null);
+
+  // The front desk can hand the tablet to a client: their form then waits here for them to tap Start.
+  useEffect(() => {
+    if (!token || step !== 'choose') return undefined;
+    let live = true;
+    const check = () => client.nextRequest().then((r) => { if (live) setWaiting(r && !r.none ? r : null); }).catch(() => {});
+    check();
+    const t = setInterval(check, 3000);
+    return () => { live = false; clearInterval(t); };
+  }, [token, step, client]);
 
   const reset = () => {
     setStep('choose'); setType(null); setTemplate(null); setPhone(''); setReturning(null); setResult(null); setError(null);
@@ -55,6 +66,19 @@ export default function KioskPage() {
     }
   };
 
+  const startWaiting = async () => {
+    setError(null);
+    try {
+      const r = await client.openRequest(waiting.id);
+      const t = await client.template(r.type);
+      setTemplate(t); setType(r.type); setPhone(r.phone);
+      setReturning(await client.lookup(r.phone));
+      setWaiting(null);
+      setStep('form');
+      window.scrollTo(0, 0);
+    } catch (e) { setWaiting(null); setError(e); }
+  };
+
   const lookup = async (e) => {
     e.preventDefault();
     setError(null);
@@ -71,8 +95,15 @@ export default function KioskPage() {
       {step === 'choose' && (
         <div className="space-y-6 text-center">
           <h1 className="text-3xl font-bold">Welcome to Ink Atelier</h1>
-          <p className="text-white/70">Choose your consent form to begin.</p>
           <ErrorBox error={error} />
+          {waiting && (
+            <div className="rounded-2xl border border-white/30 bg-white/10 px-6 py-8 space-y-4">
+              <p className="text-2xl font-semibold">Hi {waiting.firstName || 'there'}!</p>
+              <p className="text-white/80">Your {FORMS.find((f) => f.type === waiting.type)?.title.toLowerCase()} consent form is ready. Please fill it in now, before we begin.</p>
+              <Button className="!px-10 !py-4 !text-lg" onClick={startWaiting}>Start</Button>
+            </div>
+          )}
+          <p className="text-white/70">{waiting ? 'Not you? Choose your form below.' : 'Choose your consent form to begin.'}</p>
           <div className="grid sm:grid-cols-3 gap-4">
             {FORMS.map((f) => (
               <button key={f.type} type="button" onClick={() => choose(f.type)}

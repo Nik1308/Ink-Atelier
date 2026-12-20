@@ -52,7 +52,7 @@ export default function ClientSearch({ value, onChange, noneLabel = 'No client c
           if (e.key === 'Escape') setOpen(false);
         }}
       />
-      {!q && <p className="text-xs text-white/50 mt-1">{noneLabel}</p>}
+      {!q && noneLabel && <p className="text-xs text-white/50 mt-1">{noneLabel}</p>}
       {open && q.trim() && (
         <ul role="listbox" className="absolute z-30 mt-1 w-full rounded-lg border border-white/15 bg-neutral-900 shadow-xl max-h-72 overflow-auto">
           {results.length === 0 && <li className="px-3 py-2 text-sm text-white/50">No client matches. Leave it empty to send to a new client.</li>}
