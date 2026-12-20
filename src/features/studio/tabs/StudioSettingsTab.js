@@ -760,7 +760,7 @@ function WhatsAppSettings() {
 
         {b && (
           <Card title="Appointments">
-            <Row label={words('Booking confirmation', ['booking_tattoo', 'booking_piercing', 'booking_pmu', 'booking_confirmation'])} hint="Sent when an appointment is booked or moved: its own version for tattoo, piercing and PMU; the payment line changes with whether an advance was collected"><span className="text-sm text-white/50">Always</span></Row>
+            <Row label={words('Booking confirmation', ['booking_confirmation', 'booking_tattoo_advance', 'booking_piercing_advance', 'booking_pmu_advance'])} hint="Sent when an appointment is booked or moved. With an advance received: the tattoo, piercing or PMU version with the payment summary; otherwise the general one"><span className="text-sm text-white/50">Always</span></Row>
             <Row label={words('Consent form at the studio', ['consent_in_studio'])} hint="Sent when you tap Send consent form in Forms, while the client is at the studio"><span className="text-sm text-white/50">From Forms</span></Row>
             <Row label={words('Consent form with the booking', ['consent_link'])} hint="Off: the form is sent at the studio instead">
               <Toggle label="sendConsentLink" checked={!!b.sendConsentLink} onChange={(v) => edit(setB, b)('sendConsentLink', v)} />
@@ -847,7 +847,7 @@ const TEMPLATE_STATUS = {
 const TEMPLATE_TITLE = {
   visit_thanks: 'Thank-you with invoice and aftercare', invoice_receipt: 'Invoice only', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
   healing_checkin: 'Healing check-in', review_request: 'Google review request', pmu_touchup_reminder: 'PMU touch-up reminder',
-  piercing_downsize_reminder: 'Piercing downsize reminder', booking_confirmation: 'Booking confirmation (other services)', booking_tattoo: 'Tattoo booking', booking_piercing: 'Piercing booking', booking_pmu: 'PMU booking', consent_link: 'Consent form link', consent_in_studio: 'Consent form at the studio',
+  piercing_downsize_reminder: 'Piercing downsize reminder', booking_confirmation: 'Booking confirmation', booking_tattoo_advance: 'Tattoo booking, advance received', booking_piercing_advance: 'Piercing booking, advance received', booking_pmu_advance: 'PMU booking, advance received', consent_link: 'Consent form link', consent_in_studio: 'Consent form at the studio',
   appointment_reminder: 'Appointment reminder', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
   payslip: 'Payslip', winback: 'Win-back', pmu_refresh: 'PMU colour refresh', points_expiring: 'Points expiring',
 };
@@ -860,10 +860,10 @@ const TEMPLATE_WHEN = {
   aftercare_pmu: 'Sent on its own when the thank-you message is off, or when a tattoo or piercing was on the same bill.',
   appointment_reminder: 'Sent the day before (the hours you set). Clients reply YES to confirm.',
   consent_in_studio: 'Sent when the client is at the studio and you tap Send consent form (Forms).',
-  booking_tattoo: 'Tattoo appointments. Payment line: with an advance, the advance and the balance with GST; without, how to pay at the studio.',
-  booking_piercing: 'Piercing appointments. Same payment line.',
-  booking_pmu: 'PMU appointments. Same payment line.',
-  booking_confirmation: 'Any other service. Same payment line.',
+  booking_confirmation: 'Every booking with no advance (any service): no payment details.',
+  booking_tattoo_advance: 'Tattoo bookings with an advance received: design, style and the payment summary.',
+  booking_piercing_advance: 'Piercing bookings with an advance received: the payment summary.',
+  booking_pmu_advance: 'PMU bookings with an advance received: the payment summary.',
   consent_link: 'Sent with the booking confirmation, only if switched on.',
   appointment_reminder_soon: 'Sent 2 hours before.',
   winback: 'To clients not seen for a while.',
