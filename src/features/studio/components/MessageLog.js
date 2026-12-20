@@ -8,7 +8,7 @@ export const MESSAGE_LABEL = {
   invoice_receipt: 'Invoice', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
   healing_checkin: 'Healing check-in', review_request: 'Review request', pmu_touchup_reminder: 'Touch-up reminder',
   piercing_downsize_reminder: 'Downsize reminder', points_expiring: 'Points expiring',
-  visit_thanks: 'Thank you, invoice and aftercare', booking_confirmation: 'Booking confirmation', consent_link: 'Consent form link', appointment_reminder: 'Appointment reminder',
+  visit_thanks: 'Thank you, invoice and aftercare', booking_confirmation: 'Booking confirmation', consent_link: 'Consent form link', consent_in_studio: 'Consent form at the studio', appointment_reminder: 'Appointment reminder',
   appointment_reminder_soon: 'Reminder (2 hours before)', winback: 'Welcome back offer', pmu_refresh: 'PMU refresh offer',
   birthday_wish: 'Birthday wish', birthday_soon: 'Birthday (coming up)', text: 'Chat reply',
   chat_redirect: 'Automatic reply: chat on the usual number', promotion: 'Promotion', payslip: 'Payslip',
