@@ -566,6 +566,7 @@ function PayrollSettings() {
     try {
       await api.put('/staff/payroll/settings', {
         draftDay: Number(s.draftDay),
+        payDay: Number(s.payDay),
         // The studio makes no statutory deductions (PF, ESI, professional tax, TDS): keep them all off.
         deductions: s.deductions.map((d) => ({ ...d, enabled: false, value: Number(d.value), cap: d.cap === '' || d.cap == null ? null : Number(d.cap) })),
       });
@@ -579,6 +580,9 @@ function PayrollSettings() {
         {saved && <Notice>Saved. Recalculate any draft to apply.</Notice>}
         <div className="flex flex-wrap gap-4 items-end">
           <Label label="Prepare the draft on day"><Input className="w-24" type="number" min="1" max="28" value={s.draftDay} onChange={(e) => setS({ ...s, draftDay: e.target.value })} /></Label>
+          <Label label="Salaries paid on day (of the next month)" hint="The salary expense is dated then, e.g. November's on 1 December">
+            <Input className="w-24" type="number" min="1" max="28" value={s.payDay ?? 1} onChange={(e) => setS({ ...s, payDay: e.target.value })} />
+          </Label>
           <p className="text-sm text-white/50 pb-2">Payslips on WhatsApp: Settings → WhatsApp messages.</p>
         </div>
         <Button onClick={save}>Save payroll settings</Button>
