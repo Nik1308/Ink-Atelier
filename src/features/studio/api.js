@@ -56,6 +56,8 @@ export function clientApi(auth) {
     // Studio tablet only: the artist checks flagged answers with their PIN before the client signs.
     ...(auth.kioskToken ? {
       reviewers: () => call('/reviewers'),
+      nextRequest: () => call('/requests/next'),
+      openRequest: (id) => call(`/requests/${id}/open`, { method: 'POST' }),
       approve: (payload) => call('/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
     } : {}),
     referrer: (phone) => call('/referrer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) }),

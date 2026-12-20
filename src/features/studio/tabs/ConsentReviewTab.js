@@ -260,14 +260,17 @@ function SendAtStudio({ onSigned }) {
   const load = useCallback(() => { api.get(`/booking/consent-forms?date=${date}`).then(setRows).catch(setError); }, [date]);
   useEffect(() => { setRows(null); load(); }, [load]);
   // Signed forms show up here as clients finish them.
-  useEffect(() => { const t = setInterval(() => { load(); onSigned(); }, 20000); return () => clearInterval(t); }, [load, onSigned]);
+  const onTablet = rows?.some((r) => r.tablet && !r.signedAt);
+  useEffect(() => { const t = setInterval(() => { load(); onSigned(); }, onTablet ? 5000 : 20000); return () => clearInterval(t); }, [load, onSigned, onTablet]);
 
-  const send = async (key, path, body) => {
+  const send = async (key, path, body, tablet = false) => {
     setBusy(key); setError(null); setResult(null);
-    try { setResult(await api.post(path, body)); load(); } catch (e) { setError(e); } finally { setBusy(null); }
+    try { setResult({ ...(await api.post(path, body)), tablet }); load(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
 
   const state = (r) => r.signedAt ? <Badge tone="ok">Signed {TIME(r.signedAt)}</Badge>
+    : r.tablet?.status === 'opened' ? <Badge tone="info">Filling on tablet</Badge>
+    : r.tablet?.status === 'waiting' ? <span className="inline-flex items-center gap-2"><Badge tone="info">Waiting on tablet</Badge><button type="button" className="text-xs underline text-white/50 hover:text-white" onClick={() => api.del(`/booking/tablet/${r.tablet.id}`).then(load).catch(setError)}>Cancel</button></span>
     : r.lastSent?.status === 'sent' ? <Badge tone="info">Sent {TIME(r.lastSent.at)}</Badge>
     : r.lastSent ? <Badge tone="warn">Not delivered</Badge>
     : <span className="text-xs text-white/40">Not sent</span>;
@@ -279,10 +282,11 @@ function SendAtStudio({ onSigned }) {
         actions={<Input type="date" className="!w-auto" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Day" />}
       >
         <div className="space-y-3">
-          <p className="text-sm text-white/60">When the client arrives, tap <b>Send consent form</b>: it goes to their WhatsApp straight away, to fill in on their phone at the studio. Nothing is sent when they book.</p>
+          <p className="text-sm text-white/60">When the client arrives, send the form to their <b>WhatsApp</b> to fill on their phone, or put it on the <b>studio tablet</b> and hand it to them. Nothing is sent when they book.</p>
           <ErrorBox error={error} />
           {result && (
-            result.status === 'sent'
+            result.tablet ? <Notice>{result.name}'s form is on the studio tablet. Hand it over: they tap Start.</Notice>
+            : result.status === 'sent'
               ? <Notice>Sent to {result.name} on {formatPhone(result.sentTo)}.</Notice>
               : (
                 <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm space-y-2">
@@ -298,9 +302,12 @@ function SendAtStudio({ onSigned }) {
               { key: 'service', label: 'Service', render: (r) => <><div>{r.service.name}</div><div className="text-xs text-white/50">{TYPE[r.service.category]} form · {r.employee.name}</div></> },
               { key: 'state', label: 'Form', render: state },
               { key: 'send', label: '', right: true, render: (r) => (r.signedAt ? null : (
-                <Button variant={r.lastSent?.status === 'sent' ? 'secondary' : 'primary'} busy={busy === r.id} onClick={() => send(r.id, `/booking/appointments/${r.id}/send-consent`)}>
-                  {r.lastSent ? 'Send again' : 'Send consent form'}
-                </Button>
+                <div className="flex justify-end gap-2 whitespace-nowrap">
+                  <Button variant="secondary" busy={busy === `t${r.id}`} onClick={() => send(`t${r.id}`, `/booking/appointments/${r.id}/tablet`, undefined, true)}>Fill on tablet</Button>
+                  <Button variant={r.lastSent?.status === 'sent' ? 'secondary' : 'primary'} busy={busy === r.id} onClick={() => send(r.id, `/booking/appointments/${r.id}/send-consent`)}>
+                    {r.lastSent ? 'Send again' : 'Send to WhatsApp'}
+                  </Button>
+                </div>
               )) },
             ]} />
           )}
@@ -308,16 +315,19 @@ function SendAtStudio({ onSigned }) {
       </Panel>
 
       <Panel title="Walk-in or no appointment">
-        <div className="grid md:grid-cols-[1fr_auto_auto] gap-3 items-end">
-          <Label label="Client"><ClientSearch value={walkIn} onChange={setWalkIn} noneLabel="Choose the client" /></Label>
+        <div className="grid md:grid-cols-[1fr_12rem_auto] gap-3 items-end">
+          <Label label="Client"><ClientSearch value={walkIn} onChange={setWalkIn} noneLabel={null} /></Label>
           <Label label="Form">
-            <Select className="!w-44" value={type} onChange={(e) => setType(e.target.value)}>
+            <Select value={type} onChange={(e) => setType(e.target.value)}>
               <option value="tattoo">Tattoo</option><option value="piercing">Piercing</option><option value="pmu">Permanent makeup</option>
             </Select>
           </Label>
-          <Button disabled={!walkIn} busy={busy === 'walkin'} onClick={() => send('walkin', '/booking/send-consent', { customerId: walkIn.id, type })}>Send consent form</Button>
+          <div className="flex gap-2 whitespace-nowrap">
+            <Button variant="secondary" disabled={!walkIn} busy={busy === 'walkin-t'} onClick={() => send('walkin-t', '/booking/tablet', { customerId: walkIn.id, type }, true)}>Fill on tablet</Button>
+            <Button disabled={!walkIn} busy={busy === 'walkin'} onClick={() => send('walkin', '/booking/send-consent', { customerId: walkIn.id, type })}>Send to WhatsApp</Button>
+          </div>
         </div>
-        <p className="text-xs text-white/45 mt-2">New client? Add them in Clients first (name and mobile), then send.</p>
+        <p className="text-xs text-white/45 mt-2">New client? Add them in Clients first (name and mobile).</p>
       </Panel>
     </div>
   );
