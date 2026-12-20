@@ -150,15 +150,17 @@ function CancelButton({ onCancel }) {
 }
 
 /** Pick a day and see free times per artist for a service. */
-function SlotPicker({ serviceId, employeeId, onPick, selected }) {
+function SlotPicker({ serviceId, employeeId, duration, onPick, selected }) {
   const [date, setDate] = useState(todayIndia());
   const [free, setFree] = useState(null);
   const [error, setError] = useState(null);
+  const minutes = Number(duration) >= 5 && Number(duration) <= 720 ? Math.round(Number(duration)) : null;
   useEffect(() => {
     if (!serviceId) { setFree(null); return; }
-    setFree(null);
-    api.get(`/booking/availability?serviceId=${serviceId}&date=${date}${employeeId ? `&employeeId=${employeeId}` : ''}`).then(setFree).catch(setError);
-  }, [serviceId, date, employeeId]);
+    setFree(null); setError(null);
+    if (duration !== undefined && !minutes) return;
+    api.get(`/booking/availability?serviceId=${serviceId}&date=${date}${employeeId ? `&employeeId=${employeeId}` : ''}${minutes ? `&duration=${minutes}` : ''}`).then(setFree).catch(setError);
+  }, [serviceId, date, employeeId, duration, minutes]);
   return (
     <div className="space-y-2">
       <ErrorBox error={error} />
@@ -191,6 +193,7 @@ function NewBooking({ onBooked }) {
   const [customerId, setCustomerId] = useState('');
   const [newClient, setNewClient] = useState({ name: '', phone: '' });
   const [serviceId, setServiceId] = useState('');
+  const [duration, setDuration] = useState('');
   const [slot, setSlot] = useState(null);
   const [notes, setNotes] = useState('');
   const [total, setTotal] = useState('');
@@ -203,7 +206,7 @@ function NewBooking({ onBooked }) {
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   useEffect(() => {
-    api.get('/booking/services').then(setServices).catch(setError);
+    api.get('/booking/services?all=1').then(setServices).catch(setError);
     api.get('/customer').then(setCustomers).catch(() => {});
     api.get('/booking/tattoo-styles').then(setStyles).catch(() => {});
   }, []);
@@ -222,7 +225,7 @@ function NewBooking({ onBooked }) {
     try {
       const b = await api.post('/booking/appointments', {
         ...(customerId ? { customerId: Number(customerId) } : { newCustomer: newClient }),
-        catalogItemId: Number(serviceId), employeeId: slot.employeeId, startsAt: slot.startsAt, ...(notes ? { notes } : {}),
+        catalogItemId: Number(serviceId), employeeId: slot.employeeId, startsAt: slot.startsAt, durationMinutes: Math.round(Number(duration)), ...(notes ? { notes } : {}),
         ...(totalAmount != null ? { quotedTotal: totalAmount } : {}),
         ...(isTattoo && designStyle ? { designStyle } : {}),
         ...(advanceAmount > 0 ? { advance: { amount: advanceAmount, method: advance.method, receivedOn: advance.receivedOn, ...(advance.reference.trim() ? { reference: advance.reference.trim() } : {}) } } : {}),
@@ -243,10 +246,21 @@ function NewBooking({ onBooked }) {
       <div className="space-y-4">
         <ErrorBox error={error} />
         {done && <Notice>{done}</Notice>}
-        {services.length === 0 && <p className="text-sm text-white/60">No services can be booked yet. Set a duration and switch on booking for services below.</p>}
+        {services.length === 0 && <p className="text-sm text-white/60">No active services yet. Add services in Settings → Services and prices.</p>}
         <div className="grid md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label label="Existing client"><Input value={search} onChange={(e) => { setSearch(e.target.value); setCustomerId(''); }} placeholder="Search name or phone…" /></Label>
+            {customerId ? (
+              <Label label="Existing client">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2">
+                  <span className="truncate">{search}</span>
+                  <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { setCustomerId(''); setSearch(''); }}>Change</button>
+                </div>
+              </Label>
+            ) : (
+              <Label label="Existing client">
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" autoComplete="off" name="client-search-nofill" />
+              </Label>
+            )}
             {matches.length > 0 && (
               <ul className="rounded-lg bg-black/70 border border-white/15 divide-y divide-white/10">
                 {matches.map((c) => <li key={c.id}><button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(`${c.name} · ${formatPhone(c.phone)}`); }}>{c.name} <span className="text-white/50">· {formatPhone(c.phone)}</span></button></li>)}
@@ -261,11 +275,16 @@ function NewBooking({ onBooked }) {
           </div>
           <div className="space-y-2">
             <Label label="Service">
-              <Select value={serviceId} onChange={(e) => { setServiceId(e.target.value); setSlot(null); setTotal(''); }}>
+              <Select value={serviceId} onChange={(e) => { const sv = services.find((x) => x.id === Number(e.target.value)); setServiceId(e.target.value); setSlot(null); setTotal(''); setDuration(sv ? String(sv.durationMinutes || 60) : ''); }}>
                 <option value="">Choose…</option>
-                {services.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.durationMinutes} min · {rupees(s.price)}</option>)}
+                {services.map((s) => <option key={s.id} value={s.id}>{s.name}{s.durationMinutes ? ` · ${s.durationMinutes} min` : ''} · {rupees(s.price)}</option>)}
               </Select>
             </Label>
+            {serviceId && (
+              <Label label="Length (minutes)" hint={service?.durationMinutes ? undefined : 'This service has no set length; 60 minutes to start with'}>
+                <Input className="!w-32" type="number" min="5" max="720" step="5" value={duration} onChange={(e) => { setDuration(e.target.value); setSlot(null); }} />
+              </Label>
+            )}
             <Label label="Notes for the artist (optional)"><Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Reference on WhatsApp, left forearm" /></Label>
           </div>
         </div>
@@ -295,7 +314,7 @@ function NewBooking({ onBooked }) {
             )}
           </div>
         )}
-        {serviceId && <SlotPicker serviceId={serviceId} onPick={setSlot} selected={slot} />}
+        {serviceId && <SlotPicker serviceId={serviceId} duration={duration} onPick={setSlot} selected={slot} />}
         <Button busy={busy} disabled={!slot || overTotal || (!customerId && !(newClient.name && newClient.phone))} onClick={book}>
           {slot ? `Book ${time(slot.startsAt)} with ${slot.employeeName}` : 'Choose a time'}
         </Button>
@@ -319,7 +338,7 @@ function Reschedule({ booking, onDone }) {
       <div className="space-y-3">
         <ErrorBox error={error} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={anyone} onChange={(e) => setAnyone(e.target.checked)} /> Show other artists too</label>
-        <SlotPicker serviceId={booking.catalogItem.id} employeeId={anyone ? undefined : booking.employee.id} onPick={setSlot} selected={slot} />
+        <SlotPicker serviceId={booking.catalogItem.id} employeeId={anyone ? undefined : booking.employee.id} duration={booking.durationMinutes} onPick={setSlot} selected={slot} />
         <Button disabled={!slot} onClick={move}>{slot ? `Move to ${time(slot.startsAt)} with ${slot.employeeName}` : 'Choose a new time'}</Button>
         <p className="text-xs text-white/50">The client gets a new confirmation and reminders on WhatsApp.</p>
       </div>
@@ -349,12 +368,13 @@ function Setup({ isOwner }) {
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
         <div>
-          <h3 className="font-semibold mb-2">Services clients can book</h3>
+          <h3 className="font-semibold mb-1">Services clients can book online</h3>
+          <p className="text-xs text-white/50 mb-2">Ticked services are offered on the website and WhatsApp assistant, with their length. The studio can book any active service from New appointment.</p>
           <DataTable rows={services} columns={[
             { key: 'name', label: 'Service' },
             { key: 'category', label: 'Category' },
             { key: 'duration', label: 'Minutes', render: (r) => (isOwner ? <Input className="w-24" type="number" min="5" step="5" defaultValue={r.durationMinutes ?? ''} onBlur={(e) => e.target.value && Number(e.target.value) !== r.durationMinutes && saveService(r.id, { durationMinutes: Number(e.target.value) })} aria-label={`${r.name} minutes`} /> : r.durationMinutes) },
-            { key: 'bookable', label: 'Bookable', render: (r) => (isOwner ? <input type="checkbox" checked={!!r.bookable} disabled={!r.durationMinutes} onChange={(e) => saveService(r.id, { bookable: e.target.checked })} aria-label={`${r.name} bookable`} /> : r.bookable ? 'Yes' : 'No') },
+            { key: 'bookable', label: 'Online', render: (r) => (isOwner ? <input type="checkbox" checked={!!r.bookable} disabled={!r.durationMinutes} onChange={(e) => saveService(r.id, { bookable: e.target.checked })} aria-label={`${r.name} bookable`} /> : r.bookable ? 'Yes' : 'No') },
           ]} />
           <p className="text-xs text-white/50 mt-1">Who can do each service follows their role (tattoo artist, piercer, PMU artist).</p>
         </div>
