@@ -34,7 +34,7 @@ export default async function Rewards() {
     l.firstVisitBonus > 0 && ['Welcome bonus', `${l.firstVisitBonus} points on your first bill with us.`],
     l.newCategoryBonus > 0 && ['Try something new', `${l.newCategoryBonus} points the first time you have a different kind of service, for example your first piercing after a tattoo.`],
     l.birthdayMultiplier > 1 && ['Birthday month', `${times(l.birthdayMultiplier)}× points on every bill in the month of your birthday. Tell us your date of birth to get it.`],
-    l.referralBonus > 0 && ['Bring a friend', `When a friend you refer pays their first bill of ${rupees(l.referralMinBill)} or more, you both get ${l.referralBonus} points${l.referralYearlyCap ? ` (up to ${l.referralYearlyCap} friends a year)` : ''}. Ask them to give your name or number when they come in.`],
+    l.referralBonus > 0 && ['Bring a friend', `When a friend you refer pays their first bill of ${rupees(l.referralMinBill)} or more, you get ${l.referralBonus} points${l.referralYearlyCap ? ` (up to ${l.referralYearlyCap} friends a year)` : ''}. Ask them to give your name or number when they come in.`],
   ].filter(Boolean);
   const faqs = [
     ['How do I check my points?', 'Your balance is in the WhatsApp message with each invoice. You can also ask us at the studio or on WhatsApp at any time.'],

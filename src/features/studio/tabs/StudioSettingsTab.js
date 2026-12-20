@@ -601,8 +601,8 @@ function LoyaltyRules() {
           <Row label="First visit">{n('firstVisitBonus', { after: 'points' })}</Row>
           <Row label="Trying a new kind of service" hint="e.g. a tattoo client's first piercing">{n('newCategoryBonus', { after: 'points' })}</Row>
         </Card>
-        <Card title="Referrals" hint="Both the friend and the client who referred them get the bonus">
-          <Row label="Bonus for each person">{n('referralBonus', { after: 'points' })}</Row>
+        <Card title="Referrals" hint="Only the client who referred gets the bonus; the friend earns their normal points">
+          <Row label="Bonus for the client who referred">{n('referralBonus', { after: 'points' })}</Row>
           <Row label="Friend's first bill must be at least">{n('referralMinBill', { before: '₹', width: '!w-28' })}</Row>
           <Row label="Most referral rewards per client in a year">{n('referralYearlyCap', { after: 'a year' })}</Row>
         </Card>

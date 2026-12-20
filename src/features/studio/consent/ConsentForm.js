@@ -420,7 +420,7 @@ export default function ConsentForm({ template, client, initialClient = {}, retu
             </Label>
             {person.heardAboutUs === 'friend-recommendation' && (
               <div className="space-y-2">
-                <Label label="Your friend's mobile number" hint="If they're already a client of ours, you both get referral points after your visit.">
+                <Label label="Your friend's mobile number" hint="If they're already a client of ours, they get referral points after your visit.">
                   <PhoneInput value={person.referralPhone} onChange={(v) => setPerson({ ...person, referralPhone: v })} />
                 </Label>
                 {friend === 'checking' && <p className="text-sm text-white/60">Looking them up…</p>}
