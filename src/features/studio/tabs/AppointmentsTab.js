@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, day, openSignedLink, rupees, todayIndia, uploadFile } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
+import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
 import PhoneInput, { formatPhone, waDigits } from '../components/PhoneInput';
 
 const STATUS = {
@@ -22,6 +22,7 @@ export default function AppointmentsTab({ role }) {
   const [rows, setRows] = useState([]);
   const [attention, setAttention] = useState(null);
   const [moving, setMoving] = useState(null);
+  const [section, setSection] = useState('day');
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
@@ -37,8 +38,21 @@ export default function AppointmentsTab({ role }) {
     return [...m.entries()];
   }, [rows]);
 
+  const needsCall = attention ? attention.unconfirmed.length + attention.conflicts.length : 0;
+  const sections = [['day', 'Day'], ...(canBook ? [['new', 'New appointment']] : []), ...(canSetup ? [['setup', 'Setup']] : [])];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1 w-fit" aria-label="Appointment sections">
+        {sections.map(([k, l]) => (
+          <button key={k} type="button" aria-current={section === k ? 'page' : undefined} onClick={() => setSection(k)}
+            className={`px-3.5 py-2 rounded-lg text-sm font-medium ${section === k ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
+            {l}{k === 'day' && needsCall > 0 && <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-semibold text-black">{needsCall}</span>}
+          </button>
+        ))}
+      </nav>
+
+      {section === 'day' && <>
       {attention && (attention.unconfirmed.length > 0 || attention.conflicts.length > 0) && (
         <Panel title="Needs a call">
           <div className="space-y-2 text-sm">
@@ -60,11 +74,12 @@ export default function AppointmentsTab({ role }) {
             <Input type="date" className="!w-auto" value={date} onChange={(e) => setDate(e.target.value)} />
             <Button variant="secondary" onClick={() => setDate(shiftDate(date, 1))} aria-label="Next day">›</Button>
             <Button variant="secondary" onClick={() => setDate(todayIndia())}>Today</Button>
+            {canBook && <Button onClick={() => setSection('new')}>New appointment</Button>}
           </>
         }
       >
         <ErrorBox error={error} />
-        {byArtist.length === 0 && <p className="text-white/60 text-sm">No appointments on this day.</p>}
+        {byArtist.length === 0 && <p className="text-white/60 text-sm py-6 text-center">No appointments on this day.</p>}
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
           {byArtist.map(([artist, list]) => (
             <div key={artist} className="bg-black/30 rounded-xl p-3 space-y-2">
@@ -110,9 +125,11 @@ export default function AppointmentsTab({ role }) {
         </div>
       </Panel>
 
-      {moving && <Reschedule booking={moving} role={role} onDone={() => { setMoving(null); load(); }} />}
-      {canBook && <NewBooking role={role} onBooked={(b) => { setDate(new Date(b.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })); load(); }} />}
-      {canSetup && <Setup isOwner={role === 'admin'} />}
+      </>}
+
+      {moving && <Reschedule booking={moving} onClose={() => setMoving(null)} onDone={() => { setMoving(null); load(); }} />}
+      {section === 'new' && canBook && <NewBooking role={role} onBooked={(b) => { setDate(new Date(b.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })); load(); }} onShowDay={() => setSection('day')} />}
+      {section === 'setup' && canSetup && <Setup isOwner={role === 'admin'} />}
     </div>
   );
 }
@@ -160,32 +177,42 @@ function SlotPicker({ serviceId, employeeId, duration, onPick, selected }) {
     if (duration !== undefined && !minutes) return;
     api.get(`/booking/availability?serviceId=${serviceId}&date=${date}${employeeId ? `&employeeId=${employeeId}` : ''}${minutes ? `&duration=${minutes}` : ''}`).then(setFree).catch(setError);
   }, [serviceId, date, employeeId, duration, minutes]);
+  const [who, setWho] = useState(null);
+  const shown = free?.find((f) => f.employee.id === who) ?? free?.[0];
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <ErrorBox error={error} />
-      <div className="flex gap-2 items-end">
+      <div className="flex flex-wrap gap-2 items-end">
         <Label label="Day"><Input type="date" min={todayIndia()} value={date} onChange={(e) => setDate(e.target.value)} /></Label>
         <Button variant="secondary" onClick={() => setDate(shiftDate(date, 1))}>Next day</Button>
       </div>
-      {free && free.length === 0 && <p className="text-sm text-white/60">No free times on {day(date)}. Try another day.</p>}
-      {free && free.map((f) => (
-        <div key={f.employee.id}>
-          <div className="text-sm text-white/80 mb-1">{f.employee.name}</div>
-          <div className="flex flex-wrap gap-1">
-            {f.slots.map((s) => (
-              <button key={s} type="button" onClick={() => onPick({ employeeId: f.employee.id, startsAt: s, employeeName: f.employee.name })}
-                className={`px-3 py-1 rounded-lg text-sm border tabular-nums ${selected?.startsAt === s && selected?.employeeId === f.employee.id ? 'bg-white text-black border-white' : 'border-white/20 hover:bg-white/10'}`}>
-                {time(s)}
-              </button>
-            ))}
-          </div>
+      {!free && !error && <p className="text-sm text-white/50">Finding free times…</p>}
+      {free && free.length === 0 && <p className="text-sm text-white/60">No free times on {day(date)}. Try another day, or check working hours in Staff.</p>}
+      {free && free.length > 1 && (
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Who">
+          {free.map((f) => (
+            <button key={f.employee.id} type="button" role="tab" aria-selected={shown?.employee.id === f.employee.id} onClick={() => setWho(f.employee.id)}
+              className={`px-3 py-1.5 rounded-lg text-sm border ${shown?.employee.id === f.employee.id ? 'bg-white text-black border-white' : 'border-white/20 hover:bg-white/10'}`}>
+              {f.employee.name} <span className={shown?.employee.id === f.employee.id ? 'text-black/50' : 'text-white/40'}>· {f.slots.length}</span>
+            </button>
+          ))}
         </div>
-      ))}
+      )}
+      {shown && (
+        <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-1.5">
+          {shown.slots.map((s) => (
+            <button key={s} type="button" onClick={() => onPick({ employeeId: shown.employee.id, startsAt: s, employeeName: shown.employee.name })}
+              className={`py-1.5 rounded-lg text-sm border tabular-nums ${selected?.startsAt === s && selected?.employeeId === shown.employee.id ? 'bg-white text-black border-white' : 'border-white/15 hover:bg-white/10'}`}>
+              {time(s)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function NewBooking({ onBooked }) {
+function NewBooking({ onBooked, onShowDay }) {
   const [services, setServices] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
@@ -240,87 +267,102 @@ function NewBooking({ onBooked }) {
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
 
+  const clientReady = customerId || (newClient.name && newClient.phone);
   return (
     <Panel title="New appointment">
-      <div className="space-y-4">
+      <div className="space-y-5">
         <ErrorBox error={error} />
-        {done && <Notice>{done}</Notice>}
+        {done && <Notice>{done} <button type="button" className="underline" onClick={onShowDay}>See the day</button></Notice>}
         {services.length === 0 && <p className="text-sm text-white/60">No active services yet. Add services in Settings → Services and prices.</p>}
-        <div className="grid md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            {customerId ? (
-              <Label label="Existing client">
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2">
-                  <span className="truncate">{search}</span>
-                  <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { setCustomerId(''); setSearch(''); }}>Change</button>
-                </div>
-              </Label>
-            ) : (
-              <Label label="Existing client">
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" autoComplete="off" name="client-search-nofill" />
-              </Label>
-            )}
-            {matches.length > 0 && (
-              <ul className="rounded-lg bg-black/70 border border-white/15 divide-y divide-white/10">
-                {matches.map((c) => <li key={c.id}><button type="button" className="w-full text-left px-3 py-2 hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(`${c.name} · ${formatPhone(c.phone)}`); }}>{c.name} <span className="text-white/50">· {formatPhone(c.phone)}</span></button></li>)}
-              </ul>
-            )}
-            {!customerId && (
+
+        <Step n="1" title="Client">
+          {customerId ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2 md:max-w-md">
+              <span className="truncate">{search}</span>
+              <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { setCustomerId(''); setSearch(''); }}>Change</button>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="relative">
+                <Label label="Existing client">
+                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" autoComplete="off" name="client-search-nofill" />
+                </Label>
+                {matches.length > 0 && (
+                  <ul className="absolute z-20 mt-1 w-full rounded-lg bg-neutral-950 border border-white/15 divide-y divide-white/10 shadow-xl">
+                    {matches.map((c) => <li key={c.id}><button type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(`${c.name} · ${formatPhone(c.phone)}`); }}>{c.name} <span className="text-white/50">· {formatPhone(c.phone)}</span></button></li>)}
+                  </ul>
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-2">
-                <Label label="or new client: name"><Input value={newClient.name} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
+                <Label label="or a new client"><Input value={newClient.name} placeholder="Name" onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
                 <Label label="Mobile"><PhoneInput value={newClient.phone} onChange={(v) => setNewClient({ ...newClient, phone: v })} /></Label>
               </div>
-            )}
-          </div>
-          <div className="space-y-2">
-            <Label label="Service">
-              <ServicePicker services={services} value={service}
-                onChange={(sv) => { setServiceId(sv ? String(sv.id) : ''); setSlot(null); setTotal(''); setDuration(sv ? String(sv.durationMinutes || 60) : ''); }} />
-            </Label>
-            {serviceId && (
-              <Label label="Length (minutes)" hint={service?.durationMinutes ? undefined : 'This service has no set length; 60 minutes to start with'}>
-                <Input className="!w-32" type="number" min="5" max="720" step="5" value={duration} onChange={(e) => { setDuration(e.target.value); setSlot(null); }} />
-              </Label>
-            )}
-            <Label label="Notes for the artist (optional)"><Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Reference on WhatsApp, left forearm" /></Label>
-          </div>
-        </div>
-        {serviceId && (
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="space-y-3 rounded-xl border border-white/10 p-3">
-              <h4 className="text-sm font-semibold">Payment <span className="font-normal text-white/50">(optional)</span></h4>
-              <Label label="Total for this service ₹" hint={service ? `List price ${rupees(service.price)}; enter the agreed price for a custom piece` : undefined}>
-                <Input type="number" min="0" value={total} onChange={(e) => setTotal(e.target.value)} placeholder={service ? String(Number(service.price)) : ''} />
-              </Label>
-              <AdvanceFields value={advance} onChange={setAdvance} />
-              {advanceAmount > 0 && totalAmount != null && !overTotal && <p className="text-sm text-white/70">To pay at the studio: <b>{rupees(totalAmount - advanceAmount)}</b></p>}
-              {overTotal && <p className="text-sm text-amber-200">The advance is more than the total.</p>}
             </div>
-            {isTattoo && (
-              <div className="space-y-3 rounded-xl border border-white/10 p-3">
-                <h4 className="text-sm font-semibold">Tattoo design <span className="font-normal text-white/50">(optional)</span></h4>
-                <Label label="Style">
-                  <Select value={style} onChange={(e) => setStyle(e.target.value)}>
-                    <option value="">Choose…</option>
-                    {styles.map((x) => <option key={x} value={x}>{x}</option>)}
-                  </Select>
-                </Label>
-                {style === 'Other' && <Input value={otherStyle} maxLength={60} onChange={(e) => setOtherStyle(e.target.value)} placeholder="Describe the style" aria-label="Other style" />}
-                <DesignPicker file={design} onChange={setDesign} />
-              </div>
+          )}
+        </Step>
+
+        <Step n="2" title="Service">
+          <div className="grid md:grid-cols-[1fr_auto] gap-4 items-end">
+            <ServicePicker services={services} value={service}
+              onChange={(sv) => { setServiceId(sv ? String(sv.id) : ''); setSlot(null); setTotal(''); setDuration(sv ? String(sv.durationMinutes || 60) : ''); }} />
+            {serviceId && (
+              <Label label="Length (min)" hint={service?.durationMinutes ? undefined : 'No set length'}>
+                <Input className="!w-28" type="number" min="5" max="720" step="5" value={duration} onChange={(e) => { setDuration(e.target.value); setSlot(null); }} />
+              </Label>
             )}
           </div>
+        </Step>
+
+        {serviceId && (
+          <Step n="3" title="Time">
+            <SlotPicker serviceId={serviceId} duration={duration} onPick={setSlot} selected={slot} />
+          </Step>
         )}
-        {serviceId && <SlotPicker serviceId={serviceId} duration={duration} onPick={setSlot} selected={slot} />}
-        <Button busy={busy} disabled={!slot || overTotal || (!customerId && !(newClient.name && newClient.phone))} onClick={book}>
-          {slot ? `Book ${time(slot.startsAt)} with ${slot.employeeName}` : 'Choose a time'}
-        </Button>
+
+        {serviceId && (
+          <Step n="4" title="Details" hint="All optional">
+            <div className={`grid gap-4 ${isTattoo ? 'md:grid-cols-2' : 'md:grid-cols-2'}`}>
+              <div className="space-y-3">
+                <Label label="Total for this service ₹" hint={service ? `List price ${rupees(service.price)}` : undefined}>
+                  <Input type="number" min="0" value={total} onChange={(e) => setTotal(e.target.value)} placeholder={service ? String(Number(service.price)) : ''} />
+                </Label>
+                <AdvanceFields value={advance} onChange={setAdvance} />
+                {advanceAmount > 0 && totalAmount != null && !overTotal && <p className="text-sm text-white/70">To pay at the studio: <b>{rupees(totalAmount - advanceAmount)}</b></p>}
+                {overTotal && <p className="text-sm text-amber-200">The advance is more than the total.</p>}
+              </div>
+              <div className="space-y-3">
+                {isTattoo && (
+                  <>
+                    <Label label="Tattoo style">
+                      <Select value={style} onChange={(e) => setStyle(e.target.value)}>
+                        <option value="">Choose…</option>
+                        {styles.map((x) => <option key={x} value={x}>{x}</option>)}
+                      </Select>
+                    </Label>
+                    {style === 'Other' && <Input value={otherStyle} maxLength={60} onChange={(e) => setOtherStyle(e.target.value)} placeholder="Describe the style" aria-label="Other style" />}
+                    <DesignPicker file={design} onChange={setDesign} />
+                  </>
+                )}
+                <Label label="Notes for the artist"><Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Reference on WhatsApp, left forearm" /></Label>
+              </div>
+            </div>
+          </Step>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-4">
+          <Button busy={busy} disabled={!slot || overTotal || !clientReady} onClick={book}>
+            {slot ? `Book ${time(slot.startsAt)} with ${slot.employeeName}` : 'Book'}
+          </Button>
+          {!clientReady && <span className="text-sm text-white/45">Choose or add the client</span>}
+          {clientReady && !serviceId && <span className="text-sm text-white/45">Choose the service</span>}
+          {clientReady && serviceId && !slot && <span className="text-sm text-white/45">Pick a time</span>}
+        </div>
       </div>
     </Panel>
   );
 }
 
-function Reschedule({ booking, onDone }) {
+function Reschedule({ booking, onDone, onClose }) {
   const [slot, setSlot] = useState(null);
   const [anyone, setAnyone] = useState(false);
   const [error, setError] = useState(null);
@@ -331,15 +373,15 @@ function Reschedule({ booking, onDone }) {
     } catch (e) { setError(e); }
   };
   return (
-    <Panel title={`Move ${booking.customer.name}'s ${booking.catalogItem.name}`} actions={<Button variant="secondary" onClick={onDone}>Close</Button>}>
-      <div className="space-y-3">
+    <Drawer title={`Move ${booking.customer.name}'s ${booking.catalogItem.name}`} onClose={onClose}>
+      <div className="space-y-4">
         <ErrorBox error={error} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={anyone} onChange={(e) => setAnyone(e.target.checked)} /> Show other artists too</label>
         <SlotPicker serviceId={booking.catalogItem.id} employeeId={anyone ? undefined : booking.employee.id} duration={booking.durationMinutes} onPick={setSlot} selected={slot} />
         <Button disabled={!slot} onClick={move}>{slot ? `Move to ${time(slot.startsAt)} with ${slot.employeeName}` : 'Choose a new time'}</Button>
         <p className="text-xs text-white/50">The client gets a new confirmation and reminders on WhatsApp.</p>
       </div>
-    </Panel>
+    </Drawer>
   );
 }
 
@@ -348,6 +390,7 @@ function Setup({ isOwner }) {
   const [services, setServices] = useState([]);
   const [closures, setClosures] = useState([]);
   const [settings, setSettings] = useState(null);
+  const [online, setOnline] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const load = useCallback(() => {
@@ -355,34 +398,57 @@ function Setup({ isOwner }) {
     api.get('/catalog?category=').then((items) => setServices(items.filter((i) => i.kind === 'service'))).catch(setError);
     api.get('/booking/closures').then(setClosures).catch(() => {});
     api.get('/booking/settings').then(setSettings).catch(() => {});
+    api.get('/public/features').then((f) => setOnline(!!f.onlineBooking)).catch(() => {});
   }, []);
   useEffect(() => { load(); }, [load]);
   const saveService = (id, patch) => api.patch(`/catalog/${id}`, patch).then(() => { setNotice('Service updated.'); load(); }).catch(setError);
+  const noHours = people.filter((x) => !x.hasHours);
 
   return (
-    <Panel title="Appointments setup">
-      <div className="space-y-6">
-        <ErrorBox error={error} />
-        {notice && <Notice>{notice}</Notice>}
-        <div>
-          <h3 className="font-semibold mb-1">Services clients can book online</h3>
-          <p className="text-xs text-white/50 mb-2">Ticked services are offered on the website and WhatsApp assistant, with their length. The studio can book any active service from New appointment.</p>
+    <div className="space-y-4">
+      <ErrorBox error={error} />
+      {notice && <Notice>{notice}</Notice>}
+      <div className="grid lg:grid-cols-2 gap-4 items-start">
+        <Box title="Working hours" hint="Set per person in Staff → the person → Working hours. Leave and closed days are taken out.">
+          {people.length === 0 ? <p className="text-sm text-white/60">No artists, piercers or PMU artists yet.</p> : (
+            <ul className="text-sm divide-y divide-white/10">
+              {people.map((x) => (
+                <li key={x.id} className="flex items-center justify-between py-1.5">
+                  <span>{x.name}</span>
+                  {x.hasHours ? <Badge tone="ok">Set</Badge> : <Badge tone="warn">Not set: no times offered</Badge>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {noHours.length > 0 && <p className="text-xs text-white/45 mt-2">Who can do each service follows their role (tattoo artist, piercer, PMU artist).</p>}
+        </Box>
+        {isOwner && <Box title="Studio closed" hint="Existing bookings on a closed day appear under Needs a call."><Closures closures={closures} onChanged={load} onError={setError} /></Box>}
+      </div>
+      {isOwner && settings && <Box title="Booking rules"><BookingRules settings={settings} online={online} onSaved={() => setNotice('Booking rules saved.')} onError={setError} /></Box>}
+      {online && (
+        <Box title="Services clients can book online" hint="Ticked services are offered by the website assistant, with their length.">
           <DataTable rows={services} columns={[
             { key: 'name', label: 'Service' },
             { key: 'category', label: 'Category' },
-            { key: 'duration', label: 'Minutes', render: (r) => (isOwner ? <Input className="w-24" type="number" min="5" step="5" defaultValue={r.durationMinutes ?? ''} onBlur={(e) => e.target.value && Number(e.target.value) !== r.durationMinutes && saveService(r.id, { durationMinutes: Number(e.target.value) })} aria-label={`${r.name} minutes`} /> : r.durationMinutes) },
+            { key: 'duration', label: 'Minutes', render: (r) => (isOwner ? <Input className="!w-24" type="number" min="5" step="5" defaultValue={r.durationMinutes ?? ''} onBlur={(e) => e.target.value && Number(e.target.value) !== r.durationMinutes && saveService(r.id, { durationMinutes: Number(e.target.value) })} aria-label={`${r.name} minutes`} /> : r.durationMinutes) },
             { key: 'bookable', label: 'Online', render: (r) => (isOwner ? <input type="checkbox" checked={!!r.bookable} disabled={!r.durationMinutes} onChange={(e) => saveService(r.id, { bookable: e.target.checked })} aria-label={`${r.name} bookable`} /> : r.bookable ? 'Yes' : 'No') },
           ]} />
-          <p className="text-xs text-white/50 mt-1">Who can do each service follows their role (tattoo artist, piercer, PMU artist).</p>
-        </div>
-        <p className="text-sm text-white/60">
-          Working hours are set per person in <b>Staff</b> → the person → <b>Working hours</b>.
-          {people.length > 0 && ` ${people.filter((x) => !x.hasHours).length ? `Not set yet for: ${people.filter((x) => !x.hasHours).map((x) => x.name).join(', ')}. Without hours, no times can be offered for them.` : ''}`}
-        </p>
-        {isOwner && <Closures closures={closures} onChanged={load} onError={setError} />}
-        {isOwner && settings && <BookingRules settings={settings} onSaved={() => setNotice('Booking rules saved.')} onError={setError} />}
+        </Box>
+      )}
+      {!online && <p className="text-xs text-white/45">Online booking is off: clients call or WhatsApp the studio. It can be switched on in Settings → Chat assistant.</p>}
+    </div>
+  );
+}
+
+function Box({ title, hint, children }) {
+  return (
+    <section className="bg-black/55 backdrop-blur-lg border border-white/15 rounded-2xl p-4 sm:p-5 space-y-3 text-white">
+      <div>
+        <h3 className="font-semibold">{title}</h3>
+        {hint && <p className="text-xs text-white/50 mt-0.5">{hint}</p>}
       </div>
-    </Panel>
+      {children}
+    </section>
   );
 }
 
@@ -390,12 +456,12 @@ function Closures({ closures, onChanged, onError }) {
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
   return (
-    <div className="space-y-2">
-      <h3 className="font-semibold">Studio closed</h3>
-      <ul className="text-sm space-y-1">
+    <div className="space-y-3">
+      {closures.length === 0 && <p className="text-sm text-white/50">No closed days coming up.</p>}
+      <ul className="text-sm divide-y divide-white/10">
         {closures.map((c) => (
-          <li key={c.id} className="flex items-center gap-2">
-            {day(c.date)}{c.note ? ` · ${c.note}` : ''}
+          <li key={c.id} className="flex items-center justify-between gap-2 py-1.5">
+            <span>{day(c.date)}{c.note ? <span className="text-white/50"> · {c.note}</span> : ''}</span>
             <Button variant="secondary" onClick={() => api.del(`/booking/closures/${c.id}`).then(onChanged).catch(onError)}>Reopen</Button>
           </li>
         ))}
@@ -403,14 +469,13 @@ function Closures({ closures, onChanged, onError }) {
       <div className="flex flex-wrap gap-2 items-end">
         <Label label="Date"><Input type="date" min={todayIndia()} value={date} onChange={(e) => setDate(e.target.value)} /></Label>
         <Label label="Reason"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Diwali" /></Label>
-        <Button variant="secondary" disabled={!date} onClick={() => api.post('/booking/closures', { date, ...(note ? { note } : {}) }).then(() => { setDate(''); setNote(''); onChanged(); }).catch(onError)}>Close studio that day</Button>
+        <Button variant="secondary" disabled={!date} onClick={() => api.post('/booking/closures', { date, ...(note ? { note } : {}) }).then(() => { setDate(''); setNote(''); onChanged(); }).catch(onError)}>Close that day</Button>
       </div>
-      <p className="text-xs text-white/50">Existing bookings on that day appear under "Needs a call".</p>
     </div>
   );
 }
 
-function BookingRules({ settings, onSaved, onError }) {
+function BookingRules({ settings, online, onSaved, onError }) {
   const [s, setS] = useState(settings);
   const num = (k) => (e) => setS({ ...s, [k]: e.target.value });
   const save = () => api.put('/booking/settings', {
@@ -419,18 +484,19 @@ function BookingRules({ settings, onSaved, onError }) {
     noShowAdvanceThreshold: Number(s.noShowAdvanceThreshold),
   }).then(onSaved).catch(onError);
   return (
-    <div className="space-y-2">
-      <h3 className="font-semibold">Booking rules</h3>
-      <div className="grid md:grid-cols-4 gap-3">
+    <div className="space-y-3">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Label label="Times offered every (min)"><Select value={s.slotStepMinutes} onChange={num('slotStepMinutes')}>{[5, 10, 15, 20, 30, 60].map((v) => <option key={v} value={v}>{v}</option>)}</Select></Label>
         <Label label="Clean-up after each (min)"><Input type="number" min="0" value={s.bufferMinutes} onChange={num('bufferMinutes')} /></Label>
         <Label label="Minimum notice (min)"><Input type="number" min="0" value={s.minNoticeMinutes} onChange={num('minNoticeMinutes')} /></Label>
         <Label label="Book up to (days ahead)"><Input type="number" min="1" value={s.maxDaysAhead} onChange={num('maxDaysAhead')} /></Label>
         <Label label="Advance needed after no-shows"><Input type="number" min="1" value={s.noShowAdvanceThreshold} onChange={num('noShowAdvanceThreshold')} /></Label>
-        <Label label="Chatbot hold (min)"><Input type="number" min="5" value={s.holdMinutes} onChange={num('holdMinutes')} /></Label>
+        {online && <Label label="Online hold (min)"><Input type="number" min="5" value={s.holdMinutes} onChange={num('holdMinutes')} /></Label>}
       </div>
-      <p className="text-xs text-white/50">Booking confirmations, the consent form link and reminders: Settings → WhatsApp messages.</p>
-      <Button variant="secondary" onClick={save}>Save rules</Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-white/50">Confirmations, the consent form link and reminders: Settings → WhatsApp messages.</p>
+        <Button variant="secondary" onClick={save}>Save rules</Button>
+      </div>
     </div>
   );
 }
@@ -488,6 +554,19 @@ function ServicePicker({ services, value, onChange }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** A numbered part of the New appointment form. */
+function Step({ n, title, hint, children }) {
+  return (
+    <section className="space-y-2">
+      <h4 className="flex items-center gap-2 text-sm font-semibold">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-[11px]">{n}</span>{title}
+        {hint && <span className="font-normal text-white/45">· {hint}</span>}
+      </h4>
+      {children}
+    </section>
   );
 }
 
