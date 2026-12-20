@@ -65,7 +65,7 @@ export const labelFor = (key) => NAV_GROUPS.flatMap((g) => g.links).find((l) => 
  * Side drawer navigation. On large screens it is pinned open beside the page (the menu button hides it);
  * on smaller screens it slides over the page and closes after choosing, tapping outside or pressing Esc.
  */
-const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen, isDesktop, userName, compact = false }) => {
+const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpen = open, setOpen, isDesktop, userName, compact = false, onChosen }) => {
   const panelRef = useRef(null);
   const overlay = open && !isDesktop;
 
@@ -83,7 +83,8 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
   // Icons only (e.g. on Settings, which has its own menu); names show on hover. Only when pinned on a desktop.
   const slim = compact && isDesktop;
   const groups = NAV_GROUPS.map((g) => ({ ...g, links: g.links.filter((l) => !allowedTabs || allowedTabs.includes(l.key)) })).filter((g) => g.links.length);
-  const choose = (key) => { onTabChange(key); if (!isDesktop) setOpen(false); };
+  // Choosing a page folds the menu away (to the icon rail on a computer); the menu button brings it back.
+  const choose = (key) => { onTabChange(key); if (onChosen) onChosen(); else if (!isDesktop) setOpen(false); };
   const counts = useNavCounts(activeTab);
 
   return (
@@ -92,9 +93,9 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
         <div className="h-full px-3 sm:px-4 flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setOpen(!open)}
-            aria-label={open ? 'Hide menu' : 'Show menu'}
-            aria-expanded={open}
+            onClick={() => setOpen(!menuOpen)}
+            aria-label={menuOpen ? 'Hide menu' : 'Show menu'}
+            aria-expanded={menuOpen}
             aria-controls="admin-drawer"
             className="p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10"
           >

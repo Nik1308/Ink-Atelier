@@ -34,24 +34,29 @@ const ROLE_TAB_KEYS = {
 const tabsForRole = (role) => ROLE_TAB_KEYS[role] || ['consent-forms'];
 
 const DESKTOP = '(min-width: 1024px)';
-const PIN_KEY = 'ia.admin.drawerPinned';
-const readPinned = () => { try { return localStorage.getItem(PIN_KEY) !== 'false'; } catch { return true; } };
 
-/** Desktop: drawer pinned open unless hidden (remembered). Smaller screens: closed until the menu button. */
+/**
+ * Desktop: the menu stays as a slim rail of icons beside the page; the menu button opens it in full, and choosing
+ * a page folds it back to the rail. Smaller screens: hidden until the menu button, and closed after choosing.
+ */
 function useDrawer() {
   const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP).matches);
-  const [open, setOpenState] = useState(() => window.matchMedia(DESKTOP).matches && readPinned());
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [expanded, setExpanded] = useState(true); // full on arrival, until a page is chosen
   useEffect(() => {
     const mq = window.matchMedia(DESKTOP);
-    const change = () => { setIsDesktop(mq.matches); setOpenState(mq.matches && readPinned()); };
+    const change = () => { setIsDesktop(mq.matches); setMobileOpen(false); };
     mq.addEventListener('change', change);
     return () => mq.removeEventListener('change', change);
   }, []);
-  const setOpen = (v) => {
-    setOpenState(v);
-    if (isDesktop) { try { localStorage.setItem(PIN_KEY, String(v)); } catch { /* private mode */ } }
+  return {
+    isDesktop,
+    open: isDesktop ? true : mobileOpen,
+    menuOpen: isDesktop ? expanded : mobileOpen,
+    setOpen: (v) => (isDesktop ? setExpanded(v) : setMobileOpen(v)),
+    slim: isDesktop && !expanded,
+    chosen: () => (isDesktop ? setExpanded(false) : setMobileOpen(false)),
   };
-  return { open, setOpen, isDesktop };
 }
 
 /** Supplier bills and the suppliers list, as two sections like the other pages. */
@@ -131,8 +136,8 @@ const AdminPage = () => {
       />
       <div data-admin-theme={theme.effective} className={`min-h-screen pb-10 ${theme.effective === 'dark' ? 'bg-gradient-to-br from-black via-gray-900 to-white' : ''}`}>
         <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} userName={userData?.name}
-          open={drawer.open} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} compact={activeTab === 'settings'} />
-        <div className={`transition-[padding] duration-200 ${drawer.isDesktop && drawer.open ? (activeTab === 'settings' ? 'pl-16' : 'pl-64') : ''}`}>
+          open={drawer.open} menuOpen={drawer.menuOpen} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} compact={drawer.slim} onChosen={drawer.chosen} />
+        <div className={`transition-[padding] duration-200 ${drawer.isDesktop ? (drawer.slim ? 'pl-16' : 'pl-64') : ''}`}>
         <div className="pt-20 max-w-7xl mx-auto px-2 sm:px-6">
           {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <><MorningSummary /><BusinessOverview /></>}
           {activeTab === 'clients' && allowedTabs.includes('clients') && <ClientsTab role={userData?.role} />}
