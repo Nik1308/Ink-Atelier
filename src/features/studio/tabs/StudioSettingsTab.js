@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, todayIndia } from '../api';
-import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 
 /** Owner-only setup: studio details on invoices, tax rates, catalog, stock items, supplies per service, tablets. */
@@ -9,18 +9,18 @@ const SETTINGS = [
   { group: 'Studio', pages: [
     { key: 'studio', label: 'Studio details', hint: 'Name, address, GSTIN, invoice numbers', render: () => <StudioDetails /> },
     { key: 'tax', label: 'Tax rates', hint: 'GST rates used on bills', render: () => <TaxRates /> },
-    { key: 'services', label: 'Services you bill', hint: 'Tattoo, piercings, PMU and prices', render: () => <Catalog /> },
+    { key: 'services', label: 'Services you bill', tab: 'Services', hint: 'Tattoo, piercings, PMU and prices', render: () => <Catalog /> },
     { key: 'costs', label: 'Paid services', hint: 'What the system pays for, and this month\'s costs', render: () => <PaidServices /> },
   ] },
   { group: 'Tablets', pages: [
-    { key: 'tablets', label: 'Studio tablets', hint: 'Consent-form tablets and the artist PIN', render: () => <div className="space-y-6"><Tablets /><StudioTabletPin /></div> },
+    { key: 'tablets', label: 'Studio tablets', tab: 'Tablets', hint: 'Consent-form tablets and the artist PIN', render: () => <div className="space-y-6"><Tablets /><StudioTabletPin /></div> },
   ] },
   { group: 'Clients', pages: [
-    { key: 'loyalty', label: 'Loyalty points', hint: 'Earning, value, bonuses, tiers', render: () => <LoyaltyRules /> },
+    { key: 'loyalty', label: 'Loyalty points', tab: 'Loyalty', hint: 'Earning, value, bonuses, tiers', render: () => <LoyaltyRules /> },
     { key: 'followups', label: 'Follow-ups', hint: 'Win-back, PMU refresh, calls', render: () => <FollowUpSettings /> },
   ] },
   { group: 'Messages', pages: [
-    { key: 'whatsapp', label: 'WhatsApp messages', hint: 'Everything sent automatically, and when', render: () => <WhatsAppSettings /> },
+    { key: 'whatsapp', label: 'WhatsApp messages', tab: 'WhatsApp', hint: 'Everything sent automatically, and when', render: () => <WhatsAppSettings /> },
     { key: 'assistant', label: 'Chat assistant', hint: 'What the website assistant knows', render: () => <AssistantSettings /> },
   ] },
 ];
@@ -32,29 +32,9 @@ export default function StudioSettingsTab() {
   const current = ALL_PAGES.find((x) => x.key === page) || ALL_PAGES[0];
   const pick = (k) => { setPage(k); try { localStorage.setItem(STORE, k); } catch { /* private mode */ } };
   return (
-    <div className="grid lg:grid-cols-[15rem_minmax(0,1fr)] gap-6 items-start">
-      <nav aria-label="Settings" className="hidden lg:block sticky top-4 rounded-2xl border border-white/15 bg-black/55 backdrop-blur-lg p-3 text-white">
-        {SETTINGS.map((g) => (
-          <div key={g.group} className="mb-3 last:mb-0">
-            <div className="px-2 pb-1 text-[11px] uppercase tracking-wider text-white/40">{g.group}</div>
-            {g.pages.map((x) => (
-              <button key={x.key} type="button" aria-current={x.key === current.key ? 'page' : undefined} onClick={() => pick(x.key)}
-                className={`w-full text-left rounded-lg px-2 py-1.5 ${x.key === current.key ? 'bg-white/15' : 'hover:bg-white/5'}`}>
-                <div className={`text-sm ${x.key === current.key ? 'font-semibold' : ''}`}>{x.label}</div>
-                <div className="text-xs text-white/45 leading-snug">{x.hint}</div>
-              </button>
-            ))}
-          </div>
-        ))}
-      </nav>
-      <div className="space-y-4 min-w-0">
-        <div className="lg:hidden">
-          <Select value={current.key} onChange={(e) => pick(e.target.value)} aria-label="Settings page">
-            {SETTINGS.map((g) => <optgroup key={g.group} label={g.group}>{g.pages.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</optgroup>)}
-          </Select>
-        </div>
-        {current.render()}
-      </div>
+    <div className="space-y-4">
+      <SectionTabs label="Settings" value={current.key} onChange={pick} items={ALL_PAGES.map((x) => [x.key, x.tab || x.label])} />
+      {current.render()}
     </div>
   );
 }
@@ -252,7 +232,7 @@ function Catalog() {
   };
 
   return (
-    <Panel title="Services you bill" actions={!adding && <Button className="!py-1.5 !px-3 text-sm" onClick={() => setAdding(true)}>+ Add a service</Button>}>
+    <Panel title="Services you bill" actions={!adding && <Button size="sm" onClick={() => setAdding(true)}>+ Add a service</Button>}>
       <div className="space-y-4">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
@@ -271,17 +251,17 @@ function Catalog() {
           })}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Input className="flex-1 min-w-[12rem] !py-1.5" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all services…" aria-label="Search services" />
-          <Select className="!w-44 !py-1.5" value={show} onChange={(e) => setShow(e.target.value)} aria-label="Show">
+          <Input className="flex-1 min-w-[12rem]" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all services…" aria-label="Search services" />
+          <Select className="!w-44" value={show} onChange={(e) => setShow(e.target.value)} aria-label="Show">
             <option value="all">All</option><option value="offered">Offered</option><option value="missing">Not offered yet</option>
           </Select>
-          <Button variant="secondary" className="!py-1.5 !px-3 text-sm" aria-expanded={showDefaults} onClick={() => setShowDefaults(!showDefaults)}>Defaults</Button>
+          <Button variant="secondary" aria-expanded={showDefaults} onClick={() => setShowDefaults(!showDefaults)}>Defaults</Button>
         </div>
         {showDefaults && (
           <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 flex flex-wrap items-center gap-3 text-sm">
             <span className="text-white/70">New services start with</span>
-            <Label label="SAC/HSN"><Input className="!w-28 !py-1.5" aria-label="SAC / HSN for new services" value={defaults.sacHsn} onChange={(e) => setDefaults({ ...defaults, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
-            <Label label="GST"><Select className="!w-32 !py-1.5" aria-label="GST for new services" value={defaults.taxRateId} onChange={(e) => setDefaults({ ...defaults, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
+            <Label label="SAC/HSN"><Input className="!w-28" aria-label="SAC / HSN for new services" value={defaults.sacHsn} onChange={(e) => setDefaults({ ...defaults, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
+            <Label label="GST"><Select className="!w-32" aria-label="GST for new services" value={defaults.taxRateId} onChange={(e) => setDefaults({ ...defaults, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
           </div>
         )}
 
@@ -350,8 +330,8 @@ function ServiceRow({ row, rates, defaults, onDone, onError, onSupplies }) {
             <input className="w-20 bg-transparent border-b border-white/20 focus:border-white/60 outline-none text-white/80 px-0.5 py-0" aria-label="SAC / HSN" value={f.sacHsn} onChange={(e) => setF({ ...f, sacHsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} />
           </label>
           {!it && <span className="text-amber-200/80">Not offered yet{!ready && ' · enter a price to offer it'}</span>}
-          {!it && ready && <Button className="!py-0.5 !px-2.5 text-xs" busy={busy} disabled={busy} onClick={save}>Offer</Button>}
-          {it && changed && <Button className="!py-0.5 !px-2.5 text-xs" busy={busy} disabled={!ready || busy} onClick={save}>Save changes</Button>}
+          {!it && ready && <Button size="sm" busy={busy} disabled={busy} onClick={save}>Offer</Button>}
+          {it && changed && <Button size="sm" busy={busy} disabled={!ready || busy} onClick={save}>Save changes</Button>}
           {it && !it.active && <span>Hidden from bills</span>}
           {it && !changed && <button type="button" className="underline hover:text-white" onClick={() => onSupplies(it)}>Supplies</button>}
           {it && !changed && <button type="button" className="underline hover:text-white" onClick={() => api.patch(`/catalog/${it.id}`, { active: !it.active }).then(() => onDone(it.active ? `${it.name} hidden.` : `${it.name} offered again.`)).catch(onError)}>{it.active ? 'Hide' : 'Show again'}</button>}
@@ -359,8 +339,8 @@ function ServiceRow({ row, rates, defaults, onDone, onError, onSupplies }) {
       </div>
       {quoted
         ? <span className="w-28 shrink-0 text-xs text-white/60 pt-2 text-right">Set on each bill</span>
-        : <Input className="!w-28 shrink-0 !py-1.5 text-right" type="number" min="1" aria-label="Price" placeholder="₹" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}
-      <Select className="!w-24 shrink-0 !py-1.5" aria-label="GST" value={f.taxRateId} onChange={(e) => setF({ ...f, taxRateId: e.target.value })}>
+        : <Input className="!w-28 shrink-0 text-right" type="number" min="1" aria-label="Price" placeholder="₹" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}
+      <Select className="!w-24 shrink-0" aria-label="GST" value={f.taxRateId} onChange={(e) => setF({ ...f, taxRateId: e.target.value })}>
         <option value="">GST…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name.replace(/^GST\s*/i, '')}</option>)}
       </Select>
     </div>
@@ -553,7 +533,7 @@ export function Num({ value, onChange, before, after, step = 'any', min = 0, max
   return (
     <span className="relative inline-block w-40">
       {unit('left-3', before)}
-      <Input className="!w-full !py-1.5" type="number" min={min} max={max} step={step} value={value} onChange={onChange}
+      <Input className="!w-full" type="number" min={min} max={max} step={step} value={value} onChange={onChange}
         style={{ paddingLeft: before ? '1.75rem' : undefined, paddingRight: after ? `calc(${String(after).length}ch + 1.25rem)` : undefined }} {...rest} />
       {unit('right-3', after)}
     </span>
@@ -630,7 +610,7 @@ function LoyaltyRules() {
           <div className="hidden sm:grid grid-cols-[1fr_10rem_10rem] gap-3 px-4 py-1.5 text-xs text-white/45"><span>Tier</span><span>From spend</span><span>Points</span></div>
           {form.tiers.map((t, i) => (
             <div key={t.key} className="grid grid-cols-[1fr_10rem_10rem] gap-3 items-center px-4 py-2">
-              <Input className="!py-1.5 max-w-[15rem]" value={t.name} onChange={(e) => setTier(i, { name: e.target.value })} aria-label="Tier name" />
+              <Input className="max-w-[15rem]" value={t.name} onChange={(e) => setTier(i, { name: e.target.value })} aria-label="Tier name" />
               {i === 0 ? <span className="text-sm text-white/50 pl-3">Everyone</span> : <Num before="₹" width="!w-28" value={t.minSpend} onChange={(e) => setTier(i, { minSpend: e.target.value })} aria-label={`${t.name} starts at`} />}
               <Num after="×" step="0.05" min={1} width="!w-20" value={t.multiplier} onChange={(e) => setTier(i, { multiplier: e.target.value })} aria-label={`${t.name} multiplier`} />
             </div>
@@ -773,7 +753,7 @@ function WhatsAppSettings() {
 
         <Card title="Your numbers">
           <Row label="Usual WhatsApp number" hint="Where clients chat with you; messages link to it">
-            <Input className="!w-48 !py-1.5" value={m.chatNumber || ''} onChange={(e) => em('chatNumber', e.target.value)} placeholder="+91 98450 12345" />
+            <Input className="!w-48" value={m.chatNumber || ''} onChange={(e) => em('chatNumber', e.target.value)} placeholder="+91 98450 12345" />
           </Row>
           <Row label="Messaging number only sends" hint="Anyone who writes to it gets one reply pointing to your usual number. YES and STOP still work.">{on('sendOnly')}</Row>
         </Card>
@@ -801,7 +781,7 @@ function WhatsAppSettings() {
           <Row label={words('Google review request', ['review_request'])} hint={m.reviewRequest && !m.reviewLink ? 'Add the review link below, or nothing is sent' : undefined}>{m.reviewRequest && days('reviewRequestDays')}{on('reviewRequest')}</Row>
           {m.reviewRequest && (
             <Row label="Google review link">
-              <Input className="!w-72 !py-1.5" value={m.reviewLink || ''} onChange={(e) => em('reviewLink', e.target.value)} placeholder="https://g.page/r/…/review" />
+              <Input className="!w-72" value={m.reviewLink || ''} onChange={(e) => em('reviewLink', e.target.value)} placeholder="https://g.page/r/…/review" />
             </Row>
           )}
           <Row label={words('PMU touch-up reminder', ['pmu_touchup_reminder'])}>{m.pmuTouchUp && days('pmuTouchUpDays')}{on('pmuTouchUp')}</Row>
@@ -828,7 +808,7 @@ function WhatsAppSettings() {
                   <>
                     <Row label="Your WhatsApp number"><PhoneInput className="w-72" value={digest.phone || ''} onChange={(v) => edit(setDigest, digest)('phone', v)} /></Row>
                     <Row label="Send at">
-                      <Select className="!w-28 !py-1.5" value={digest.sendHour} onChange={(e) => edit(setDigest, digest)('sendHour', e.target.value)} aria-label="Summary time">
+                      <Select className="!w-28" value={digest.sendHour} onChange={(e) => edit(setDigest, digest)('sendHour', e.target.value)} aria-label="Summary time">
                         {[6, 7, 8, 9, 10, 11].map((h) => <option key={h} value={h}>{h}:00 am</option>)}
                       </Select>
                     </Row>
@@ -848,9 +828,9 @@ function WhatsAppSettings() {
 
         <Card title="Quiet hours" hint="Reminders and offers wait until morning. Bills and aftercare still go out straight away.">
           <Row label="No messages between">
-            <Select className="!w-28 !py-1.5" value={m.quietStartHour} onChange={(e) => em('quietStartHour', e.target.value)} aria-label="Quiet from">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
+            <Select className="!w-28" value={m.quietStartHour} onChange={(e) => em('quietStartHour', e.target.value)} aria-label="Quiet from">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
             <span className="text-sm text-white/60">and</span>
-            <Select className="!w-28 !py-1.5" value={m.quietEndHour} onChange={(e) => em('quietEndHour', e.target.value)} aria-label="Quiet until">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
+            <Select className="!w-28" value={m.quietEndHour} onChange={(e) => em('quietEndHour', e.target.value)} aria-label="Quiet until">{HOURS.map(([h, t]) => <option key={h} value={h}>{t}</option>)}</Select>
           </Row>
         </Card>
         <div className="flex justify-end"><Button type="submit" busy={busy}>Save WhatsApp settings</Button></div>
@@ -955,7 +935,7 @@ function PointsLineEditor() {
       {POINTS_LINES.map(([k, label, tokens, ex]) => (
         <div key={k} className="space-y-1">
           <div className="text-xs text-white/70">{label} <span className="text-white/40">· you can use {tokens}</span></div>
-          <Input className="!py-1.5" value={s[k] || ''} onChange={(e) => { setSaved(false); setS({ ...s, [k]: e.target.value }); }} aria-label={label} />
+          <Input  value={s[k] || ''} onChange={(e) => { setSaved(false); setS({ ...s, [k]: e.target.value }); }} aria-label={label} />
           <div className="text-xs text-white/45">e.g. {fill(s[k], ex)}</div>
         </div>
       ))}
@@ -1187,14 +1167,14 @@ function ExpenseAutomation() {
         <Toggle label="addAsExpenses" checked={!!s.addAsExpenses} onChange={(v) => set('addAsExpenses', v)} />
       </Row>
       <Row label="Starting with" hint="The first month whose costs are added">
-        <Input className="!w-40 !py-1.5" type="month" value={s.fromMonth} onChange={(e) => set('fromMonth', e.target.value)} />
+        <Input className="!w-40" type="month" value={s.fromMonth} onChange={(e) => set('fromMonth', e.target.value)} />
       </Row>
       <Row label="Vercel" hint="Billed in dollars: enter roughly what reaches your card">{amount('vercelMonthly', 'a month')}</Row>
       <Row label="Railway" hint="Billed in dollars, varies with use">{amount('railwayMonthly', 'a month')}</Row>
       <Row label="Zoho Books" hint="Leave empty once cancelled">{amount('zohoMonthly', 'a month')}</Row>
       <Row label="Domain inkatelier.in">
         {amount('domainYearly', 'a year')}
-        <Select className="!w-36 !py-1.5" value={s.domainRenewMonth ?? ''} onChange={(e) => set('domainRenewMonth', e.target.value)} aria-label="Renews in">
+        <Select className="!w-36" value={s.domainRenewMonth ?? ''} onChange={(e) => set('domainRenewMonth', e.target.value)} aria-label="Renews in">
           <option value="">Renews in…</option>
           {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
         </Select>
@@ -1225,18 +1205,14 @@ function AssistantSettings() {
       <form onSubmit={save} className="space-y-3">
         <ErrorBox error={error} />
         {saved && <Notice>Saved. The assistant uses these from its next reply.</Notice>}
-        <div className="rounded-xl border border-white/10 p-3 space-y-2">
-          <div className="text-sm font-semibold">On the website</div>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!s.webChatButton} onChange={(e) => setS({ ...s, webChatButton: e.target.checked })} />
-            <span>Show the "Chat with us" button <span className="text-white/50">(off: no chat anywhere on the site)</span></span></label>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={!!s.onlineBooking} onChange={(e) => setS({ ...s, onlineBooking: e.target.checked })} />
-            <span>Clients can book appointments themselves <span className="text-white/50">(off: the Book page says to call or WhatsApp, and the assistant can't book, move or cancel)</span></span></label>
-          <p className="text-xs text-white/45">The website picks up a change within a minute.</p>
-        </div>
-        <div className="flex flex-wrap gap-6">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.webEnabled} onChange={(e) => setS({ ...s, webEnabled: e.target.checked })} /> Answer website chats</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.whatsappEnabled} onChange={(e) => setS({ ...s, whatsappEnabled: e.target.checked })} /> Answer WhatsApp messages</label>
-        </div>
+        <Card title="On the website" hint="The website picks up a change within a minute.">
+          <Row label='Show the "Chat with us" button' hint="Off: no chat anywhere on the site"><Toggle label="Chat button" checked={s.webChatButton} onChange={(v) => setS({ ...s, webChatButton: v })} /></Row>
+          <Row label="Clients can book appointments themselves" hint="Off: the Book page says to call or WhatsApp, and the assistant can't book, move or cancel"><Toggle label="Online booking" checked={s.onlineBooking} onChange={(v) => setS({ ...s, onlineBooking: v })} /></Row>
+        </Card>
+        <Card title="The assistant answers">
+          <Row label="Website chats"><Toggle label="Answer website chats" checked={s.webEnabled} onChange={(v) => setS({ ...s, webEnabled: v })} /></Row>
+          <Row label="WhatsApp messages"><Toggle label="Answer WhatsApp messages" checked={s.whatsappEnabled} onChange={(v) => setS({ ...s, whatsappEnabled: v })} /></Row>
+        </Card>
         <div className="grid md:grid-cols-3 gap-3">
           <Label label="Assistant name"><Input value={s.assistantName} onChange={(e) => setS({ ...s, assistantName: e.target.value })} /></Label>
           <Label label="Most replies per day" hint="A safety cap; beyond it chats go to the team"><Input type="number" min="0" value={s.dailyTurnLimit} onChange={(e) => setS({ ...s, dailyTurnLimit: e.target.value })} /></Label>

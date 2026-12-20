@@ -38,7 +38,7 @@ function FollowUps({ steps, onChange }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm">
               Send
-              <Select className="!w-24 !py-1.5" value={st.daysAfter} onChange={(e) => set(i, { daysAfter: Number(e.target.value) })} aria-label="Days after the first message">
+              <Select className="!w-24" value={st.daysAfter} onChange={(e) => set(i, { daysAfter: Number(e.target.value) })} aria-label="Days after the first message">
                 {FOLLOW_DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
               </Select>
               day{Number(st.daysAfter) === 1 ? '' : 's'} after the first message
@@ -222,7 +222,7 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
 
         <Card title="Message">
           <Row label="Name" hint="Only you see this">
-            <Input className="!w-48 !py-1.5" value={form.name} maxLength={80} disabled={sent} required onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Diwali 2026" />
+            <Input className="!w-48" value={form.name} maxLength={80} disabled={sent} required onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Diwali 2026" />
           </Row>
           <div className="px-4 py-3 space-y-3">
             <div className="flex items-center justify-between gap-3">
@@ -255,21 +255,21 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
                 ))}
               </span>
               {form.offerType && (
-                <Input className="!w-24 !py-1.5 text-right" type="number" min="1" max={form.offerType === 'percent' ? 90 : undefined} disabled={sent} value={form.offerValue ?? ''}
+                <Input className="!w-24 text-right" type="number" min="1" max={form.offerType === 'percent' ? 90 : undefined} disabled={sent} value={form.offerValue ?? ''}
                   onChange={(e) => set({ offerValue: e.target.value })} aria-label={form.offerType === 'percent' ? 'Percent off' : 'Rupees off'} placeholder={form.offerType === 'percent' ? '%' : '₹'} />
               )}
             </span>
           </Row>
           {form.offerType && (form.kind === 'birthday' ? (
             <Row label="Offer lasts" hint="From the day the client gets the message">
-              <Select className="!w-48 !py-1.5" value={form.offerDays ?? ''} onChange={(e) => set({ offerDays: e.target.value || null })}>
+              <Select className="!w-48" value={form.offerDays ?? ''} onChange={(e) => set({ offerDays: e.target.value || null })}>
                 <option value="">No end date</option>
                 {[7, 14, 30, 45, 60].map((d) => <option key={d} value={d}>{d} days</option>)}
               </Select>
             </Row>
           ) : (
             <Row label="Offer ends on" hint="Billing stops offering it after this day">
-              <Input type="date" className="!w-48 !py-1.5" min={form.sendOn || todayIndia()} disabled={sent} value={form.offerEndsOn || ''} onChange={(e) => set({ offerEndsOn: e.target.value })} />
+              <Input type="date" className="!w-48" min={form.sendOn || todayIndia()} disabled={sent} value={form.offerEndsOn || ''} onChange={(e) => set({ offerEndsOn: e.target.value })} />
             </Row>
           ))}
         </Card>
@@ -294,18 +294,18 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
         <Card title="When">
           {form.kind === 'birthday' ? (
             <Row label="Send it" hint="Checked every day">
-              <Select className="!w-48 !py-1.5" value={form.daysBefore} onChange={(e) => set({ daysBefore: e.target.value })}>
+              <Select className="!w-48" value={form.daysBefore} onChange={(e) => set({ daysBefore: e.target.value })}>
                 <option value={0}>On the birthday</option>
                 {[1, 2, 3, 5, 7, 10, 14, 21, 30].map((d) => <option key={d} value={d}>{d} day{d === 1 ? '' : 's'} before</option>)}
               </Select>
             </Row>
           ) : (
             <Row label="Day">
-              <Input type="date" className="!w-48 !py-1.5" min={todayIndia()} value={form.sendOn || ''} disabled={sent} onChange={(e) => set({ sendOn: e.target.value })} />
+              <Input type="date" className="!w-48" min={todayIndia()} value={form.sendOn || ''} disabled={sent} onChange={(e) => set({ sendOn: e.target.value })} />
             </Row>
           )}
           <Row label="Time" hint="Quiet hours from WhatsApp settings still apply">
-            <Select className="!w-48 !py-1.5" value={form.sendHour} disabled={sent} onChange={(e) => set({ sendHour: e.target.value })}>
+            <Select className="!w-48" value={form.sendHour} disabled={sent} onChange={(e) => set({ sendHour: e.target.value })}>
               {HOURS.map(([h, l]) => <option key={h} value={h}>{l}</option>)}
             </Select>
           </Row>
@@ -317,12 +317,12 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
           <Row label="Had these services"><Checks options={SERVICES} value={form.categories} disabled={sent} onChange={(v) => set({ categories: v })} /></Row>
           <Row label="Loyalty tier"><Checks options={tiers} value={form.tiers} disabled={sent} onChange={(v) => set({ tiers: v })} /></Row>
           <Row label="Last visit">
-            <Select className="!w-48 !py-1.5" value={form.visitedWithinMonths ?? ''} disabled={sent} onChange={(e) => set({ visitedWithinMonths: e.target.value || null })}>
+            <Select className="!w-48" value={form.visitedWithinMonths ?? ''} disabled={sent} onChange={(e) => set({ visitedWithinMonths: e.target.value || null })}>
               {VISITED.map(([v, l]) => <option key={l} value={v}>{l}</option>)}
             </Select>
           </Row>
           <Row label="Loyalty points" hint="Only clients with at least this many points to use">
-            <Input className="!w-48 !py-1.5 text-right" type="number" min="1" placeholder="Any" disabled={sent} value={form.minPoints ?? ''} onChange={(e) => set({ minPoints: e.target.value || null })} aria-label="At least this many points" />
+            <Input className="!w-48 text-right" type="number" min="1" placeholder="Any" disabled={sent} value={form.minPoints ?? ''} onChange={(e) => set({ minPoints: e.target.value || null })} aria-label="At least this many points" />
           </Row>
           <Row label="Leave out clients with an appointment booked"><Toggle label="Leave out booked clients" checked={!!form.skipBooked} onChange={(v) => !sent && set({ skipBooked: v })} /></Row>
           <div className="px-4 py-3 text-sm text-white/70">

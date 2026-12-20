@@ -152,7 +152,7 @@ function InstagramPicker({ onPicked, onClose }) {
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Input className="!w-64 !py-1.5" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(24); }} placeholder="Search captions, e.g. shiva, helix, lips" aria-label="Search posts" />
+          <Input className="!w-64" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(24); }} placeholder="Search captions, e.g. shiva, helix, lips" aria-label="Search posts" />
           <div className="inline-flex rounded-lg border border-white/20 overflow-hidden text-sm" role="group" aria-label="Kind">
             {[['all', 'All'], ['reels', 'Reels'], ['posts', 'Photos'], ['carousels', 'Carousels']].map(([k, l]) => (
               <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setLimit(24); }} className={`px-3 py-1.5 ${kind === k ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{l}</button>

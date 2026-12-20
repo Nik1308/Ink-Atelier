@@ -72,11 +72,11 @@ export default function Expenses({ isOwner }) {
             { key: 'category', label: 'Type', render: (r) => LABEL[r.category] || r.category || 'Other' },
             { key: 'amount', label: 'Amount', right: true, render: (r) => (fix?.id === r.id ? (
               <div className="flex flex-col items-end gap-1">
-                <Input className="!w-28 !py-1 text-right" type="number" min="0" step="0.01" value={fix.amount} onChange={(e) => setFix({ ...fix, amount: e.target.value })} aria-label="Invoice amount" autoFocus />
-                <Input className="!w-28 !py-1 text-right" type="number" min="0" step="0.01" value={fix.gst} onChange={(e) => setFix({ ...fix, gst: e.target.value })} placeholder="GST (optional)" aria-label="GST on the invoice" />
+                <Input className="!w-28 text-right" type="number" min="0" step="0.01" value={fix.amount} onChange={(e) => setFix({ ...fix, amount: e.target.value })} aria-label="Invoice amount" autoFocus />
+                <Input className="!w-28 text-right" type="number" min="0" step="0.01" value={fix.gst} onChange={(e) => setFix({ ...fix, gst: e.target.value })} placeholder="GST (optional)" aria-label="GST on the invoice" />
                 <span className="flex gap-1">
-                  <Button className="!py-1 !px-2 text-xs" disabled={!(Number(fix.amount) >= 0) || fix.amount === ''} onClick={saveAmount}>Save</Button>
-                  <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => setFix(null)}>Cancel</Button>
+                  <Button size="sm" disabled={!(Number(fix.amount) >= 0) || fix.amount === ''} onClick={saveAmount}>Save</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setFix(null)}>Cancel</Button>
                 </span>
               </div>
             ) : (

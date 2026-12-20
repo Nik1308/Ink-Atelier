@@ -98,14 +98,14 @@ export default function AdsTab() {
       {test && <p className="text-sm text-amber-100/90">No ad account is connected, so these numbers are made up to show how it works, and nothing is sent to Meta.</p>}
 
       {section === 'performance' && <Panel title="Performance" actions={<>
-        <Select className="!w-44 !py-1.5" value={preset} onChange={(e) => choosePreset(e.target.value)} aria-label="Dates">
+        <Select className="!w-44" value={preset} onChange={(e) => choosePreset(e.target.value)} aria-label="Dates">
           {PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </Select>
         {preset === 'custom' && (
           <span className="flex items-center gap-1.5 text-sm">
-            <Input type="date" className="!w-40 !py-1.5" max={dates.to} value={dates.from} onChange={(e) => { if (e.target.value) { setDates({ ...dates, from: e.target.value }); setPage(1); } }} aria-label="From" />
+            <Input type="date" className="!w-40" max={dates.to} value={dates.from} onChange={(e) => { if (e.target.value) { setDates({ ...dates, from: e.target.value }); setPage(1); } }} aria-label="From" />
             <span className="text-white/50">to</span>
-            <Input type="date" className="!w-40 !py-1.5" min={dates.from} max={shiftDay(todayIndia(), -1)} value={dates.to} onChange={(e) => { if (e.target.value) { setDates({ ...dates, to: e.target.value }); setPage(1); } }} aria-label="To" />
+            <Input type="date" className="!w-40" min={dates.from} max={shiftDay(todayIndia(), -1)} value={dates.to} onChange={(e) => { if (e.target.value) { setDates({ ...dates, to: e.target.value }); setPage(1); } }} aria-label="To" />
           </span>
         )}
         <Button variant="secondary" busy={busy === 'run'} onClick={() => act('run', () => api.post('/ads/run'), 'Reviewed.')}>Review now</Button>

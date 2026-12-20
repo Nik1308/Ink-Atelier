@@ -101,7 +101,7 @@ export default function AdBudget({ onChanged }) {
                   const changed = edit[r.id] !== undefined && Number(edit[r.id]) !== current;
                   return (
                     <span className="inline-flex items-center gap-2 justify-end">
-                      <Input className="!w-28 !py-1 text-right" type="number" min="100" step="10" value={value} disabled={locked} aria-label={`${r.name} daily budget`}
+                      <Input className="!w-28 text-right" type="number" min="100" step="10" value={value} disabled={locked} aria-label={`${r.name} daily budget`}
                         onChange={(e) => setEdit({ ...edit, [r.id]: e.target.value })} />
                       {changed && <Button busy={busy === r.id} disabled={Number(value) < 100} onClick={() => saveRow(r)}>Save</Button>}
                     </span>

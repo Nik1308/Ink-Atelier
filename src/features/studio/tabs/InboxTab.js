@@ -248,7 +248,7 @@ function Conversation({ id, onBack, onChanged }) {
           <Textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} className="!min-h-[44px] max-h-40"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); reply(); } }}
             placeholder={c.channel === 'whatsapp' ? 'Reply on WhatsApp…' : 'Reply in the website chat…'} aria-label="Reply" />
-          <Button type="submit" busy={busy} disabled={!text.trim()} aria-label="Send" className="h-[44px] w-[44px] !px-0 flex items-center justify-center"><FiSend className="text-base" /></Button>
+          <Button type="submit" busy={busy} disabled={!text.trim()} aria-label="Send" className="!h-11 !w-11 !min-w-0 !px-0"><FiSend className="text-base" /></Button>
         </div>
         <p className="text-[11px] text-white/40 mt-1.5">
           Enter to send, Shift+Enter for a new line.{c.turns > 0 ? ' Replying takes the chat over; the assistant stays quiet until you hand it back.' : ''}

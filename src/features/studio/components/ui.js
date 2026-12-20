@@ -7,7 +7,7 @@ export const Panel = ({ title, actions, children, className = '' }) => (
   <section className={`bg-black/55 backdrop-blur-lg border border-white/15 rounded-2xl p-4 sm:p-6 text-white ${className}`}>
     {(title || actions) && (
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        {title && <h2 className="text-lg font-semibold">{title}</h2>}
+        {title && <h2>{title}</h2>}
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
     )}
@@ -22,19 +22,33 @@ const tone = {
   success: 'bg-emerald-600 text-white hover:bg-emerald-700',
 };
 
-tone.ghost = 'text-white/70 hover:text-white hover:bg-white/10';
-const sizes = { md: 'px-4 py-2 text-sm rounded-lg', sm: 'px-2.5 py-1 text-xs rounded-md' };
+// Tertiary: a quiet text button (Cancel, Hide, Change…), no box until hovered.
+tone.tertiary = 'text-white/70 hover:text-white hover:bg-white/10';
+tone.ghost = tone.tertiary;
+const sizes = { md: 'h-9 min-w-[6.5rem] px-4 text-sm rounded-lg', sm: 'h-7 min-w-[4.5rem] px-3 text-xs rounded-md' };
 
-/** Buttons: `md` for page and form actions, `sm` inside table rows and cards. */
+/**
+ * The one button of the admin. Variants: primary (the main action, one per view), secondary (other actions),
+ * tertiary (quiet: cancel, hide), danger, success. Sizes: md for page and form actions, sm inside rows and cards.
+ * Heights and minimum widths are fixed, so buttons line up wherever they are.
+ */
 export const Button = ({ variant = 'primary', size = 'md', className = '', busy, children, ...props }) => (
   <button
     type="button"
     {...props}
     disabled={props.disabled || busy}
-    className={`${sizes[size]} font-semibold transition whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-50 disabled:cursor-not-allowed ${tone[variant]} ${className}`}
+    className={`inline-flex items-center justify-center gap-1.5 ${sizes[size]} font-semibold transition whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-50 disabled:cursor-not-allowed ${tone[variant]} ${className}`}
   >
     {busy ? 'Working…' : children}
   </button>
+);
+
+/** A labelled checkbox, the same everywhere: the text, and an optional quieter explanation. */
+export const Check = ({ checked, onChange, label, hint, disabled, className = '' }) => (
+  <label className={`flex items-start gap-2.5 text-sm ${disabled ? 'opacity-50' : 'cursor-pointer'} ${className}`}>
+    <input type="checkbox" className="mt-0.5" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    <span>{label}{hint && <span className="block text-xs text-white/50 mt-0.5">{hint}</span>}</span>
+  </label>
 );
 
 /**
@@ -101,7 +115,9 @@ export function MoreMenu({ items, label = 'More' }) {
   );
 }
 
-const field = 'w-full rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/50';
+// Every input and dropdown: same height, text size, border and focus ring.
+const field = 'w-full h-10 sm:h-9 rounded-lg bg-black/40 border border-white/20 px-3 text-base sm:text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/50';
+const area = 'w-full rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-base sm:text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/50';
 
 export const Label = ({ label, hint, children, className = '' }) => (
   <label className={`block text-sm ${className}`}>
@@ -112,7 +128,7 @@ export const Label = ({ label, hint, children, className = '' }) => (
 );
 
 export const Input = React.forwardRef(({ className = '', ...props }, ref) => <input ref={ref} {...props} className={`${field} ${className}`} />);
-export const Textarea = React.forwardRef(({ className = '', ...props }, ref) => <textarea ref={ref} rows={3} {...props} className={`${field} ${className}`} />);
+export const Textarea = React.forwardRef(({ className = '', ...props }, ref) => <textarea ref={ref} rows={3} {...props} className={`${area} ${className}`} />);
 export const Select = ({ className = '', children, ...props }) => (
   <select {...props} className={`${field} ${className}`}>
     {children}

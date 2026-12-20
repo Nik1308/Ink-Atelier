@@ -34,7 +34,7 @@ function IdeaCard({ idea, onDismiss }) {
           <h3 className="font-semibold text-base break-words">{idea.title}</h3>
           <p className="text-xs text-white/60 break-words">{idea.format}</p>
         </div>
-        <Button variant="secondary" className="!py-1 !px-3 text-xs" onClick={() => onDismiss(idea.key)}>Not for us</Button>
+        <Button size="sm" variant="secondary" onClick={() => onDismiss(idea.key)}>Not for us</Button>
       </div>
       <ul className="text-sm text-white/80 list-disc pl-5 space-y-0.5">{idea.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
       {idea.trend?.sources?.length > 0 && (

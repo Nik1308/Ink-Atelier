@@ -474,7 +474,7 @@ function Box({ title, hint, children }) {
   return (
     <section className="bg-black/55 backdrop-blur-lg border border-white/15 rounded-2xl p-4 sm:p-5 space-y-3 text-white">
       <div>
-        <h3 className="font-semibold">{title}</h3>
+        <h2>{title}</h2>
         {hint && <p className="text-xs text-white/50 mt-0.5">{hint}</p>}
       </div>
       {children}
