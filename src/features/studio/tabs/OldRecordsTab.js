@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, day, rupees } from '../api';
+import { api, day, openSignedLink, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Notice, Panel } from '../components/ui';
 import { formatPhone } from '../components/PhoneInput';
 import OldConsentView from '../components/OldConsentView';
 
 const when = (d) => (d ? day(new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) : '–');
-const SECTIONS = [['consents', 'Consent forms'], ['payments', 'Payments'], ['advances', 'Advances']];
+const SECTIONS = [['consents', 'Consent forms'], ['payments', 'Payments'], ['zoho', 'Other Zoho invoices'], ['advances', 'Advances']];
 
 /** Records from before the switch, read-only. Consent forms are legal records and include health answers. */
 export default function OldRecordsTab({ role }) {
@@ -17,7 +17,7 @@ export default function OldRecordsTab({ role }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
 
-  const path = { consents: 'old-consents', payments: 'old-payments', advances: 'old-advances' }[section];
+  const path = { consents: 'old-consents', payments: 'old-payments', zoho: 'zoho-invoices', advances: 'old-advances' }[section];
   const load = useCallback(() => api.get(`/records/${path}?q=${encodeURIComponent(q)}&page=${page}`).then(setData).catch(setError), [path, q, page]);
   useEffect(() => { setData(null); const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
@@ -63,9 +63,23 @@ export default function OldRecordsTab({ role }) {
             { key: 'client', label: 'Client', render: (r) => r.customer?.name },
             { key: 'service', label: 'Service' },
             { key: 'paymentType', label: 'Paid by' },
-            { key: 'invoice', label: 'Zoho invoice', render: (r) => r.invoice?.invoiceNumber || '–' },
+            { key: 'invoice', label: 'Invoice', render: (r) => (r.invoice?.pdfKey
+              ? <button type="button" className="underline" onClick={() => openSignedLink(`/records/old-invoices/${r.invoice.id}/pdf-link`).catch(setError)}>{r.invoice.invoiceNumber || 'PDF'}</button>
+              : r.invoice?.invoiceNumber || '–') },
             { key: 'amount', label: 'Amount (incl. GST)', right: true, render: (r) => rupees(Number(r.amount) + Number(r.gst || 0)) },
           ]} />
+        )}
+        {data && section === 'zoho' && (
+          <>
+            <p className="text-xs text-white/50">Invoices made in Zoho Books that have no matching payment here (for example drafts or bills entered only in Zoho). Kept with their PDF.</p>
+            <DataTable rows={data.rows} empty="None." columns={[
+              { key: 'invoiceDate', label: 'Date', render: (r) => day(String(r.invoiceDate).slice(0, 10)) },
+              { key: 'invoiceNumber', label: 'Invoice', render: (r) => <button type="button" className="underline" onClick={() => openSignedLink(`/records/zoho-invoices/${r.id}/pdf-link`).catch(setError)}>{r.invoiceNumber || 'PDF'}</button> },
+              { key: 'customerName', label: 'Client' },
+              { key: 'status', label: 'Zoho status', render: (r) => <span className="capitalize">{String(r.status).replace('_', ' ')}</span> },
+              { key: 'total', label: 'Total', right: true, render: (r) => rupees(r.total) },
+            ]} />
+          </>
         )}
         {data && section === 'advances' && (
           <DataTable rows={data.rows} empty="No old advances." columns={[
