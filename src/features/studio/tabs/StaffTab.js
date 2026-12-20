@@ -489,7 +489,7 @@ function Payroll() {
   return (
     <Panel title="Payroll">
       <div className="space-y-4">
-        <p className="text-sm text-white/60">A draft is made automatically on the payroll day each month. Check it, add bonuses, then approve.</p>
+        <p className="text-sm text-white/60">A draft is made automatically on the payroll day each month. Open it to check it, change anyone's net pay, then approve.</p>
         <ErrorBox error={error} />
         <div className="flex flex-wrap gap-2 items-end">
           <Label label="Month"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Label>
@@ -502,21 +502,28 @@ function Payroll() {
           { key: 'gross', label: 'Gross', right: true, render: (r) => rupees(r.totalGross) },
           { key: 'net', label: 'Net to pay', right: true, render: (r) => rupees(r.totalNet) },
         ]} />
-        {open && <Run id={open} onChanged={load} />}
+        {open && <Run id={open} onChanged={load} onClose={() => setOpen(null)} />}
       </div>
     </Panel>
   );
 }
 
-function Run({ id, onChanged }) {
+const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+
+/** One month's payroll in a drawer: the breakdown per person, net pay editable while it's a draft. */
+function Run({ id, onChanged, onClose }) {
   const [run, setRun] = useState(null);
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(null);
   const load = useCallback(() => api.get(`/staff/payroll/runs/${id}`).then(setRun).catch(setError), [id]);
-  useEffect(() => { load(); }, [load]);
-  if (!run) return <ErrorBox error={error} />;
-  const isDraft = run.status === 'draft';
-  const update = (slipId, patch) => api.patch(`/staff/payroll/payslips/${slipId}`, patch).then(load).catch(setError);
-  const act = (path) => api.post(`/staff/payroll/runs/${id}/${path}`).then(() => { load(); onChanged(); }).catch(setError);
+  useEffect(() => { setRun(null); load(); }, [load]);
+  const isDraft = run?.status === 'draft';
+  const update = (slipId, patch) => { setError(null); return api.patch(`/staff/payroll/payslips/${slipId}`, patch).then(() => { load(); onChanged(); }).catch(setError); };
+  const act = async (path) => {
+    if (path === 'approve' && !window.confirm(`Approve ${monthLabel(run.month)} payroll? It's locked after this: salary expenses are recorded and payslips sent to people with WhatsApp ticked.`)) return;
+    setBusy(path); setError(null);
+    try { await api.post(`/staff/payroll/runs/${id}/${path}`); await load(); onChanged(); } catch (e) { setError(e); } finally { setBusy(null); }
+  };
   const bankFile = async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/staff/payroll/runs/${id}/bank-file`, { headers: { Authorization: `Bearer ${getAuthToken()}` } });
@@ -527,32 +534,63 @@ function Run({ id, onChanged }) {
       URL.revokeObjectURL(url);
     } catch (e) { setError(e); }
   };
-  const total = run.payslips.reduce((s, p) => s + Number(p.netPay), 0);
+  const total = run ? run.payslips.reduce((s, p) => s + Number(p.netPay), 0) : 0;
+  const adjustment = (r) => Number(r.bonus) - Number(r.otherDeduction);
 
   return (
-    <div className="space-y-3 border-t border-white/10 pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">{run.month} · <Badge tone={RUN_TONE[run.status]}>{run.status}</Badge> · {rupees(total)} to pay</h3>
-        <div className="flex gap-2">
-          {isDraft && <Button variant="success" onClick={() => act('approve')}>Approve payroll</Button>}
-          {!isDraft && <Button variant="secondary" onClick={bankFile}>Bank transfer file</Button>}
-          {run.status === 'approved' && <Button variant="secondary" onClick={() => act('paid')}>Mark as paid</Button>}
+    <Drawer title={run ? `Payroll · ${monthLabel(run.month)}` : 'Payroll'} onClose={onClose} width="max-w-6xl">
+      {!run ? <ErrorBox error={error} /> : (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Badge tone={RUN_TONE[run.status]}>{run.status}</Badge>
+              <span className="text-lg font-semibold tabular-nums">{rupees(total)} to pay</span>
+              <span className="text-sm text-white/50">{run.payslips.length} {run.payslips.length === 1 ? 'person' : 'people'}</span>
+            </div>
+            <div className="flex gap-2">
+              {isDraft && <Button variant="success" busy={busy === 'approve'} onClick={() => act('approve')}>Approve payroll</Button>}
+              {!isDraft && <Button variant="secondary" onClick={bankFile}>Bank transfer file</Button>}
+              {run.status === 'approved' && <Button variant="secondary" busy={busy === 'paid'} onClick={() => act('paid')}>Mark as paid</Button>}
+            </div>
+          </div>
+          <ErrorBox error={error} />
+          <DataTable rows={run.payslips} columns={[
+            { key: 'name', label: 'Name', render: (r) => r.employee.name },
+            { key: 'days', label: 'Days', right: true, render: (r) => `${r.daysEmployed}/${r.daysInMonth}` },
+            { key: 'fixed', label: 'Fixed', right: true, render: (r) => rupees(r.fixed) },
+            ...(run.payslips.some((r) => Number(r.commission)) ? [{ key: 'comm', label: 'Commission', right: true, render: (r) => (Number(r.commission) ? rupees(r.commission) : '') }] : []),
+            { key: 'leave', label: 'Unpaid leave', right: true, render: (r) => (Number(r.unpaidLeaveCut) ? `−${rupees(r.unpaidLeaveCut)}` : '') },
+            { key: 'adv', label: 'Advance repaid', right: true, render: (r) => (Number(r.advanceRecovery) ? `−${rupees(r.advanceRecovery)}` : '') },
+            { key: 'adj', label: 'Adjustment', right: true, render: (r) => { const a = adjustment(r); return a ? <span className={a > 0 ? 'text-emerald-300' : 'text-amber-200'}>{a > 0 ? '+' : '−'}{rupees(Math.abs(a))}</span> : ''; } },
+            { key: 'net', label: 'Net pay', right: true, render: (r) => (isDraft
+              ? <NetPayInput key={`${r.id}-${r.netPay}`} value={Number(r.netPay)} name={r.employee.name} onSave={(v) => update(r.id, { netPay: v })} />
+              : <strong>{rupees(r.netPay)}</strong>) },
+            { key: 'note', label: 'Note on payslip', render: (r) => (isDraft
+              ? <Input key={`${r.id}-note-${r.note ?? ''}`} className="!w-36" maxLength={300} defaultValue={r.note || ''} placeholder="Optional" aria-label={`Note for ${r.employee.name}`}
+                  onBlur={(e) => e.target.value.trim() !== (r.note || '') && update(r.id, { note: e.target.value.trim() })} />
+              : <span className="text-sm text-white/70">{r.note}</span>) },
+            { key: 'send', label: 'WhatsApp', render: (r) => (isDraft ? <input type="checkbox" aria-label={`Send payslip to ${r.employee.name}`} checked={r.sendPayslip} onChange={(e) => update(r.id, { sendPayslip: e.target.checked })} /> : r.sendPayslip ? (r.sentAt ? 'Sent' : 'Yes') : 'No') },
+            { key: 'pdf', label: '', render: (r) => <button type="button" className="text-sm underline text-white/70 hover:text-white whitespace-nowrap" onClick={() => openSignedLink(`/staff/payroll/payslips/${r.id}/pdf-link`).catch(setError)}>Payslip</button> },
+          ]} />
+          {isDraft && (
+            <p className="text-xs text-white/50">
+              Change a net pay and press Enter (or click away): more than the calculated pay is added as a bonus, less as a deduction, and both show on the payslip.
+              Recalculating the draft keeps them. Approving records advance repayments and salary expenses and sends payslips to people with WhatsApp ticked; approved payroll can't be changed.
+            </p>
+          )}
         </div>
-      </div>
-      <ErrorBox error={error} />
-      <DataTable rows={run.payslips} columns={[
-        { key: 'name', label: 'Name', render: (r) => r.employee.name },
-        { key: 'days', label: 'Days', right: true, render: (r) => `${r.daysEmployed}/${r.daysInMonth}` },
-        { key: 'fixed', label: 'Fixed', right: true, render: (r) => rupees(r.fixed) },
-        { key: 'leave', label: 'Unpaid leave', right: true, render: (r) => (Number(r.unpaidLeaveCut) ? `−${rupees(r.unpaidLeaveCut)}` : '') },
-        { key: 'bonus', label: 'Bonus', right: true, render: (r) => (isDraft ? <Input className="w-28 text-right" type="number" min="0" defaultValue={Number(r.bonus) || ''} onBlur={(e) => Number(e.target.value || 0) !== Number(r.bonus) && update(r.id, { bonus: Number(e.target.value || 0) })} /> : rupees(r.bonus)) },
-        { key: 'adv', label: 'Advance repaid', right: true, render: (r) => (Number(r.advanceRecovery) ? `−${rupees(r.advanceRecovery)}` : '') },
-        { key: 'net', label: 'Net pay', right: true, render: (r) => <strong>{rupees(r.netPay)}</strong> },
-        { key: 'send', label: 'WhatsApp', render: (r) => (isDraft ? <input type="checkbox" aria-label={`Send payslip to ${r.employee.name}`} checked={r.sendPayslip} onChange={(e) => update(r.id, { sendPayslip: e.target.checked })} /> : r.sendPayslip ? (r.sentAt ? 'Sent' : 'Yes') : 'No') },
-        { key: 'pdf', label: '', render: (r) => <Button variant="secondary" onClick={() => openSignedLink(`/staff/payroll/payslips/${r.id}/pdf-link`).catch(setError)}>Payslip</Button> },
-      ]} />
-      {isDraft && <p className="text-xs text-white/50">Approving records advance repayments and salary expenses and sends payslips to people with WhatsApp ticked. Approved payroll can't be changed.</p>}
-    </div>
+      )}
+    </Drawer>
+  );
+}
+
+/** Net pay typed in; saved on Enter or when leaving the box. */
+function NetPayInput({ value, name, onSave }) {
+  const [v, setV] = useState(String(value));
+  const commit = () => { const n = Number(v); if (v !== '' && Number.isFinite(n) && n >= 0 && Math.abs(n - value) > 0.009) onSave(n); else setV(String(value)); };
+  return (
+    <Input className="!w-28 text-right font-semibold tabular-nums" type="number" min="0" step="1" value={v} aria-label={`Net pay for ${name}`}
+      onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setV(String(value)); } }} />
   );
 }
 
