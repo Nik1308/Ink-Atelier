@@ -111,12 +111,12 @@ function BookingCard({ b, canBook, act, onMove, onChanged, onError }) {
         </div>
         <Badge tone={STATUS[b.status][1]}>{STATUS[b.status][0]}</Badge>
       </div>
-      {(b.advancePaid > 0 || b.advanceRequired || b.quotedTotal != null || b.conflict || b.designStyle || b.hasDesign || b.notes) && (
+      {(b.advancePaid > 0 || b.advanceRequired || b.quotedTotal != null || b.conflict || b.designStyle || b.designTitle || b.hasDesign || b.notes) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/60">
           {b.conflict && <Badge tone="danger">{b.conflict}</Badge>}
           {b.advancePaid > 0 ? <span>Advance {rupees(b.advancePaid)}</span> : b.advanceRequired && <Badge tone="danger">Take advance</Badge>}
           {b.quotedTotal != null && <span className="tabular-nums">Total {rupees(b.quotedTotal)} · due {rupees(b.balanceDue)}</span>}
-          {b.designStyle && <span>{b.designStyle}</span>}
+          {(b.designTitle || b.designStyle) && <span>{[b.designTitle, b.designStyle].filter(Boolean).join(' · ')}</span>}
           {b.hasDesign && <button type="button" className="underline hover:text-white" onClick={() => openSignedLink(`/booking/appointments/${b.id}/design`).catch(onError)}>Design</button>}
           {b.notes && <span className="basis-full text-white/50">{b.notes}</span>}
         </div>
@@ -240,6 +240,7 @@ function NewBooking({ onBooked, onShowDay }) {
   const [total, setTotal] = useState('');
   const [advance, setAdvance] = useState(EMPTY_ADVANCE());
   const [style, setStyle] = useState('');
+  const [designTitle, setDesignTitle] = useState('');
   const [otherStyle, setOtherStyle] = useState('');
   const [design, setDesign] = useState(null);
   const [styles, setStyles] = useState([]);
@@ -271,6 +272,7 @@ function NewBooking({ onBooked, onShowDay }) {
         catalogItemId: Number(serviceId), employeeId: slot.employeeId, startsAt: slot.startsAt, durationMinutes: Math.round(Number(duration)), ...(notes ? { notes } : {}),
         ...(totalAmount != null ? { quotedTotal: totalAmount } : {}),
         ...(isTattoo && designStyle ? { designStyle } : {}),
+        ...(isTattoo && designTitle.trim() ? { designTitle: designTitle.trim() } : {}),
         ...(advanceAmount > 0 ? { advance: { amount: advanceAmount, method: advance.method, receivedOn: advance.receivedOn, ...(advance.reference.trim() ? { reference: advance.reference.trim() } : {}) } } : {}),
       });
       let designNote = '';
@@ -279,7 +281,7 @@ function NewBooking({ onBooked, onShowDay }) {
       }
       setDone(`Booked ${service?.name} with ${slot.employeeName} at ${time(slot.startsAt)}, ${day(new Date(slot.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}.${advanceAmount ? ` Advance ${rupees(advanceAmount)} recorded.` : ''} They get a WhatsApp confirmation; send the consent form from Forms when they arrive.${b.advanceRequired && !advanceAmount ? ' This client has missed appointments before: take an advance.' : ''}${designNote}`);
       setSlot(null); setNotes(''); setCustomerId(''); setSearch(''); setNewClient({ name: '', phone: '' }); setAddingClient(false);
-      setTotal(''); setAdvance(EMPTY_ADVANCE()); setStyle(''); setOtherStyle(''); setDesign(null);
+      setTotal(''); setAdvance(EMPTY_ADVANCE()); setStyle(''); setOtherStyle(''); setDesign(null); setDesignTitle('');
       onBooked(b);
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
@@ -356,6 +358,9 @@ function NewBooking({ onBooked, onShowDay }) {
                   <div className="space-y-3">
                     {isTattoo && (
                       <>
+                        <Label label="Design" hint="In the confirmation message, e.g. Lord Shiva portrait">
+                          <Input value={designTitle} maxLength={80} onChange={(e) => setDesignTitle(e.target.value)} placeholder="What the tattoo is" />
+                        </Label>
                         <Label label="Tattoo style">
                           <Select value={style} onChange={(e) => setStyle(e.target.value)}>
                             <option value="">Choose…</option>
@@ -668,6 +673,7 @@ function DetailsButton({ booking: b, onDone, startOpen = false, onClose }) {
   const setOpen = (v) => { setOpenRaw(v); if (!v && onClose) onClose(); };
   const [total, setTotal] = useState(b.quotedTotal != null ? String(b.quotedTotal) : '');
   const [style, setStyle] = useState(b.designStyle || '');
+  const [title, setTitle] = useState(b.designTitle || '');
   const [design, setDesign] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -675,7 +681,7 @@ function DetailsButton({ booking: b, onDone, startOpen = false, onClose }) {
   const save = async () => {
     setBusy(true); setError(null);
     try {
-      await api.patch(`/booking/appointments/${b.id}/details`, { quotedTotal: total === '' ? null : Number(total), ...(tattoo ? { designStyle: style.trim() || null } : {}) });
+      await api.patch(`/booking/appointments/${b.id}/details`, { quotedTotal: total === '' ? null : Number(total), ...(tattoo ? { designStyle: style.trim() || null, designTitle: title.trim() || null } : {}) });
       if (tattoo && design) await uploadFile(`/booking/appointments/${b.id}/design`, design);
       setOpen(false); onDone();
     } catch (e) { setError(e); } finally { setBusy(false); }
@@ -691,6 +697,7 @@ function DetailsButton({ booking: b, onDone, startOpen = false, onClose }) {
       {b.advancePaid > 0 && total !== '' && <p className="text-xs text-white/60">Advance {rupees(b.advancePaid)} · to pay {rupees(Math.max(0, Number(total) - b.advancePaid))}</p>}
       {tattoo && (
         <>
+          <Label label="Design"><Input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Lord Shiva portrait" /></Label>
           <Label label="Style"><Input value={style} maxLength={60} onChange={(e) => setStyle(e.target.value)} placeholder="e.g. Fine line / minimal" /></Label>
           <DesignPicker file={design} onChange={setDesign} />
           {b.hasDesign && !design && <button type="button" className="text-xs underline text-white/60 hover:text-white" onClick={removeDesign}>Remove the current design picture</button>}
