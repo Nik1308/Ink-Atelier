@@ -7,7 +7,6 @@ const STATUS = {
   held: ['Held', 'neutral'], booked: ['Booked', 'warn'], confirmed: ['Confirmed', 'ok'], checked_in: ['In studio', 'info'],
   completed: ['Done', 'ok'], no_show: ['No-show', 'danger'], cancelled: ['Cancelled', 'neutral'],
 };
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
 const shiftDate = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -376,40 +375,14 @@ function Setup({ isOwner }) {
           ]} />
           <p className="text-xs text-white/50 mt-1">Who can do each service follows their role (tattoo artist, piercer, PMU artist).</p>
         </div>
-        {people.map((p) => <Hours key={p.id} person={p} onSaved={() => setNotice(`Hours saved for ${p.name}.`)} onError={setError} />)}
-        {people.length === 0 && <p className="text-sm text-white/60">Add artists in the Staff tab first.</p>}
+        <p className="text-sm text-white/60">
+          Working hours are set per person in <b>Staff</b> → the person → <b>Working hours</b>.
+          {people.length > 0 && ` ${people.filter((x) => !x.hasHours).length ? `Not set yet for: ${people.filter((x) => !x.hasHours).map((x) => x.name).join(', ')}. Without hours, no times can be offered for them.` : ''}`}
+        </p>
         {isOwner && <Closures closures={closures} onChanged={load} onError={setError} />}
         {isOwner && settings && <BookingRules settings={settings} onSaved={() => setNotice('Booking rules saved.')} onError={setError} />}
       </div>
     </Panel>
-  );
-}
-
-function Hours({ person, onSaved, onError }) {
-  const [rows, setRows] = useState(null);
-  useEffect(() => { api.get(`/booking/hours/${person.id}`).then(setRows).catch(onError); }, [person.id, onError]);
-  if (!rows) return null;
-  const save = () => api.put(`/booking/hours/${person.id}`, { hours: rows }).then(() => onSaved()).catch(onError);
-  const toggleDay = (weekday) =>
-    setRows(rows.some((r) => r.weekday === weekday) ? rows.filter((r) => r.weekday !== weekday) : [...rows, { weekday, start: '11:00', end: '19:00' }].sort((a, b) => a.weekday - b.weekday));
-  return (
-    <div className="space-y-2">
-      <h3 className="font-semibold">{person.name}'s working hours</h3>
-      <div className="flex flex-wrap gap-1">
-        {WEEKDAYS.map((w, i) => (
-          <button key={w} type="button" onClick={() => toggleDay(i)} className={`px-3 py-1 rounded-lg text-sm border ${rows.some((r) => r.weekday === i) ? 'bg-white text-black border-white' : 'border-white/20'}`}>{w}</button>
-        ))}
-      </div>
-      {rows.map((r, idx) => (
-        <div key={idx} className="flex items-center gap-2 text-sm">
-          <span className="w-10">{WEEKDAYS[r.weekday]}</span>
-          <Input className="!w-36" type="time" value={r.start} onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, start: e.target.value } : x)))} aria-label={`${WEEKDAYS[r.weekday]} start`} />
-          <span>to</span>
-          <Input className="!w-36" type="time" value={r.end} onChange={(e) => setRows(rows.map((x, j) => (j === idx ? { ...x, end: e.target.value } : x)))} aria-label={`${WEEKDAYS[r.weekday]} end`} />
-        </div>
-      ))}
-      <Button variant="secondary" onClick={save}>Save hours</Button>
-    </div>
   );
 }
 
