@@ -23,6 +23,9 @@ export async function uploadFile(path, file) {
   return fetchApi(`${API_BASE_URL}${path}`, { method: 'POST', body: form });
 }
 
+/** Tells the menu to refresh its counts now (after something on a page was dealt with). */
+export const refreshCounts = () => { try { window.dispatchEvent(new Event('ia:counts')); } catch { /* not in a browser */ } };
+
 /** Opens a short-lived signed link (PDFs) in a new tab. */
 export async function openSignedLink(path) {
   const { url } = await api.get(path);

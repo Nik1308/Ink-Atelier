@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, day, openSignedLink, rupees, todayIndia, uploadFile } from '../api';
+import { api, day, openSignedLink, refreshCounts, rupees, todayIndia, uploadFile } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, MoreMenu, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
 import PhoneInput, { formatPhone, waDigits } from '../components/PhoneInput';
 
@@ -27,7 +27,7 @@ export default function AppointmentsTab({ role }) {
 
   const load = useCallback(() => {
     api.get(`/booking/appointments?from=${date}&to=${date}`).then(setRows).catch(setError);
-    if (canBook) api.get('/booking/attention').then(setAttention).catch(() => {});
+    if (canBook) api.get('/booking/attention').then((a) => { setAttention(a); refreshCounts(); }).catch(() => {});
   }, [date, canBook]);
   useEffect(() => { load(); }, [load]);
 

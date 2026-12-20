@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, refreshCounts } from '../api';
 import { Badge, Button, ErrorBox, MoreMenu, Notice, Panel, Pills, SectionTabs } from '../components/ui';
 import { formatPhone, telHref } from '../components/PhoneInput';
 import MessageLog from '../components/MessageLog';
@@ -43,7 +43,7 @@ export default function FollowUpsTab({ role }) {
       // Dealing with the last item on a page leaves it empty: step back a page.
       if (!r.rows.length && page > 1) { setPage(page - 1); return; }
       setRows(r.rows); setTotal(r.total);
-      if (status === 'pending') setPendingCount(r.total);
+      if (status === 'pending') { setPendingCount(r.total); refreshCounts(); }
       else api.get('/retention/follow-ups?status=pending&page=1&pageSize=1').then((x) => setPendingCount(x.total)).catch(() => {});
       if (canSend) setStats(await api.get('/retention/stats'));
     } catch (e) { setError(e); }

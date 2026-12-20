@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, day, openSignedLink, todayIndia } from '../api';
+import { api, day, openSignedLink, refreshCounts, todayIndia } from '../api';
 import ClientSearch from '../components/ClientSearch';
 import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Textarea } from '../components/ui';
 import { formatPhone } from '../components/PhoneInput';
@@ -22,7 +22,7 @@ export default function ConsentReviewTab({ role }) {
   // Health checks happen on the tablet before signing; only forms filled at home can still need an artist.
   const [toCheck, setToCheck] = useState([]);
   const load = useCallback(() => {
-    api.get('/consents?needsReview=true').then(setToCheck).catch(() => setToCheck([]));
+    api.get('/consents?needsReview=true').then((r) => { setToCheck(r); refreshCounts(); }).catch(() => setToCheck([]));
     if (filter === 'old') return;
     const q = filter === 'today' ? `?from=${todayIndia()}&to=${todayIndia()}` : '';
     api.get(`/consents${q}`).then(setRows).catch(setError);

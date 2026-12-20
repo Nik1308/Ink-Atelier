@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, day, rupees } from '../api';
+import { api, day, refreshCounts, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
@@ -36,7 +36,7 @@ export default function InventoryTab({ role }) {
       const [p, a] = await Promise.all([api.get('/inventory/products'), api.get('/inventory/alerts')]);
       setProducts(p);
       setAlerts(a);
-      if (canManage) setOrders(await api.get('/inventory/purchase-orders'));
+      if (canManage) { setOrders(await api.get('/inventory/purchase-orders')); refreshCounts(); }
     } catch (e) {
       setError(e);
     }

@@ -38,20 +38,26 @@ export const NAV_GROUPS = [
  * How many Inbox chats have client messages nobody has opened. Checked every 30 seconds, and straight away when a
  * chat is opened (the Inbox sends an "ia:inbox" event).
  */
-function useInboxUnread(enabled) {
-  const [count, setCount] = useState(0);
+/**
+ * What needs someone on each page (the same numbers as the page's own tabs), for the counts beside the menu.
+ * Checked every 30 seconds, when the page changes, and straight away when a page says something changed.
+ */
+function useNavCounts(activeTab) {
+  const [counts, setCounts] = useState({});
   useEffect(() => {
-    if (!enabled) return undefined;
     let alive = true;
-    const check = () => api.get('/concierge/unread').then((r) => { if (alive) setCount(r?.count || 0); }).catch(() => undefined);
+    const check = () => api.get('/nav/counts').then((r) => { if (alive && r) setCounts(r); }).catch(() => undefined);
     check();
     const t = setInterval(check, 30000);
-    const now = (e) => (typeof e.detail?.count === 'number' ? setCount(e.detail.count) : check());
-    window.addEventListener('ia:inbox', now);
-    return () => { alive = false; clearInterval(t); window.removeEventListener('ia:inbox', now); };
-  }, [enabled]);
-  return count;
+    const inbox = (e) => (typeof e.detail?.count === 'number' ? setCounts((c) => ({ ...c, inbox: e.detail.count })) : check());
+    window.addEventListener('ia:inbox', inbox);
+    window.addEventListener('ia:counts', check);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('ia:inbox', inbox); window.removeEventListener('ia:counts', check); };
+  }, [activeTab]);
+  return counts;
 }
+
+const NAV_COUNT_WORD = { inbox: 'unread', appointments: 'need a call', billing: 'to bill', 'consent-forms': 'to check', inventory: 'orders to approve', ads: 'suggestions', 'follow-ups': 'to do' };
 
 export const labelFor = (key) => NAV_GROUPS.flatMap((g) => g.links).find((l) => l.key === key)?.label ?? '';
 
@@ -78,7 +84,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
   const slim = compact && isDesktop;
   const groups = NAV_GROUPS.map((g) => ({ ...g, links: g.links.filter((l) => !allowedTabs || allowedTabs.includes(l.key)) })).filter((g) => g.links.length);
   const choose = (key) => { onTabChange(key); if (!isDesktop) setOpen(false); };
-  const unread = useInboxUnread(!allowedTabs || allowedTabs.includes('inbox'));
+  const counts = useNavCounts(activeTab);
 
   return (
     <>
@@ -136,11 +142,12 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, setOpen
                     >
                       <span className="text-lg relative">
                         {l.icon}
-                        {slim && l.key === 'inbox' && unread > 0 && <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-neutral-950" aria-hidden="true" />}
+                        {slim && counts[l.key] > 0 && <span className={`absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full ring-2 ring-neutral-950 ${l.key === 'inbox' ? 'bg-emerald-400' : 'bg-amber-400'}`} aria-hidden="true" />}
                       </span>
                       {!slim && <span>{l.label}</span>}
-                      {!slim && l.key === 'inbox' && unread > 0 && (
-                        <span className="ml-auto min-w-[1.4rem] h-5 px-1.5 rounded-full bg-emerald-400 text-black text-xs font-semibold flex items-center justify-center" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>
+                      {!slim && counts[l.key] > 0 && (
+                        <span className={`ml-auto min-w-[1.4rem] h-5 px-1.5 rounded-full text-black text-xs font-semibold flex items-center justify-center ${l.key === 'inbox' ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                          aria-label={`${counts[l.key]} ${NAV_COUNT_WORD[l.key] || 'to do'}`}>{counts[l.key] > 99 ? '99+' : counts[l.key]}</span>
                       )}
                     </button>
                   </li>

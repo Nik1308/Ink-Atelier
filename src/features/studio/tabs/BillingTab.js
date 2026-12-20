@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, day, openSignedLink, rupees } from '../api';
+import { api, day, openSignedLink, refreshCounts, rupees } from '../api';
 import ItemSearch from '../components/ItemSearch';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, MoreMenu, Notice, Panel, SectionTabs, Select } from '../components/ui';
 import PhoneInput, { formatPhone, phoneLooksValid } from '../components/PhoneInput';
@@ -677,7 +677,7 @@ const TYPE_NAME = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'PMU' };
 function WaitingToBill({ onBill, reloadKey, activeId, renderBill, onCount }) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState(null);
-  const load = useCallback(() => api.get('/billing/waiting').then((r) => { setRows(r); onCount?.(r.length); }).catch(setError), [onCount]);
+  const load = useCallback(() => api.get('/billing/waiting').then((r) => { setRows(r); onCount?.(r.length); refreshCounts(); }).catch(setError), [onCount]);
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load, reloadKey]);
   const dismiss = async (w) => {
     const reason = window.prompt(`Not billing ${w.customer.name}? Say why (e.g. left before the service):`);
