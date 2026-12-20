@@ -197,14 +197,14 @@ function ClientProfile({ id, role, onOpen }) {
 
       <div className="grid xl:grid-cols-2 gap-6">
         <Panel title="Appointments">
-          <DataTable rows={p.bookings} empty="No appointments." columns={[
+          <DataTable pageSize={5} rows={p.bookings} empty="No appointments." columns={[
             { key: 'startsAt', label: 'When', render: (r) => new Date(r.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) },
             { key: 'service', label: 'Service', render: (r) => `${r.service} · ${r.artist}` },
             { key: 'status', label: 'Status', render: (r) => STATUS[r.status] || r.status },
           ]} />
         </Panel>
         <Panel title="Bills">
-          <DataTable rows={p.invoices} empty="No bills in the new system." columns={[
+          <DataTable pageSize={5} rows={p.invoices} empty="No bills in the new system." columns={[
             { key: 'number', label: 'Invoice', render: (r) => <button type="button" className="underline" onClick={() => openSignedLink(`/billing/invoices/${r.id}/pdf-link`).catch(setError)}>{r.number}</button> },
             { key: 'invoiceDate', label: 'Date', render: (r) => day(String(r.invoiceDate).slice(0, 10)) },
             { key: 'grandTotal', label: 'Total', right: true, render: (r) => rupees(r.grandTotal) },
@@ -213,7 +213,7 @@ function ClientProfile({ id, role, onOpen }) {
           {p.oldPayments.length > 0 && (
             <div className="mt-4">
               <h3 className="text-sm font-semibold mb-1">Before the new billing</h3>
-              <DataTable rows={p.oldPayments} columns={[
+              <DataTable pageSize={5} rows={p.oldPayments} columns={[
                 { key: 'paymentDate', label: 'Date', render: (r) => when(r.paymentDate) },
                 { key: 'service', label: 'Service' },
                 { key: 'amount', label: 'Amount (incl. GST)', right: true, render: (r) => rupees(Number(r.amount) + Number(r.gst || 0)) },
@@ -223,7 +223,7 @@ function ClientProfile({ id, role, onOpen }) {
           )}
         </Panel>
         <Panel title="Consent forms">
-          <DataTable rows={forms} empty="No consent forms." onRowClick={(f) => (f.old ? setOldForm({ type: f.o.type, id: f.o.id }) : null)} columns={[
+          <DataTable pageSize={5} rows={forms} empty="No consent forms." onRowClick={(f) => (f.old ? setOldForm({ type: f.o.type, id: f.o.id }) : null)} columns={[
             { key: 'date', label: 'Date', render: (f) => when(f.date) },
             { key: 'type', label: 'Form', render: (f) => <span className="capitalize">{f.type === 'pmu' ? 'PMU' : f.type}{f.detail ? <span className="text-white/50"> · {f.detail}</span> : null}</span> },
             { key: 'artist', label: 'Artist', render: (f) => f.artist || '–' },
@@ -240,7 +240,7 @@ function ClientProfile({ id, role, onOpen }) {
                 : c.heardAboutUs ? <>Found us through: {HEARD[c.heardAboutUs] || c.heardAboutUs}</>
                 : 'How they found us: not recorded'}
             </p>
-            <DataTable rows={p.referrals || []} empty="Hasn't referred anyone yet." onRowClick={onOpen ? (r) => onOpen(r.id) : undefined} columns={[
+            <DataTable pageSize={5} rows={p.referrals || []} empty="Hasn't referred anyone yet." onRowClick={onOpen ? (r) => onOpen(r.id) : undefined} columns={[
               { key: 'name', label: 'Referred', render: (r) => <span className="underline decoration-white/30">{r.name}</span> },
               { key: 'joined', label: 'Joined', render: (r) => when(r.joined) },
               { key: 'bills', label: 'Bills', right: true, render: (r) => r.bills },
@@ -252,7 +252,7 @@ function ClientProfile({ id, role, onOpen }) {
         </Panel>
         {loyalty && <div className="xl:col-span-2"><LoyaltyHistory customerId={id} loyalty={loyalty} onError={setError} /></div>}
         <Panel title="Advances">
-          <DataTable rows={p.advances} empty="No advances. Record one from the appointment." columns={[
+          <DataTable pageSize={5} rows={p.advances} empty="No advances. Record one from the appointment." columns={[
             { key: 'createdAt', label: 'Paid', render: (r) => when(r.createdAt) },
             { key: 'amount', label: 'Amount', right: true, render: (r) => rupees(r.amount) },
             { key: 'left', label: 'Left', right: true, render: (r) => (r.status === 'held' ? rupees(r.left) : '–') },

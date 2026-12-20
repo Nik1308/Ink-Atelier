@@ -165,7 +165,33 @@ export const Notice = ({ children }) => (
 );
 
 /** A table. With expandedId and renderExpanded, the matching row opens its details right below it. */
-export const DataTable = ({ columns, rows, empty = 'Nothing here yet.', onRowClick, expandedId, renderExpanded }) => (
+/**
+ * The admin's table. With `pageSize`, long lists show that many rows at a time with a pager underneath
+ * (it goes back to the first page when the list changes).
+ */
+export const DataTable = ({ pageSize, ...props }) => {
+  const [page, setPage] = useState(1);
+  const total = props.rows.length;
+  const pages = pageSize ? Math.max(1, Math.ceil(total / pageSize)) : 1;
+  useEffect(() => { setPage(1); }, [total]);
+  const current = Math.min(page, pages);
+  const rows = pageSize ? props.rows.slice((current - 1) * pageSize, current * pageSize) : props.rows;
+  return (
+    <>
+      <PlainTable {...props} rows={rows} />
+      {pages > 1 && (
+        <div className="flex items-center justify-end gap-2 pt-3 text-xs text-white/60">
+          <span>{(current - 1) * pageSize + 1}–{Math.min(total, current * pageSize)} of {total}</span>
+          <Button size="sm" variant="secondary" className="!min-w-0" disabled={current <= 1} onClick={() => setPage(current - 1)} aria-label="Previous page">‹</Button>
+          <span className="tabular-nums">Page {current} of {pages}</span>
+          <Button size="sm" variant="secondary" className="!min-w-0" disabled={current >= pages} onClick={() => setPage(current + 1)} aria-label="Next page">›</Button>
+        </div>
+      )}
+    </>
+  );
+};
+
+const PlainTable = ({ columns, rows, empty = 'Nothing here yet.', onRowClick, expandedId, renderExpanded }) => (
   <div className="overflow-x-auto -mx-2">
     <table className="min-w-full text-sm">
       <thead>
