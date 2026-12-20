@@ -1,7 +1,7 @@
 import { SITE } from './site';
 
 /** Off unless the studio switches them on: the website never offers chat or online booking by mistake. */
-const OFF = { chatButton: false, onlineBooking: false, phone: null };
+const OFF = { chatButton: false, onlineBooking: false, phone: null, logo: null };
 
 /** Settings → Chat assistant: the chat button and online booking, refreshed every minute. */
 export async function getFeatures() {

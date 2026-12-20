@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../../studio/api';
+import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { Link } from 'react-router-dom';
 import { useAdminTheme } from '../../studio/theme';
 import { FiHome, FiUsers, FiLogOut, FiMenu, FiX, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiBriefcase, FiClock, FiInbox, FiPhoneCall, FiTrendingUp, FiSearch, FiArchive, FiFileText, FiDownload, FiGift } from 'react-icons/fi';
@@ -59,6 +60,19 @@ function useNavCounts(activeTab) {
 
 const NAV_COUNT_WORD = { inbox: 'unread', appointments: 'need a call', billing: 'to bill', 'consent-forms': 'to check', inventory: 'orders to approve', ads: 'suggestions', 'follow-ups': 'to do' };
 
+/** The logo uploaded in Settings → Studio details (the built-in one when none); refreshed after an upload. */
+function useStudioLogo() {
+  const [logo, setLogo] = useState(null);
+  useEffect(() => {
+    const load = () => fetch(`${API_BASE_URL}/public/features`).then((r) => (r.ok ? r.json() : null))
+      .then((f) => setLogo(f?.logo ? `${API_BASE_URL}${f.logo}` : null)).catch(() => {});
+    load();
+    window.addEventListener('ia:logo', load);
+    return () => window.removeEventListener('ia:logo', load);
+  }, []);
+  return logo;
+}
+
 export const labelFor = (key) => NAV_GROUPS.flatMap((g) => g.links).find((l) => l.key === key)?.label ?? '';
 
 /**
@@ -86,6 +100,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
   // Choosing a page folds the menu away (to the icon rail on a computer); the menu button brings it back.
   const choose = (key) => { onTabChange(key); if (onChosen) onChosen(); else if (!isDesktop) setOpen(false); };
   const counts = useNavCounts(activeTab);
+  const logo = useStudioLogo();
 
   return (
     <>
@@ -102,7 +117,8 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
             {overlay ? <FiX className="text-2xl" /> : <FiMenu className="text-2xl" />}
           </button>
           <Link to="/admin" className="flex items-center gap-2 shrink-0" aria-label="Ink Atelier admin">
-            <img src={process.env.PUBLIC_URL + '/logo192.png'} alt="" className="w-9 h-9 rounded-full bg-white border-2 border-white/20" />
+            <img src={logo || process.env.PUBLIC_URL + '/logo192.png'} alt="" className="w-9 h-9 rounded-full bg-white border-2 border-white/20 object-contain"
+              onError={(e) => { e.currentTarget.src = process.env.PUBLIC_URL + '/logo192.png'; }} />
           </Link>
           <h1 className="text-white font-semibold text-lg truncate">{labelFor(activeTab)}</h1>
           <button

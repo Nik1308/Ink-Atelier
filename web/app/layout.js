@@ -8,11 +8,12 @@ import AdSource from '../components/AdSource';
 import { SITE } from '../lib/site';
 import { businessSchema } from '../lib/schema';
 import { getServices } from '../lib/catalog';
+import { getFeatures } from '../lib/features';
 
 const display = Bebas_Neue({ weight: '400', subsets: ['latin'], variable: '--font-display', display: 'swap' });
 const body = Montserrat({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
 
-export const metadata = {
+const baseMetadata = {
   metadataBase: new URL(SITE.url),
   title: { default: 'Ink Atelier | Tattoo, Piercing & PMU in HSR Layout', template: '%s' },
   description: 'Custom tattoos, needle piercing and permanent makeup in HSR Layout, Bengaluru. Clear prices, sterile single-use equipment, open every day 12 pm to 9 pm.',
@@ -20,6 +21,14 @@ export const metadata = {
   icons: { icon: '/favicon.ico', apple: '/images/logo.jpg' },
   alternates: { canonical: '/' },
 };
+
+/** The uploaded studio logo (Settings → Studio details) as the app icon, when there is one. */
+export async function generateMetadata() {
+  const { logo } = await getFeatures();
+  if (!logo) return baseMetadata;
+  const url = `${SITE.apiUrl}${logo}`;
+  return { ...baseMetadata, icons: { icon: [{ url: '/favicon.ico' }, { url }], apple: url } };
+}
 
 export const viewport = { themeColor: '#0b0b0c', colorScheme: 'dark' };
 
