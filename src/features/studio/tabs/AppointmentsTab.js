@@ -275,10 +275,8 @@ function NewBooking({ onBooked }) {
           </div>
           <div className="space-y-2">
             <Label label="Service">
-              <Select value={serviceId} onChange={(e) => { const sv = services.find((x) => x.id === Number(e.target.value)); setServiceId(e.target.value); setSlot(null); setTotal(''); setDuration(sv ? String(sv.durationMinutes || 60) : ''); }}>
-                <option value="">Choose…</option>
-                {services.map((s) => <option key={s.id} value={s.id}>{s.name}{s.durationMinutes ? ` · ${s.durationMinutes} min` : ''} · {rupees(s.price)}</option>)}
-              </Select>
+              <ServicePicker services={services} value={service}
+                onChange={(sv) => { setServiceId(sv ? String(sv.id) : ''); setSlot(null); setTotal(''); setDuration(sv ? String(sv.durationMinutes || 60) : ''); }} />
             </Label>
             {serviceId && (
               <Label label="Length (minutes)" hint={service?.durationMinutes ? undefined : 'This service has no set length; 60 minutes to start with'}>
@@ -460,6 +458,62 @@ function BookingRules({ settings, onSaved, onError }) {
       </div>
       <p className="text-xs text-white/50">Booking confirmations, the consent form link and reminders: Settings → WhatsApp messages.</p>
       <Button variant="secondary" onClick={save}>Save rules</Button>
+    </div>
+  );
+}
+
+const CATEGORY_LABEL = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'Permanent makeup', other: 'Other' };
+
+/** Search the services by name or category; the chosen one shows with Change. Arrow keys and Enter work. */
+function ServicePicker({ services, value, onChange }) {
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = services.filter((s) => {
+    const hay = `${s.name} ${s.category} ${CATEGORY_LABEL[s.category] || ''}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  const pick = (s) => { onChange(s); setQ(''); setOpen(false); };
+  if (value) {
+    return (
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2">
+        <span className="truncate">{value.name}<span className="text-white/50">{value.durationMinutes ? ` · ${value.durationMinutes} min` : ''} · {rupees(value.price)}</span></span>
+        <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { onChange(null); setOpen(true); }}>Change</button>
+      </div>
+    );
+  }
+  let lastCat = null;
+  return (
+    <div className="relative">
+      <Input value={q} autoComplete="off" name="service-search-nofill" placeholder={`Search ${services.length} services, e.g. helix, tattoo, brows`}
+        onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, list.length - 1)); }
+          if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+          if (e.key === 'Enter' && list[active]) { e.preventDefault(); pick(list[active]); }
+          if (e.key === 'Escape') setOpen(false);
+        }} />
+      {open && (
+        <ul className="absolute z-20 mt-1 w-full max-h-72 overflow-auto rounded-lg bg-neutral-950 border border-white/15 shadow-xl">
+          {list.length === 0 && <li className="px-3 py-2 text-sm text-white/50">No service matches "{q}"</li>}
+          {list.map((s, i) => {
+            const head = s.category !== lastCat ? (lastCat = s.category, <li key={`h-${s.category}`} className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-white/40">{CATEGORY_LABEL[s.category] || s.category}</li>) : null;
+            return (
+              <React.Fragment key={s.id}>
+                {head}
+                <li>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)} onMouseEnter={() => setActive(i)}
+                    className={`w-full text-left px-3 py-2 text-sm ${i === active ? 'bg-white/10' : 'hover:bg-white/10'}`}>
+                    {s.name}<span className="text-white/50">{s.durationMinutes ? ` · ${s.durationMinutes} min` : ''} · {rupees(s.price)}</span>
+                  </button>
+                </li>
+              </React.Fragment>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
