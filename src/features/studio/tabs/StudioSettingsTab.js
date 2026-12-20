@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, todayIndia } from '../api';
+import { api, todayIndia, uploadFile } from '../api';
+import { API_BASE_URL } from '../../../shared/api/endpoints';
+import { getAuthToken } from '../../../shared/utils/auth';
 import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 
@@ -90,7 +92,68 @@ function StudioDetails() {
         </label>
         <Button type="submit">Save details</Button>
       </form>
+      <StudioImages studio={form} onChanged={(s) => setForm({ ...form, logoKey: s.logoKey, sealKey: s.sealKey })} />
     </Panel>
+  );
+}
+
+/**
+ * The studio logo (website, admin, top of invoices) and seal (stamped above "Authorised signatory" on invoices).
+ * PNG or JPG: what invoice PDFs can hold. A transparent PNG looks best.
+ */
+function StudioImages({ studio, onChanged }) {
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const [sealUrl, setSealUrl] = useState(null);
+  useEffect(() => {
+    if (!studio.sealKey) { setSealUrl(null); return undefined; }
+    let url;
+    fetch(`${API_BASE_URL}/settings/studio/seal`, { headers: { Authorization: `Bearer ${getAuthToken()}` } })
+      .then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) { url = URL.createObjectURL(b); setSealUrl(url); } }).catch(() => {});
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [studio.sealKey]);
+  const logoUrl = studio.logoKey ? `${API_BASE_URL}/public/logo?v=${encodeURIComponent(studio.logoKey.split('/').pop())}` : null;
+  const pick = (kind) => async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (!['image/png', 'image/jpeg'].includes(f.type)) { setError(new Error('Choose a PNG or JPG picture')); return; }
+    if (f.size > 5 * 1024 * 1024) { setError(new Error('The picture is too big (5 MB at most)')); return; }
+    setBusy(kind); setError(null);
+    try { onChanged(await uploadFile(`/settings/studio/${kind}`, f)); window.dispatchEvent(new Event('ia:logo')); } catch (err) { setError(err); } finally { setBusy(null); }
+  };
+  const remove = async (kind) => {
+    if (!window.confirm(`Remove the studio ${kind}?`)) return;
+    setBusy(kind); setError(null);
+    try { onChanged(await api.del(`/settings/studio/${kind}`)); window.dispatchEvent(new Event('ia:logo')); } catch (err) { setError(err); } finally { setBusy(null); }
+  };
+  const box = (kind, title, hint, url) => (
+    <div className="rounded-xl border border-white/10 p-4 flex items-center gap-4">
+      <div className="h-20 w-20 shrink-0 rounded-lg bg-white flex items-center justify-center overflow-hidden">
+        {url ? <img src={url} alt={title} className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-black/40">None</span>}
+      </div>
+      <div className="min-w-0 space-y-2">
+        <h3>{title}</h3>
+        <p className="text-xs text-white/50">{hint}</p>
+        <div className="flex flex-wrap gap-2">
+          <label className={`inline-flex items-center justify-center h-7 min-w-[4.5rem] px-3 text-xs rounded-md font-semibold cursor-pointer bg-white/10 text-white border border-white/20 hover:bg-white/20 ${busy === kind ? 'opacity-50 pointer-events-none' : ''}`}>
+            {busy === kind ? 'Working…' : url ? 'Replace' : 'Upload'}
+            <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={pick(kind)} />
+          </label>
+          {url && <Button size="sm" variant="tertiary" onClick={() => remove(kind)}>Remove</Button>}
+        </div>
+      </div>
+    </div>
+  );
+  return (
+    <div className="mt-6 space-y-3 border-t border-white/10 pt-5">
+      <h3>Logo and seal</h3>
+      <ErrorBox error={error} />
+      <div className="grid md:grid-cols-2 gap-3">
+        {box('logo', 'Studio logo', 'On the website, in the admin and at the top of invoices. PNG or JPG, square works best.', logoUrl)}
+        {box('seal', 'Studio seal', 'Stamped above "Authorised signatory" on invoices and credit notes. A PNG with a transparent background looks best.', sealUrl)}
+      </div>
+      <p className="text-xs text-white/45">Invoices issued from now on use them; past invoices keep how they were printed.</p>
+    </div>
   );
 }
 
