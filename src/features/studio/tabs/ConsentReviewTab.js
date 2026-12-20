@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, todayIndia } from '../api';
 import ClientSearch from '../components/ClientSearch';
 import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
-import { formatPhone, waDigits } from '../components/PhoneInput';
+import { formatPhone } from '../components/PhoneInput';
 import { OldConsentList } from '../components/OldConsentView';
 
 const TYPE = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'PMU' };
@@ -12,6 +12,8 @@ const MEDICAL_ROLES = ['admin', 'artist'];
 const fmt = (v) => (v === true ? 'Yes' : v === false ? 'No' : Array.isArray(v) ? (v.length ? v.join(', ') : 'None') : v ?? '');
 
 export default function ConsentReviewTab({ role }) {
+  const canSend = ['admin', 'manager', 'front_desk'].includes(role);
+  const [section, setSection] = useState(canSend ? 'send' : 'signed');
   const [filter, setFilter] = useState('today');
   const [rows, setRows] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -27,9 +29,23 @@ export default function ConsentReviewTab({ role }) {
   }, [filter]);
   useEffect(() => { load(); }, [load]);
 
+  const sections = [...(canSend ? [['send', 'Send form']] : []), ['signed', 'Signed forms']];
   return (
-    <div className="space-y-6">
-      <Panel
+    <div className="space-y-4">
+      {sections.length > 1 && (
+        <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1 w-fit" aria-label="Form sections">
+          {sections.map(([k, l]) => (
+            <button key={k} type="button" aria-current={section === k ? 'page' : undefined} onClick={() => setSection(k)}
+              className={`px-3.5 py-2 rounded-lg text-sm font-medium ${section === k ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
+              {l}{k === 'signed' && toCheck.length > 0 && <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-semibold text-black">{toCheck.length}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {section === 'send' && canSend && <SendAtStudio onSigned={load} />}
+
+      {section === 'signed' && <Panel
         title="Consent forms"
         actions={
           <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-auto">
@@ -67,11 +83,9 @@ export default function ConsentReviewTab({ role }) {
             },
           ]}
         />}
-      </Panel>
+      </Panel>}
 
       {selected && <ConsentDetail id={selected} role={role} onClose={() => setSelected(null)} onChanged={load} />}
-
-      <SendLink />
     </div>
   );
 }
@@ -229,53 +243,82 @@ function ProcedureRecord({ form, onSaved }) {
   );
 }
 
-function SendLink() {
-  const [customer, setCustomer] = useState(null);
-  const [form, setForm] = useState({ type: 'tattoo', serviceDate: '', artistName: '' });
-  const [link, setLink] = useState(null);
-  const [error, setError] = useState(null);
+const TIME = (iso) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
 
-  const create = async (e) => {
-    e.preventDefault();
-    setError(null);
-    try {
-      setLink(await api.post('/consents/invites', {
-        type: form.type,
-        ...(customer ? { customerId: customer.id } : {}),
-        ...(form.serviceDate ? { serviceDate: form.serviceDate } : {}),
-        ...(form.artistName ? { artistName: form.artistName } : {}),
-      }));
-    } catch (err) { setError(err); }
+/**
+ * At the studio: the client has arrived, the desk taps "Send consent form" and it reaches their WhatsApp at once
+ * ("welcome to Ink Atelier… please fill it in now, before we begin"). Nothing is sent when they book.
+ */
+function SendAtStudio({ onSigned }) {
+  const [date, setDate] = useState(todayIndia());
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [walkIn, setWalkIn] = useState(null);
+  const [type, setType] = useState('tattoo');
+  const load = useCallback(() => { api.get(`/booking/consent-forms?date=${date}`).then(setRows).catch(setError); }, [date]);
+  useEffect(() => { setRows(null); load(); }, [load]);
+  // Signed forms show up here as clients finish them.
+  useEffect(() => { const t = setInterval(() => { load(); onSigned(); }, 20000); return () => clearInterval(t); }, [load, onSigned]);
+
+  const send = async (key, path, body) => {
+    setBusy(key); setError(null); setResult(null);
+    try { setResult(await api.post(path, body)); load(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
 
-  const phone = customer ? waDigits(customer.phone) : '';
-  const message = link ? `Hi${customer ? ' ' + customer.name.split(' ')[0] : ''}, please fill in your consent form before your appointment at Ink Atelier: ${link.url}` : '';
+  const state = (r) => r.signedAt ? <Badge tone="ok">Signed {TIME(r.signedAt)}</Badge>
+    : r.lastSent?.status === 'sent' ? <Badge tone="info">Sent {TIME(r.lastSent.at)}</Badge>
+    : r.lastSent ? <Badge tone="warn">Not delivered</Badge>
+    : <span className="text-xs text-white/40">Not sent</span>;
 
   return (
-    <Panel title="Send a form to fill at home">
-      <form onSubmit={create} className="space-y-3">
-        <ErrorBox error={error} />
-        <div className="grid md:grid-cols-4 gap-3">
-          <Label label="Form"><Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}><option value="tattoo">Tattoo</option><option value="piercing">Piercing</option><option value="pmu">Permanent makeup</option></Select></Label>
-          <Label label="Client (optional)">
-            <ClientSearch value={customer} onChange={(c) => { setCustomer(c); setLink(null); }} noneLabel="Leave empty for a new client" />
-          </Label>
-          <Label label="Appointment date"><Input type="date" min={todayIndia()} value={form.serviceDate} onChange={(e) => setForm({ ...form, serviceDate: e.target.value })} /></Label>
-          <Label label="Artist (optional)"><Input value={form.artistName} onChange={(e) => setForm({ ...form, artistName: e.target.value })} /></Label>
+    <div className="space-y-4">
+      <Panel
+        title="Send the consent form"
+        actions={<Input type="date" className="!w-auto" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Day" />}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-white/60">When the client arrives, tap <b>Send consent form</b>: it goes to their WhatsApp straight away, to fill in on their phone at the studio. Nothing is sent when they book.</p>
+          <ErrorBox error={error} />
+          {result && (
+            result.status === 'sent'
+              ? <Notice>Sent to {result.name} on {formatPhone(result.sentTo)}.</Notice>
+              : (
+                <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm space-y-2">
+                  <div>Couldn't send it to {result.name} on WhatsApp{result.error ? ` (${result.error})` : ''}. Open this link on the studio tablet instead:</div>
+                  <CopyField value={result.url} label="Copy link" />
+                </div>
+              )
+          )}
+          {!rows ? <p className="text-sm text-white/50">Loading…</p> : (
+            <DataTable rows={rows} empty={`No tattoo, piercing or PMU appointments on ${day(date)}.`} columns={[
+              { key: 'time', label: 'Time', render: (r) => <span className="tabular-nums">{TIME(r.startsAt)}</span> },
+              { key: 'client', label: 'Client', render: (r) => <><div>{r.customer.name}</div><div className="text-xs text-white/50">{formatPhone(r.customer.phone)}</div></> },
+              { key: 'service', label: 'Service', render: (r) => <><div>{r.service.name}</div><div className="text-xs text-white/50">{TYPE[r.service.category]} form · {r.employee.name}</div></> },
+              { key: 'state', label: 'Form', render: state },
+              { key: 'send', label: '', right: true, render: (r) => (r.signedAt ? null : (
+                <Button variant={r.lastSent?.status === 'sent' ? 'secondary' : 'primary'} busy={busy === r.id} onClick={() => send(r.id, `/booking/appointments/${r.id}/send-consent`)}>
+                  {r.lastSent ? 'Send again' : 'Send consent form'}
+                </Button>
+              )) },
+            ]} />
+          )}
         </div>
-        <Button type="submit">Create link</Button>
-        {link && (
-          <div className="space-y-2">
-            <CopyField value={link.url} label="Copy link" />
-            <p className="text-xs text-white/60">Works once, until {new Date(link.expiresAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.</p>
-            {phone && (
-              <a className="inline-block underline text-sm" href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
-                Open in WhatsApp
-              </a>
-            )}
-          </div>
-        )}
-      </form>
-    </Panel>
+      </Panel>
+
+      <Panel title="Walk-in or no appointment">
+        <div className="grid md:grid-cols-[1fr_auto_auto] gap-3 items-end">
+          <Label label="Client"><ClientSearch value={walkIn} onChange={setWalkIn} noneLabel="Choose the client" /></Label>
+          <Label label="Form">
+            <Select className="!w-44" value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="tattoo">Tattoo</option><option value="piercing">Piercing</option><option value="pmu">Permanent makeup</option>
+            </Select>
+          </Label>
+          <Button disabled={!walkIn} busy={busy === 'walkin'} onClick={() => send('walkin', '/booking/send-consent', { customerId: walkIn.id, type })}>Send consent form</Button>
+        </div>
+        <p className="text-xs text-white/45 mt-2">New client? Add them in Clients first (name and mobile), then send.</p>
+      </Panel>
+    </div>
   );
 }
