@@ -133,7 +133,7 @@ function TaxRates() {
           { key: 'name', label: 'Name' },
           { key: 'ratePct', label: 'Rate', right: true, render: (r) => `${Number(r.ratePct)}%` },
           { key: 'active', label: '', render: (r) => (r.active ? <Badge tone="ok">In use</Badge> : <Badge>Off</Badge>) },
-          { key: 'a', label: '', render: (r) => <Button variant="secondary" onClick={() => api.patch(`/settings/tax-rates/${r.id}`, { active: !r.active }).then(load).catch(setError)}>{r.active ? 'Turn off' : 'Turn on'}</Button> },
+          { key: 'a', label: '', render: (r) => <Button size="sm" variant="secondary" onClick={() => api.patch(`/settings/tax-rates/${r.id}`, { active: !r.active }).then(load).catch(setError)}>{r.active ? 'Turn off' : 'Turn on'}</Button> },
         ]} />
         <form onSubmit={add} className="flex flex-wrap gap-2 items-end">
           <Label label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="GST 18%" required /></Label>
@@ -508,7 +508,7 @@ function Tablets() {
           { key: 'name', label: 'Tablet' },
           { key: 'lastSeenAt', label: 'Last used', render: (r) => (r.lastSeenAt ? new Date(r.lastSeenAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never') },
           { key: 'active', label: '', render: (r) => (r.active ? <Badge tone="ok">Active</Badge> : <Badge>Turned off</Badge>) },
-          { key: 'a', label: '', render: (r) => r.active && <Button variant="secondary" onClick={() => api.post(`/consents/kiosks/${r.id}/deactivate`).then(load).catch(setError)}>Turn off</Button> },
+          { key: 'a', label: '', render: (r) => r.active && <Button size="sm" variant="secondary" onClick={() => api.post(`/consents/kiosks/${r.id}/deactivate`).then(load).catch(setError)}>Turn off</Button> },
         ]} />
         <form onSubmit={add} className="flex gap-2 items-end">
           <Label label="Tablet name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Front desk iPad" required /></Label>

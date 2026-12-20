@@ -22,16 +22,84 @@ const tone = {
   success: 'bg-emerald-600 text-white hover:bg-emerald-700',
 };
 
-export const Button = ({ variant = 'primary', className = '', busy, children, ...props }) => (
+tone.ghost = 'text-white/70 hover:text-white hover:bg-white/10';
+const sizes = { md: 'px-4 py-2 text-sm rounded-lg', sm: 'px-2.5 py-1 text-xs rounded-md' };
+
+/** Buttons: `md` for page and form actions, `sm` inside table rows and cards. */
+export const Button = ({ variant = 'primary', size = 'md', className = '', busy, children, ...props }) => (
   <button
     type="button"
     {...props}
     disabled={props.disabled || busy}
-    className={`px-4 py-2 rounded-lg text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-50 disabled:cursor-not-allowed ${tone[variant]} ${className}`}
+    className={`${sizes[size]} font-semibold transition whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-50 disabled:cursor-not-allowed ${tone[variant]} ${className}`}
   >
     {busy ? 'Working…' : children}
   </button>
 );
+
+/**
+ * The page's sections, as pills at the top (the same on every admin page).
+ * items: [[key, label, count?]]; a count shows as an amber dot with the number.
+ */
+export function SectionTabs({ items, value, onChange, label = 'Sections', right }) {
+  if (items.length < 2 && !right) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      {items.length > 1 ? (
+        <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1 w-fit" aria-label={label}>
+          {items.map(([k, l, count]) => (
+            <button key={k} type="button" aria-current={value === k ? 'page' : undefined} onClick={() => onChange(k)}
+              className={`px-3.5 py-2 rounded-lg text-sm font-medium ${value === k ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
+              {l}{count > 0 && <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-semibold text-black">{count}</span>}
+            </button>
+          ))}
+        </nav>
+      ) : <span />}
+      {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
+    </div>
+  );
+}
+
+/** Small pill filters inside a panel (instead of a dropdown when there are only a few choices). */
+export function Pills({ items, value, onChange, label = 'Filter' }) {
+  return (
+    <div className="inline-flex flex-wrap gap-1 rounded-lg border border-white/15 p-0.5" role="group" aria-label={label}>
+      {items.map(([k, l, count]) => (
+        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
+          className={`px-2.5 py-1 rounded-md text-xs font-medium ${value === k ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10'}`}>
+          {l}{count != null && <span className={value === k ? 'text-black/50' : 'text-white/40'}> {count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A "More" menu for row actions beyond the main one. items: [{ label, onClick, danger?, hidden? }] */
+export function MoreMenu({ items, label = 'More' }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const shown = items.filter((i) => !i.hidden);
+  if (!shown.length) return null;
+  return (
+    <div className="relative inline-block" ref={box}>
+      <Button size="sm" variant="secondary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label} ▾</Button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-30 mt-1 min-w-44 rounded-lg border border-white/15 bg-neutral-950 py-1 shadow-xl">
+          {shown.map((i) => (
+            <button key={i.label} type="button" role="menuitem" onClick={() => { setOpen(false); i.onClick(); }}
+              className={`block w-full px-3 py-2 text-left text-sm hover:bg-white/10 ${i.danger ? 'text-rose-300' : 'text-white'}`}>{i.label}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const field = 'w-full rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/50';
 

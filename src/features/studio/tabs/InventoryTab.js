@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, rupees } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select, Stat } from '../components/ui';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
 
@@ -29,6 +29,7 @@ export default function InventoryTab({ role }) {
   const [page, setPage] = useState(1);
   const PER_PAGE = 10;
   const [error, setError] = useState(null);
+  const [section, setSection] = useState('stock');
 
   const load = useCallback(async () => {
     try {
@@ -55,10 +56,13 @@ export default function InventoryTab({ role }) {
   const stockPages = Math.max(1, Math.ceil(shownStock.length / PER_PAGE));
   const stockPage = Math.min(page, stockPages);
 
+  const draftOrders = orders.filter((o) => o.status === 'draft').length;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <SectionTabs label="Stock sections" value={section} onChange={setSection}
+        items={[['stock', 'Stock'], ['delivery', 'Record a delivery'], ...(canManage ? [['orders', 'Orders', draftOrders]] : [])]} />
       <ErrorBox error={error} />
-      {alerts && (
+      {section === 'stock' && alerts && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-white">
           <Stat label="Stock items" value={products.length} />
           <Stat label="Low stock" value={alerts.lowStock.length} tone={alerts.lowStock.length ? 'warn' : undefined} />
@@ -67,21 +71,7 @@ export default function InventoryTab({ role }) {
         </div>
       )}
 
-      {alerts?.expiring?.length > 0 && (
-        <Panel title="Expiring soon">
-          <DataTable
-            rows={alerts.expiring}
-            columns={[
-              { key: 'product', label: 'Item', render: (r) => r.product.name },
-              { key: 'lotNo', label: 'Lot' },
-              { key: 'expiry', label: 'Expires', render: (r) => (r.expired ? <Badge tone="danger">Expired {day(r.expiry)}</Badge> : day(r.expiry)) },
-              { key: 'balance', label: 'Left', right: true, render: (r) => qty(r.balance) },
-            ]}
-          />
-        </Panel>
-      )}
-
-      <Panel title="Stock" actions={
+      {section === 'stock' && <Panel title="Stock" actions={
         <div className="flex flex-wrap gap-2">
           <Input className="!w-64" value={find} onChange={(e) => { setFind(e.target.value); setPage(1); }} placeholder="Search name or code" aria-label="Search stock" />
           {canManage && !newItem && <Button variant="secondary" onClick={() => setNewItem(true)}>+ New item</Button>}
@@ -93,14 +83,7 @@ export default function InventoryTab({ role }) {
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
-            {Object.entries(SHOW).map(([k, [label, fn]]) => (
-              <button key={k} type="button" aria-pressed={show === k} onClick={() => { setShow(k); setPage(1); }}
-                className={`px-3 py-1.5 rounded-lg text-sm border ${show === k ? 'bg-white text-black border-white' : 'bg-white/5 border-white/15 hover:bg-white/15'}`}>
-                {label} ({ofType.filter(fn).length})
-              </button>
-            ))}
-          </div>
+          <Pills label="Show" value={show} onChange={(k) => { setShow(k); setPage(1); }} items={Object.entries(SHOW).map(([k, [label, fn]]) => [k, label, ofType.filter(fn).length])} />
           <Select className="!w-40 !py-1.5 text-sm" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Type">
             <option value="">All types</option>
             {Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -146,19 +129,17 @@ export default function InventoryTab({ role }) {
         {shownStock.length > PER_PAGE && (
           <div className="flex items-center gap-2 text-sm text-white/70 mt-3">
             <span>{shownStock.length} items</span>
-            <Button variant="secondary" disabled={stockPage <= 1} onClick={() => setPage(stockPage - 1)} aria-label="Previous page">‹</Button>
+            <Button size="sm" variant="secondary" disabled={stockPage <= 1} onClick={() => setPage(stockPage - 1)} aria-label="Previous page">‹</Button>
             <span>Page {stockPage} of {stockPages}</span>
-            <Button variant="secondary" disabled={stockPage >= stockPages} onClick={() => setPage(stockPage + 1)} aria-label="Next page">›</Button>
+            <Button size="sm" variant="secondary" disabled={stockPage >= stockPages} onClick={() => setPage(stockPage + 1)} aria-label="Next page">›</Button>
           </div>
         )}
-      </Panel>
+      </Panel>}
 
-      {canManage && <StockReview onRan={load} />}
+      {section === 'delivery' && <ReceiveDelivery products={products} orders={orders} onDone={load} canManage={canManage} isOwner={role === 'admin'} />}
 
-
-      <ReceiveDelivery products={products} orders={orders} onDone={load} canManage={canManage} isOwner={role === 'admin'} />
-
-      {canManage && <PurchaseOrders orders={orders} products={products} isOwner={role === 'admin'} onChanged={load} />}
+      {section === 'orders' && canManage && <StockReview onRan={load} />}
+      {section === 'orders' && canManage && <PurchaseOrders orders={orders} products={products} isOwner={role === 'admin'} onChanged={load} />}
     </div>
   );
 }

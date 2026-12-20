@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, rupees } from '../api';
 import ItemSearch from '../components/ItemSearch';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
+import { Badge, Button, DataTable, ErrorBox, Input, Label, MoreMenu, Notice, Panel, SectionTabs, Select } from '../components/ui';
 import PhoneInput, { formatPhone, phoneLooksValid } from '../components/PhoneInput';
 import Expenses from '../components/Expenses';
 
@@ -17,10 +17,15 @@ export default function BillingTab({ role }) {
   const [issued, setIssued] = useState(null);
   const [billing, setBilling] = useState(null); // the waiting form open for billing
   const [waitingKey, setWaitingKey] = useState(0);
+  const [section, setSection] = useState('bill');
+  const [waitingCount, setWaitingCount] = useState(0);
   const done = (inv) => { setIssued(inv); setBilling(null); setWaitingKey((k) => k + 1); load(); };
+  const canSeeExpenses = isOwner || role === 'manager';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <SectionTabs label="Billing sections" value={section} onChange={setSection}
+        items={[['bill', 'New bill', waitingCount], ['invoices', 'Invoices'], ...(canSeeExpenses ? [['expenses', 'Expenses']] : [])]} />
       {issued && (
         <Notice>
           Invoice <strong>{issued.number}</strong> issued for {rupees(issued.grandTotal)}.{' '}
@@ -29,18 +34,19 @@ export default function BillingTab({ role }) {
           {' '}<button type="button" className="underline text-white/60" onClick={() => setIssued(null)}>Dismiss</button>
         </Notice>
       )}
-      <WaitingToBill
+      {section === 'bill' && <WaitingToBill
+        onCount={setWaitingCount}
         reloadKey={waitingKey}
         activeId={billing?.id}
         onBill={(w) => { setIssued(null); setBilling(billing?.id === w.id ? null : w); }}
         renderBill={(w) => <NewBill key={w.id} fromWaiting={w} onIssued={done} onClose={() => setBilling(null)} />}
-      />
-      <NewBill onIssued={done} />
-      <Panel title="Recent invoices">
+      />}
+      {section === 'bill' && <NewBill onIssued={done} />}
+      {section === 'invoices' && <Panel title="Invoices">
         <ErrorBox error={error} />
         <InvoiceList invoices={invoices} isOwner={isOwner} onChanged={load} />
-      </Panel>
-      {(isOwner || role === 'manager') && <Expenses isOwner={isOwner} />}
+      </Panel>}
+      {section === 'expenses' && canSeeExpenses && <Expenses isOwner={isOwner} />}
     </div>
   );
 }
@@ -653,8 +659,8 @@ function InvoiceList({ invoices, isOwner, onChanged }) {
           {
             key: 'actions', label: '', render: (r) => (
               <div className="flex gap-2 justify-end">
-                <Button variant="secondary" onClick={() => openSignedLink(`/billing/invoices/${r.id}/pdf-link`).catch(setError)}>PDF</Button>
-                {isOwner && r.status === 'issued' && <Button variant="secondary" onClick={() => setCancelling(r.id)}>Cancel</Button>}
+                <Button size="sm" variant="secondary" onClick={() => openSignedLink(`/billing/invoices/${r.id}/pdf-link`).catch(setError)}>PDF</Button>
+                {isOwner && r.status === 'issued' && <MoreMenu items={[{ label: 'Cancel invoice', danger: true, onClick: () => setCancelling(r.id) }]} />}
               </div>
             ),
           },
@@ -668,10 +674,10 @@ function InvoiceList({ invoices, isOwner, onChanged }) {
 const TYPE_NAME = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'PMU' };
 
 /** Clients who signed a consent form and haven't been billed: start their bill in one tap. */
-function WaitingToBill({ onBill, reloadKey, activeId, renderBill }) {
+function WaitingToBill({ onBill, reloadKey, activeId, renderBill, onCount }) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState(null);
-  const load = useCallback(() => api.get('/billing/waiting').then(setRows).catch(setError), []);
+  const load = useCallback(() => api.get('/billing/waiting').then((r) => { setRows(r); onCount?.(r.length); }).catch(setError), [onCount]);
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load, reloadKey]);
   const dismiss = async (w) => {
     const reason = window.prompt(`Not billing ${w.customer.name}? Say why (e.g. left before the service):`);
@@ -698,8 +704,8 @@ function WaitingToBill({ onBill, reloadKey, activeId, renderBill }) {
             </div>
             {w.needsReview && <Badge tone="warn">Artist check pending</Badge>}
             <div className="flex gap-2">
-              <Button variant={activeId === w.id ? 'secondary' : 'primary'} onClick={() => onBill(w)}>{activeId === w.id ? 'Hide bill' : 'Bill'}</Button>
-              <Button variant="secondary" onClick={() => dismiss(w)}>Not billing</Button>
+              <Button size="sm" variant={activeId === w.id ? 'secondary' : 'primary'} onClick={() => onBill(w)}>{activeId === w.id ? 'Hide bill' : 'Bill'}</Button>
+              <MoreMenu items={[{ label: 'Not billing', onClick: () => dismiss(w) }]} />
             </div>
           </div>
           {activeId === w.id && renderBill(w)}

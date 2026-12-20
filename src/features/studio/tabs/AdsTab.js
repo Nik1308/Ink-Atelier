@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, todayIndia } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Notice, Panel, Select, Stat } from '../components/ui';
+import { Badge, Button, DataTable, ErrorBox, Input, Notice, Panel, SectionTabs, Select, Stat } from '../components/ui';
 import AdIdeas from '../components/AdIdeas';
 import NewAds from '../components/NewAds';
 import AdBudget from '../components/AdBudget';
@@ -89,20 +89,12 @@ export default function AdsTab() {
   const traced = (perf?.ads || []).some((a) => a.bookings > 0 || a.revenue > 0);
   const sections = [
     ['performance', 'Performance'], ['new', 'New ads'], ['budget', 'Budget'],
-    ['suggestions', `Suggestions${recs.length ? ` (${recs.length})` : ''}`], ['ideas', 'Ideas'], ['rules', 'Rules'],
+    ['suggestions', 'Suggestions', recs.length], ['ideas', 'Ideas'], ['rules', 'Rules'],
   ];
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1" aria-label="Ads sections">
-          {sections.map(([k, l]) => (
-            <button key={k} type="button" aria-current={section === k ? 'page' : undefined} onClick={() => setSection(k)}
-              className={`px-3.5 py-2 rounded-lg text-sm font-medium ${section === k ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>{l}</button>
-          ))}
-        </nav>
-        {perf?.readOnly && <Badge tone="info">Read only on this copy</Badge>}
-        {test && <Badge tone="warn">Test mode: sample ads</Badge>}
-      </div>
+      <SectionTabs label="Ads sections" items={sections} value={section} onChange={setSection}
+        right={(perf?.readOnly || test) && <>{perf?.readOnly && <Badge tone="info">Read only on this copy</Badge>}{test && <Badge tone="warn">Test mode: sample ads</Badge>}</>} />
       {test && <p className="text-sm text-amber-100/90">No ad account is connected, so these numbers are made up to show how it works, and nothing is sent to Meta.</p>}
 
       {section === 'performance' && <Panel title="Performance" actions={<>

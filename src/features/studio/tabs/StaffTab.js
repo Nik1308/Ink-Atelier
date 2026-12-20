@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
-import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 
 const ROLES = { owner: 'Studio owner', artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
@@ -136,14 +136,16 @@ function OwnerStaff() {
   const [people, setPeople] = useState([]);
   const [selected, setSelected] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [section, setSection] = useState('team');
   const [error, setError] = useState(null);
   const load = useCallback(() => api.get('/staff/employees?includeLeft=true').then(setPeople).catch(setError), []);
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="space-y-6">
-      <Reminders />
-      <Panel title="Team" actions={<Button onClick={() => setAdding(true)}>Add person</Button>}>
+    <div className="space-y-4">
+      <SectionTabs label="Staff sections" value={section} onChange={setSection} items={[['team', 'Team'], ['payroll', 'Payroll'], ['settings', 'Payroll settings']]} />
+      {section === 'team' && <Reminders />}
+      {section === 'team' && <Panel title="Team" actions={<Button onClick={() => setAdding(true)}>Add person</Button>}>
         <ErrorBox error={error} />
         {adding && <NewPerson onDone={(id) => { setAdding(false); load(); if (id) setSelected(id); }} />}
         <DataTable
@@ -158,10 +160,10 @@ function OwnerStaff() {
             { key: 'bank', label: 'Bank', render: (r) => r.bankSummary || (rolesOf(r).includes('owner') ? '' : <Badge tone="warn">Missing</Badge>) },
           ]}
         />
-      </Panel>
+      </Panel>}
       {selected && <Person id={selected} onClose={() => setSelected(null)} onChanged={load} />}
-      <Payroll />
-      <PayrollSettings />
+      {section === 'payroll' && <Payroll />}
+      {section === 'settings' && <PayrollSettings />}
     </div>
   );
 }
