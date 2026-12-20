@@ -65,7 +65,7 @@ export default function OldRecordsTab({ role }) {
             { key: 'paymentType', label: 'Paid by' },
             { key: 'invoice', label: 'Invoice', render: (r) => (r.invoice?.pdfKey
               ? <button type="button" className="underline" onClick={() => openSignedLink(`/records/old-invoices/${r.invoice.id}/pdf-link`).catch(setError)}>{r.invoice.invoiceNumber || 'PDF'}</button>
-              : r.invoice?.invoiceNumber || '–') },
+              : (r.invoice?.invoiceNumber ? <span className="text-white/50" title="The PDF hasn't been saved from Zoho yet">{r.invoice.invoiceNumber} <span className="text-xs">(PDF not saved yet)</span></span> : '–')) },
             { key: 'amount', label: 'Amount (incl. GST)', right: true, render: (r) => rupees(Number(r.amount) + Number(r.gst || 0)) },
           ]} />
         )}

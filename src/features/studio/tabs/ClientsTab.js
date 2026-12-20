@@ -220,7 +220,7 @@ function ClientProfile({ id, role, onOpen }) {
                 { key: 'paymentType', label: 'Paid by' },
                 { key: 'invoice', label: 'Invoice', render: (r) => (r.invoice?.pdfKey
                   ? <button type="button" className="underline" onClick={() => openSignedLink(`/records/old-invoices/${r.invoice.id}/pdf-link`).catch(setError)}>{r.invoice.invoiceNumber || 'PDF'}</button>
-                  : r.invoice?.invoiceNumber || '–') },
+                  : (r.invoice?.invoiceNumber ? <span className="text-white/50" title="The PDF hasn't been saved from Zoho yet">{r.invoice.invoiceNumber} <span className="text-xs">(PDF not saved yet)</span></span> : '–')) },
               ]} />
             </div>
           )}
