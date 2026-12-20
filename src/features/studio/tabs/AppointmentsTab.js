@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, day, openSignedLink, rupees, todayIndia, uploadFile } from '../api';
-import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, MoreMenu, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
 import PhoneInput, { formatPhone, waDigits } from '../components/PhoneInput';
 
 const STATUS = {
@@ -43,14 +43,7 @@ export default function AppointmentsTab({ role }) {
 
   return (
     <div className="space-y-4">
-      <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1 w-fit" aria-label="Appointment sections">
-        {sections.map(([k, l]) => (
-          <button key={k} type="button" aria-current={section === k ? 'page' : undefined} onClick={() => setSection(k)}
-            className={`px-3.5 py-2 rounded-lg text-sm font-medium ${section === k ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
-            {l}{k === 'day' && needsCall > 0 && <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-semibold text-black">{needsCall}</span>}
-          </button>
-        ))}
-      </nav>
+      <SectionTabs label="Appointment sections" items={sections.map(([k, l]) => [k, l, k === 'day' ? needsCall : 0])} value={section} onChange={setSection} />
 
       {section === 'day' && <>
       {attention && (attention.unconfirmed.length > 0 || attention.conflicts.length > 0) && (
@@ -84,42 +77,7 @@ export default function AppointmentsTab({ role }) {
           {byArtist.map(([artist, list]) => (
             <div key={artist} className="bg-black/30 rounded-xl p-3 space-y-2">
               <h3 className="font-semibold">{artist}</h3>
-              {list.map((b) => (
-                <div key={b.id} className="rounded-lg border border-white/10 p-3 space-y-2">
-                  <div className="flex justify-between gap-2">
-                    <div>
-                      <div className="font-semibold tabular-nums">{time(b.startsAt)}</div>
-                      <div className="text-sm">{b.catalogItem.name} · {b.customer.name}</div>
-                      <div className="text-xs text-white/50">{formatPhone(b.customer.phone)}{b.source !== 'staff' ? ` · via ${b.source}` : ''}</div>
-                    </div>
-                    <div className="text-right space-y-1">
-                      <Badge tone={STATUS[b.status][1]}>{STATUS[b.status][0]}</Badge>
-                      {b.advancePaid > 0
-                        ? <div><Badge tone="ok">Advance {rupees(b.advancePaid)} paid</Badge></div>
-                        : b.advanceRequired && <div><Badge tone="danger">Take advance</Badge></div>}
-                      {b.quotedTotal != null && <div className="text-xs text-white/60 tabular-nums">Total {rupees(b.quotedTotal)} · due {rupees(b.balanceDue)}</div>}
-                      {b.conflict && <div><Badge tone="danger">{b.conflict}</Badge></div>}
-                    </div>
-                  </div>
-                  {b.notes && <p className="text-xs text-white/60">{b.notes}</p>}
-                  {(b.designStyle || b.hasDesign) && (
-                    <p className="text-xs text-white/70 flex flex-wrap items-center gap-2">
-                      {b.designStyle && <span><span className="text-white/45">Style </span>{b.designStyle}</span>}
-                      {b.hasDesign && <button type="button" className="underline hover:text-white" onClick={() => openSignedLink(`/booking/appointments/${b.id}/design`).catch(setError)}>View design</button>}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-1">
-                    {b.status === 'booked' && canBook && <Button variant="secondary" onClick={() => act(b.id, 'confirm')}>Confirmed</Button>}
-                    {['booked', 'confirmed'].includes(b.status) && <Button variant="secondary" onClick={() => act(b.id, 'check-in')}>Arrived</Button>}
-                    {b.status === 'checked_in' && <Button variant="success" onClick={() => act(b.id, 'complete')}>Done</Button>}
-                    {['booked', 'confirmed'].includes(b.status) && canBook && new Date(b.startsAt) < new Date() && <Button variant="secondary" onClick={() => act(b.id, 'no-show')}>No-show</Button>}
-                    {['booked', 'confirmed'].includes(b.status) && canBook && <Button variant="secondary" onClick={() => setMoving(b)}>Move</Button>}
-                    {['booked', 'confirmed', 'held'].includes(b.status) && canBook && <CancelButton onCancel={(reason) => act(b.id, 'cancel', { reason })} />}
-                    {['booked', 'confirmed'].includes(b.status) && canBook && <AdvanceButton booking={b} onDone={load} />}
-                    {['booked', 'confirmed', 'checked_in'].includes(b.status) && canBook && <DetailsButton booking={b} onDone={load} />}
-                  </div>
-                </div>
-              ))}
+              {list.map((b) => <BookingCard key={b.id} b={b} canBook={canBook} act={act} onMove={() => setMoving(b)} onChanged={load} onError={setError} />)}
             </div>
           ))}
         </div>
@@ -134,33 +92,82 @@ export default function AppointmentsTab({ role }) {
   );
 }
 
+/** One appointment on the day: who and what, its state, the next step as one button, the rest under More. */
+function BookingCard({ b, canBook, act, onMove, onChanged, onError }) {
+  const [panel, setPanel] = useState(null);
+  const upcoming = ['booked', 'confirmed'].includes(b.status);
+  const next = b.status === 'booked' && canBook ? ['Mark confirmed', () => act(b.id, 'confirm')]
+    : upcoming ? ['Arrived', () => act(b.id, 'check-in')]
+    : b.status === 'checked_in' ? ['Done', () => act(b.id, 'complete')] : null;
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-semibold tabular-nums">{time(b.startsAt)} <span className="font-normal text-white/50 text-xs">· {b.durationMinutes} min</span></div>
+          <div className="text-sm">{b.customer.name} <span className="text-white/50">· {b.catalogItem.name}</span></div>
+          <div className="text-xs text-white/45">{formatPhone(b.customer.phone)}{b.source !== 'staff' ? ` · via ${b.source}` : ''}</div>
+        </div>
+        <Badge tone={STATUS[b.status][1]}>{STATUS[b.status][0]}</Badge>
+      </div>
+      {(b.advancePaid > 0 || b.advanceRequired || b.quotedTotal != null || b.conflict || b.designStyle || b.hasDesign || b.notes) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/60">
+          {b.conflict && <Badge tone="danger">{b.conflict}</Badge>}
+          {b.advancePaid > 0 ? <span>Advance {rupees(b.advancePaid)}</span> : b.advanceRequired && <Badge tone="danger">Take advance</Badge>}
+          {b.quotedTotal != null && <span className="tabular-nums">Total {rupees(b.quotedTotal)} · due {rupees(b.balanceDue)}</span>}
+          {b.designStyle && <span>{b.designStyle}</span>}
+          {b.hasDesign && <button type="button" className="underline hover:text-white" onClick={() => openSignedLink(`/booking/appointments/${b.id}/design`).catch(onError)}>Design</button>}
+          {b.notes && <span className="basis-full text-white/50">{b.notes}</span>}
+        </div>
+      )}
+      {(next || canBook) && !panel && (
+        <div className="flex items-center gap-2">
+          {next && <Button size="sm" variant={b.status === 'checked_in' ? 'success' : 'secondary'} onClick={next[1]}>{next[0]}</Button>}
+          {canBook && <MoreMenu items={[
+            { label: 'Arrived', onClick: () => act(b.id, 'check-in'), hidden: b.status !== 'booked' },
+            { label: 'Move', onClick: onMove, hidden: !upcoming },
+            { label: b.advancePaid > 0 ? 'Add advance' : 'Record advance', onClick: () => setPanel('advance'), hidden: !upcoming },
+            { label: b.catalogItem.category === 'tattoo' ? 'Price & design' : 'Price', onClick: () => setPanel('details'), hidden: !['booked', 'confirmed', 'checked_in'].includes(b.status) },
+            { label: 'No-show', onClick: () => act(b.id, 'no-show'), hidden: !(upcoming && new Date(b.startsAt) < new Date()) },
+            { label: 'Cancel appointment', onClick: () => setPanel('cancel'), danger: true, hidden: !['booked', 'confirmed', 'held'].includes(b.status) },
+          ]} />}
+        </div>
+      )}
+      {panel === 'advance' && <AdvanceButton booking={b} startOpen onClose={() => setPanel(null)} onDone={() => { setPanel(null); onChanged(); }} />}
+      {panel === 'details' && <DetailsButton booking={b} startOpen onClose={() => setPanel(null)} onDone={() => { setPanel(null); onChanged(); }} />}
+      {panel === 'cancel' && <CancelButton startOpen onClose={() => setPanel(null)} onCancel={(reason) => { setPanel(null); act(b.id, 'cancel', { reason }); }} />}
+    </div>
+  );
+}
+
 function AttentionRow({ b, reason, onConfirm, onMove }) {
   const msg = `Hi ${b.customer.name.split(' ')[0]}, this is Ink Atelier about your ${b.catalogItem.name.toLowerCase()} on ${new Date(b.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.`;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 bg-black/30 rounded-lg p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 py-2.5 last:border-0">
       <div>
         <div>{b.customer.name} · {b.catalogItem.name} with {b.employee.name}</div>
         <div className="text-white/60">{new Date(b.startsAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} · {formatPhone(b.customer.phone)}</div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {reason}
-        <a className="underline" href={`https://wa.me/${waDigits(b.customer.phone)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer">WhatsApp</a>
-        {onConfirm && <Button variant="secondary" onClick={onConfirm}>Mark confirmed</Button>}
-        {onMove && <Button variant="secondary" onClick={onMove}>Move</Button>}
+        <a className="px-2.5 py-1 text-xs rounded-md font-semibold bg-white/10 border border-white/20 hover:bg-white/20" href={`https://wa.me/${waDigits(b.customer.phone)}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" title="Opens a WhatsApp chat with them, with a message ready to send">Message them</a>
+        <a className="px-2.5 py-1 text-xs rounded-md font-semibold bg-white/10 border border-white/20 hover:bg-white/20" href={`tel:${b.customer.phone}`}>Call</a>
+        {onConfirm && <Button size="sm" onClick={onConfirm}>Mark confirmed</Button>}
+        {onMove && <Button size="sm" onClick={onMove}>Move</Button>}
       </div>
     </div>
   );
 }
 
-function CancelButton({ onCancel }) {
-  const [open, setOpen] = useState(false);
+function CancelButton({ onCancel, startOpen = false, onClose }) {
+  const [open, setOpenRaw] = useState(startOpen);
+  const setOpen = (v) => { setOpenRaw(v); if (!v && onClose) onClose(); };
   const [reason, setReason] = useState('');
   if (!open) return <Button variant="secondary" onClick={() => setOpen(true)}>Cancel</Button>;
   return (
     <div className="flex gap-1 w-full">
       <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" />
-      <Button variant="danger" disabled={reason.trim().length < 3} onClick={() => onCancel(reason)}>Cancel it</Button>
-      <Button variant="secondary" onClick={() => setOpen(false)}>Keep</Button>
+      <Button size="sm" variant="danger" disabled={reason.trim().length < 3} onClick={() => onCancel(reason)}>Cancel it</Button>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Keep</Button>
     </div>
   );
 }
@@ -590,8 +597,9 @@ function SumRow({ label, value }) {
 }
 
 /** Records money taken ahead of the appointment; it is used on the bill later (Billing → "Use advance"). */
-function AdvanceButton({ booking, onDone }) {
-  const [open, setOpen] = useState(false);
+function AdvanceButton({ booking, onDone, startOpen = false, onClose }) {
+  const [open, setOpenRaw] = useState(startOpen);
+  const setOpen = (v) => { setOpenRaw(v); if (!v && onClose) onClose(); };
   const [a, setA] = useState({ ...EMPTY_ADVANCE(), on: true });
   const [error, setError] = useState(null);
   if (!open) return <Button variant="secondary" onClick={() => setOpen(true)}>{booking.advancePaid > 0 ? 'Add advance' : 'Record advance'}</Button>;
@@ -605,7 +613,7 @@ function AdvanceButton({ booking, onDone }) {
     <div className="w-full rounded-lg bg-black/40 p-2 space-y-2">
       <ErrorBox error={error} />
       <AdvanceFields value={a} onChange={setA} always />
-      <div className="flex gap-2"><Button onClick={save} disabled={!(Number(a.amount) > 0)}>Save advance</Button><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
+      <div className="flex gap-2"><Button size="sm" onClick={save} disabled={!(Number(a.amount) > 0)}>Save advance</Button><Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Close</Button></div>
     </div>
   );
 }
@@ -652,9 +660,10 @@ function DesignPicker({ file, onChange }) {
 }
 
 /** The agreed total, and for tattoos the style and design picture, changed after booking. */
-function DetailsButton({ booking: b, onDone }) {
+function DetailsButton({ booking: b, onDone, startOpen = false, onClose }) {
   const tattoo = b.catalogItem.category === 'tattoo';
-  const [open, setOpen] = useState(false);
+  const [open, setOpenRaw] = useState(startOpen);
+  const setOpen = (v) => { setOpenRaw(v); if (!v && onClose) onClose(); };
   const [total, setTotal] = useState(b.quotedTotal != null ? String(b.quotedTotal) : '');
   const [style, setStyle] = useState(b.designStyle || '');
   const [design, setDesign] = useState(null);
@@ -685,7 +694,7 @@ function DetailsButton({ booking: b, onDone }) {
           {b.hasDesign && !design && <button type="button" className="text-xs underline text-white/60 hover:text-white" onClick={removeDesign}>Remove the current design picture</button>}
         </>
       )}
-      <div className="flex gap-2"><Button busy={busy} onClick={save}>Save</Button><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
+      <div className="flex gap-2"><Button size="sm" busy={busy} onClick={save}>Save</Button><Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Close</Button></div>
     </div>
   );
 }

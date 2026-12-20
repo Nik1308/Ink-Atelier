@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Panel } from './ui';
+import { Badge, Button, DataTable, ErrorBox, Panel, Pills } from './ui';
 
 const TONE = { scheduled: 'neutral', sending: 'info', sent: 'info', delivered: 'ok', read: 'ok', failed: 'danger', skipped: 'warn', cancelled: 'neutral' };
 const STATUS = { scheduled: 'Waiting to send', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Failed', skipped: 'Skipped', cancelled: 'Cancelled' };
@@ -33,12 +33,7 @@ export default function MessageLog() {
 
   return (
     <Panel title="WhatsApp messages to clients" actions={
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
-        {FILTERS.map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={filter === k} onClick={() => { setFilter(k); setPage(1); }}
-            className={`px-3 py-1.5 rounded-lg text-sm border ${filter === k ? 'bg-white text-black border-white' : 'bg-white/5 border-white/15 hover:bg-white/15'}`}>{label}</button>
-        ))}
-      </div>
+      <Pills label="Show" items={FILTERS} value={filter} onChange={(k) => { setFilter(k); setPage(1); }} />
     }>
       <div className="space-y-3">
         <ErrorBox error={error} />
@@ -60,9 +55,9 @@ export default function MessageLog() {
         {pages > 1 && (
           <div className="flex items-center gap-2 text-sm text-white/70">
             <span>{data.total} messages</span>
-            <Button variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)} aria-label="Previous page">‹</Button>
+            <Button size="sm" variant="secondary" disabled={current <= 1} onClick={() => setPage(current - 1)} aria-label="Previous page">‹</Button>
             <span>Page {current} of {pages}</span>
-            <Button variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)} aria-label="Next page">›</Button>
+            <Button size="sm" variant="secondary" disabled={current >= pages} onClick={() => setPage(current + 1)} aria-label="Next page">›</Button>
           </div>
         )}
       </div>

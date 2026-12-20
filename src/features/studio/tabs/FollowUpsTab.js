@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
-import { Badge, Button, ErrorBox, Notice, Panel, Select } from '../components/ui';
+import { Badge, Button, ErrorBox, MoreMenu, Notice, Panel, Pills, SectionTabs } from '../components/ui';
 import { formatPhone, telHref } from '../components/PhoneInput';
 import MessageLog from '../components/MessageLog';
 
@@ -23,7 +23,10 @@ const OUTCOMES = [
 /** The retention agent's list: who to message or call, why, and what to say. */
 export default function FollowUpsTab({ role }) {
   const canSend = role === 'admin' || role === 'manager';
-  const [status, setStatus] = useState('pending');
+  const [section, setSection] = useState('todo');
+  const [history, setHistory] = useState('sent');
+  const status = section === 'todo' ? 'pending' : history;
+  const [pendingCount, setPendingCount] = useState(0);
   const [rows, setRows] = useState(null);
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
@@ -40,6 +43,8 @@ export default function FollowUpsTab({ role }) {
       // Dealing with the last item on a page leaves it empty: step back a page.
       if (!r.rows.length && page > 1) { setPage(page - 1); return; }
       setRows(r.rows); setTotal(r.total);
+      if (status === 'pending') setPendingCount(r.total);
+      else api.get('/retention/follow-ups?status=pending&page=1&pageSize=1').then((x) => setPendingCount(x.total)).catch(() => {});
       if (canSend) setStats(await api.get('/retention/stats'));
     } catch (e) { setError(e); }
   }, [status, canSend, page]);
@@ -57,30 +62,29 @@ export default function FollowUpsTab({ role }) {
   const totals = stats && Object.values(stats.byKind).reduce((t, k) => ({ contacted: t.contacted + k.contacted, booked: t.booked + k.booked }), { contacted: 0, booked: 0 });
 
   return (
-    <div className="space-y-6">
-      <Panel title="Follow-ups" actions={<>
-        <Select className="!w-44" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Show">
-          <option value="pending">To do</option>
-          <option value="sent">Messaged</option>
-          <option value="called">Called</option>
-          <option value="booked">Came back</option>
-          <option value="dismissed">Dismissed</option>
-          <option value="all">All</option>
-        </Select>
-        {canSend && <Button variant="secondary" busy={busy === 'run'} onClick={run}>Check now</Button>}
+    <div className="space-y-4">
+      <SectionTabs label="Follow-up sections" value={section} onChange={(k) => { setSection(k); setPage(1); }}
+        items={[['todo', 'To do', pendingCount], ['done', 'Done'], ['messages', 'WhatsApp messages']]} />
+
+      {section !== 'messages' && <Panel title={section === 'todo' ? 'To do' : 'Done'} actions={<>
+        {section === 'done' && <Pills label="Show" value={history} onChange={(k) => { setHistory(k); setPage(1); }}
+          items={[['sent', 'Messaged'], ['called', 'Called'], ['booked', 'Came back'], ['dismissed', 'Dismissed'], ['all', 'All']]} />}
+        {canSend && section === 'todo' && <Button variant="secondary" busy={busy === 'run'} onClick={run}>Check now</Button>}
       </>}>
         <div className="space-y-4">
           <ErrorBox error={error} />
           {notice && <Notice>{notice}</Notice>}
-          <p className="text-sm text-white/60">
-            Checked every morning: clients not seen in a while, PMU refreshes due, missed or cancelled appointments not rebooked, and touch-ups not booked. Birthday wishes go out by themselves, on the day or the number of days before set in Settings (see Messaged).
-            Clients who haven't agreed to WhatsApp offers are listed as calls.
-            {totals && totals.contacted > 0 && <> Last 90 days: {totals.contacted} contacted, {totals.booked} came back ({Math.round((100 * totals.booked) / totals.contacted)}%).</>}
-          </p>
-          {rows && rows.length === 0 && <p className="text-sm">{status === 'pending' ? 'Nothing to follow up right now.' : 'None.'}</p>}
+          {section === 'todo' && (
+            <p className="text-sm text-white/60">
+              Checked every morning: clients not seen in a while, PMU refreshes due, missed or cancelled appointments not rebooked, and touch-ups not booked.
+              Clients who haven't agreed to WhatsApp offers are listed as calls.
+              {totals && totals.contacted > 0 && <> Last 90 days: {totals.contacted} contacted, {totals.booked} came back ({Math.round((100 * totals.booked) / totals.contacted)}%).</>}
+            </p>
+          )}
+          {rows && rows.length === 0 && <p className="text-sm text-white/60 py-6 text-center">{status === 'pending' ? 'Nothing to follow up right now.' : 'None.'}</p>}
           <ul className="divide-y divide-white/10">
             {(rows || []).map((f) => (
-              <li key={f.id} className="py-4 grid gap-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] md:items-start">
+              <li key={f.id} className="py-4 grid gap-3 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_14rem] md:items-start">
                 <div className="min-w-0">
                   <div className="font-semibold truncate">{f.customer.name}</div>
                   <a className="text-sm text-white/70 underline" href={telHref(f.customer.phone)}>{formatPhone(f.customer.phone)}</a>
@@ -98,15 +102,17 @@ export default function FollowUpsTab({ role }) {
                   {f.note && <div className="text-white/60">Note: {f.note}</div>}
                 </div>
                 {f.status === 'pending' && (
-                  <div className="flex flex-wrap md:flex-col gap-2 md:w-44">
+                  <div className="flex items-center gap-2 md:justify-end">
                     {f.channel === 'whatsapp' && canSend && (
-                      <Button busy={busy === f.id} onClick={() => act(f.id, 'send', {}, `Message to ${f.customer.name} queued.`)}>Send message</Button>
+                      <Button size="sm" busy={busy === f.id} onClick={() => act(f.id, 'send', {}, `Message to ${f.customer.name} queued.`)}>Send message</Button>
                     )}
-                    {f.channel === 'call' && OUTCOMES.map(([key, label]) => (
-                      <Button key={key} variant={key === 'booked' ? 'success' : 'secondary'} disabled={busy === f.id}
-                        onClick={() => act(f.id, 'called', { outcome: key }, `Saved: ${label.toLowerCase()}.`)}>{label}</Button>
-                    ))}
-                    <Button variant="secondary" disabled={busy === f.id} onClick={() => act(f.id, 'dismiss', {}, 'Dismissed.')}>Dismiss</Button>
+                    {f.channel === 'call' && (
+                      <Button size="sm" variant="success" disabled={busy === f.id} onClick={() => act(f.id, 'called', { outcome: 'booked' }, 'Saved: booked.')}>Booked</Button>
+                    )}
+                    <MoreMenu label={f.channel === 'call' ? 'Call result' : 'More'} items={[
+                      ...(f.channel === 'call' ? OUTCOMES.filter(([k]) => k !== 'booked').map(([key, label]) => ({ label, onClick: () => act(f.id, 'called', { outcome: key }, `Saved: ${label.toLowerCase()}.`) })) : []),
+                      { label: 'Dismiss', onClick: () => act(f.id, 'dismiss', {}, 'Dismissed.') },
+                    ]} />
                   </div>
                 )}
               </li>
@@ -115,14 +121,14 @@ export default function FollowUpsTab({ role }) {
           {total > PER_PAGE && (
             <div className="flex items-center gap-2 text-sm text-white/70">
               <span>{total} {status === 'pending' ? 'to do' : 'follow-ups'}</span>
-              <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</Button>
+              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</Button>
               <span>Page {page} of {Math.ceil(total / PER_PAGE)}</span>
-              <Button variant="secondary" disabled={page >= Math.ceil(total / PER_PAGE)} onClick={() => setPage(page + 1)} aria-label="Next page">›</Button>
+              <Button size="sm" variant="secondary" disabled={page >= Math.ceil(total / PER_PAGE)} onClick={() => setPage(page + 1)} aria-label="Next page">›</Button>
             </div>
           )}
         </div>
-      </Panel>
-      <MessageLog />
+      </Panel>}
+      {section === 'messages' && <MessageLog />}
     </div>
   );
 }

@@ -90,7 +90,7 @@ export default function Expenses({ isOwner }) {
                 )}
               </>
             )) },
-            { key: 'x', label: '', right: true, render: (r) => isOwner && r.category !== 'salary' ? <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => remove(r.id)}>Delete</Button> : null },
+            { key: 'x', label: '', right: true, render: (r) => isOwner && r.category !== 'salary' ? <Button size="sm" variant="secondary" onClick={() => remove(r.id)}>Delete</Button> : null },
           ]}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-white/70">

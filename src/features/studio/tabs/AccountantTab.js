@@ -2,15 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, todayIndia } from '../api';
-import { Button, ErrorBox, Input, Label, Notice, Panel } from '../components/ui';
+import { Button, ErrorBox, Input, Notice, Panel } from '../components/ui';
 
 const REPORTS = [
-  ['sales-register', 'Sales register'],
-  ['gstr1-b2cs', 'GSTR-1 B2C'],
-  ['hsn-summary', 'HSN/SAC summary'],
-  ['credit-notes', 'Credit notes'],
-  ['payments-summary', 'Payments by method'],
-  ['expense-register', 'Expense register'],
+  ['sales-register', 'Sales register', 'Every bill: number, date, client, taxable value, GST'],
+  ['gstr1-b2cs', 'GSTR-1 B2C', 'Sales to consumers by GST rate, for the GSTR-1 return'],
+  ['hsn-summary', 'HSN/SAC summary', 'Totals by HSN/SAC code, for the GSTR-1 return'],
+  ['credit-notes', 'Credit notes', 'Cancelled bills and refunds'],
+  ['payments-summary', 'Payments by method', 'Cash, UPI and card received'],
+  ['expense-register', 'Expense register', 'Every expense, with GST on bills where entered'],
 ];
 
 /** Monthly files for the accountant: sales, GST returns, credit notes, payments and expenses (owner only). */
@@ -35,19 +35,23 @@ export default function AccountantExports() {
     }
   };
   return (
-    <Panel title="Files for the accountant">
+    <Panel title="Files for the accountant" actions={<Input type="month" className="!w-auto" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" />}>
       <div className="space-y-3">
         <ErrorBox error={error} />
-        <Label label="Month" className="max-w-xs"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Label>
         {old?.invoices > 0 && (
           <Notice>
             {old.invoices} bill{old.invoices === 1 ? ' was' : 's were'} made in the old system this month{old.lastOldBill ? ` (up to ${day(old.lastOldBill)})` : ''}.
             They are in Zoho Books: download those from Zoho. The files below cover bills made in Studio OS. Expenses from both are in the expense register.
           </Notice>
         )}
-        <div className="flex flex-wrap gap-2">
-          {REPORTS.map(([k, t]) => <Button key={k} variant="secondary" onClick={() => download(k)}>{t} (CSV)</Button>)}
-        </div>
+        <ul className="divide-y divide-white/10">
+          {REPORTS.map(([k, t, what]) => (
+            <li key={k} className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0"><div className="text-sm font-medium">{t}</div><div className="text-xs text-white/50">{what}</div></div>
+              <Button size="sm" variant="secondary" onClick={() => download(k)}>Download CSV</Button>
+            </li>
+          ))}
+        </ul>
       </div>
     </Panel>
   );

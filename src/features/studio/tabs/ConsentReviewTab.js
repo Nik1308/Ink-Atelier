@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, openSignedLink, todayIndia } from '../api';
 import ClientSearch from '../components/ClientSearch';
-import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Textarea } from '../components/ui';
+import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Textarea } from '../components/ui';
 import { formatPhone } from '../components/PhoneInput';
 import { OldConsentList } from '../components/OldConsentView';
 
@@ -32,27 +32,14 @@ export default function ConsentReviewTab({ role }) {
   const sections = [...(canSend ? [['send', 'Send form']] : []), ['signed', 'Signed forms']];
   return (
     <div className="space-y-4">
-      {sections.length > 1 && (
-        <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1 w-fit" aria-label="Form sections">
-          {sections.map(([k, l]) => (
-            <button key={k} type="button" aria-current={section === k ? 'page' : undefined} onClick={() => setSection(k)}
-              className={`px-3.5 py-2 rounded-lg text-sm font-medium ${section === k ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
-              {l}{k === 'signed' && toCheck.length > 0 && <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-semibold text-black">{toCheck.length}</span>}
-            </button>
-          ))}
-        </nav>
-      )}
+      <SectionTabs label="Form sections" items={sections.map(([k, l]) => [k, l, k === 'signed' ? toCheck.length : 0])} value={section} onChange={setSection} />
 
       {section === 'send' && canSend && <SendAtStudio onSigned={load} />}
 
       {section === 'signed' && <Panel
         title="Consent forms"
         actions={
-          <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-auto">
-            <option value="today">Today's appointments</option>
-            <option value="all">All recent</option>
-            <option value="old">Old system (before the switch)</option>
-          </Select>
+          <Pills label="Which forms" value={filter} onChange={setFilter} items={[['today', 'Today'], ['all', 'All recent'], ['old', 'Old system']]} />
         }
       >
         <ErrorBox error={error} />
@@ -263,6 +250,18 @@ function SendAtStudio({ onSigned }) {
   const onTablet = rows?.some((r) => r.tablet && !r.signedAt);
   useEffect(() => { const t = setInterval(() => { load(); onSigned(); }, onTablet ? 5000 : 20000); return () => clearInterval(t); }, [load, onSigned, onTablet]);
 
+  // Opens the client's own form in a new tab on this device, to hand over. The tab opens at once (so the
+  // browser allows it) and the link fills in when ready.
+  const openHere = async (key, path, body) => {
+    const tab = window.open('', '_blank');
+    setBusy(key); setError(null); setResult(null);
+    try {
+      const r = await api.post(path, body);
+      if (tab) tab.location.href = r.url; else window.open(r.url, '_blank');
+      setResult({ opened: true, name: r.name });
+    } catch (e) { if (tab) tab.close(); setError(e); } finally { setBusy(null); }
+  };
+
   const send = async (key, path, body, tablet = false) => {
     setBusy(key); setError(null); setResult(null);
     try { setResult({ ...(await api.post(path, body)), tablet }); load(); } catch (e) { setError(e); } finally { setBusy(null); }
@@ -282,10 +281,11 @@ function SendAtStudio({ onSigned }) {
         actions={<Input type="date" className="!w-auto" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Day" />}
       >
         <div className="space-y-3">
-          <p className="text-sm text-white/60">When the client arrives, send the form to their <b>WhatsApp</b> to fill on their phone, or put it on the <b>studio tablet</b> and hand it to them. Nothing is sent when they book.</p>
+          <p className="text-sm text-white/60">When the client arrives: <b>Fill on tablet</b> opens their form in a new tab to hand over, or <b>Send to WhatsApp</b> to fill on their phone. Nothing is sent when they book.</p>
           <ErrorBox error={error} />
           {result && (
-            result.tablet ? <Notice>{result.name}'s form is on the studio tablet. Hand it over: they tap Start.</Notice>
+            result.opened ? <Notice>{result.name}'s form is open in a new tab. Hand the device over; the form works once, for 2 hours.</Notice>
+            : result.tablet ? <Notice>{result.name}'s form is on the studio tablet. Hand it over: they tap Start.</Notice>
             : result.status === 'sent'
               ? <Notice>Sent to {result.name} on {formatPhone(result.sentTo)}.</Notice>
               : (
@@ -303,8 +303,8 @@ function SendAtStudio({ onSigned }) {
               { key: 'state', label: 'Form', render: state },
               { key: 'send', label: '', right: true, render: (r) => (r.signedAt ? null : (
                 <div className="flex justify-end gap-2 whitespace-nowrap">
-                  <Button variant="secondary" busy={busy === `t${r.id}`} onClick={() => send(`t${r.id}`, `/booking/appointments/${r.id}/tablet`, undefined, true)}>Fill on tablet</Button>
-                  <Button variant={r.lastSent?.status === 'sent' ? 'secondary' : 'primary'} busy={busy === r.id} onClick={() => send(r.id, `/booking/appointments/${r.id}/send-consent`)}>
+                  <Button size="sm" variant="secondary" busy={busy === `t${r.id}`} onClick={() => openHere(`t${r.id}`, `/booking/appointments/${r.id}/consent-link`)}>Fill on tablet</Button>
+                  <Button size="sm" variant={r.lastSent?.status === 'sent' ? 'secondary' : 'primary'} busy={busy === r.id} onClick={() => send(r.id, `/booking/appointments/${r.id}/send-consent`)}>
                     {r.lastSent ? 'Send again' : 'Send to WhatsApp'}
                   </Button>
                 </div>
@@ -323,7 +323,7 @@ function SendAtStudio({ onSigned }) {
             </Select>
           </Label>
           <div className="flex gap-2 whitespace-nowrap">
-            <Button variant="secondary" disabled={!walkIn} busy={busy === 'walkin-t'} onClick={() => send('walkin-t', '/booking/tablet', { customerId: walkIn.id, type }, true)}>Fill on tablet</Button>
+            <Button variant="secondary" disabled={!walkIn} busy={busy === 'walkin-t'} onClick={() => openHere('walkin-t', '/booking/consent-link', { customerId: walkIn.id, type })}>Fill on tablet</Button>
             <Button disabled={!walkIn} busy={busy === 'walkin'} onClick={() => send('walkin', '/booking/send-consent', { customerId: walkIn.id, type })}>Send to WhatsApp</Button>
           </div>
         </div>

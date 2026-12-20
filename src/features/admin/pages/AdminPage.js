@@ -20,6 +20,7 @@ import ClientsTab from '../../studio/tabs/ClientsTab';
 import OldRecordsTab from '../../studio/tabs/OldRecordsTab';
 import MorningSummary from '../../studio/components/MorningSummary';
 import BusinessOverview from '../../studio/components/BusinessOverview';
+import { SectionTabs } from '../../studio/components/ui';
 import { useAdminTheme } from '../../studio/theme';
 import '../../studio/theme-light.css';
 
@@ -51,6 +52,17 @@ function useDrawer() {
     if (isDesktop) { try { localStorage.setItem(PIN_KEY, String(v)); } catch { /* private mode */ } }
   };
   return { open, setOpen, isDesktop };
+}
+
+/** Supplier bills and the suppliers list, as two sections like the other pages. */
+function SupplierBillsPage() {
+  const [section, setSection] = React.useState('bills');
+  return (
+    <div className="space-y-4">
+      <SectionTabs label="Supplier sections" value={section} onChange={setSection} items={[['bills', 'Bills'], ['suppliers', 'Suppliers']]} />
+      {section === 'bills' ? <SupplierBills /> : <Suppliers />}
+    </div>
+  );
 }
 
 const AdminPage = () => {
@@ -130,7 +142,7 @@ const AdminPage = () => {
           {activeTab === 'billing' && allowedTabs.includes('billing') && <BillingTab role={userData?.role} />}
           {activeTab === 'inventory' && allowedTabs.includes('inventory') && <InventoryTab role={userData?.role} />}
           {activeTab === 'accountant' && allowedTabs.includes('accountant') && <AccountantTab />}
-          {activeTab === 'supplier-bills' && allowedTabs.includes('supplier-bills') && <div className="space-y-6"><SupplierBills /><Suppliers /></div>}
+          {activeTab === 'supplier-bills' && allowedTabs.includes('supplier-bills') && <SupplierBillsPage />}
           {activeTab === 'follow-ups' && allowedTabs.includes('follow-ups') && <FollowUpsTab role={userData?.role} />}
           {activeTab === 'promotions' && allowedTabs.includes('promotions') && <PromotionsTab />}
           {activeTab === 'ads' && allowedTabs.includes('ads') && <AdsTab />}

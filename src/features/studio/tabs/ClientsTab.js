@@ -257,7 +257,7 @@ function ClientProfile({ id, role, onOpen }) {
             { key: 'amount', label: 'Amount', right: true, render: (r) => rupees(r.amount) },
             { key: 'left', label: 'Left', right: true, render: (r) => (r.status === 'held' ? rupees(r.left) : '–') },
             { key: 'status', label: 'Status', render: (r) => <Badge tone={r.status === 'held' ? 'info' : r.status === 'refunded' ? 'warn' : 'ok'}>{r.status === 'held' ? 'Held' : r.status === 'used' ? 'Used on bill' : 'Refunded'}</Badge> },
-            { key: 'x', label: '', right: true, render: (r) => (canRefund && r.status === 'held' && Number(r.usedAmount) === 0 ? <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => refund(r)}>Refund</Button> : null) },
+            { key: 'x', label: '', right: true, render: (r) => (canRefund && r.status === 'held' && Number(r.usedAmount) === 0 ? <Button size="sm" variant="secondary" onClick={() => refund(r)}>Refund</Button> : null) },
           ]} />
           <p className="text-xs text-white/50 mt-2">Held advances appear as "Use advance" when you bill this client.</p>
         </Panel>
