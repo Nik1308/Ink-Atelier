@@ -78,7 +78,7 @@ function AddBar({ steps, items, onAdd }) {
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {kinds.map((k) => (
-          <Button key={k.key} variant={open === k.key ? 'primary' : 'secondary'} className="!py-1.5 !px-3 text-sm" onClick={() => setOpen(open === k.key ? null : k.key)}>
+          <Button size="sm" key={k.key} variant={open === k.key ? 'primary' : 'secondary'} onClick={() => setOpen(open === k.key ? null : k.key)}>
             + Add {k.label.toLowerCase()}
           </Button>
         ))}
@@ -116,18 +116,18 @@ function LineRow({ line: l, priced, onChange, onRemove, performers, sub }) {
             {/* Who did it: for the artist's work history. */}
             {!sub && l.kind === 'service' && (performers.length > 0
               ? (
-                <Select className="!w-48 !py-1 text-sm" value={l.employeeId} onChange={(e) => onChange(l.key, { employeeId: e.target.value })} aria-label={`Artist for the ${l.name}`}>
+                <Select className="!w-48 text-sm" value={l.employeeId} onChange={(e) => onChange(l.key, { employeeId: e.target.value })} aria-label={`Artist for the ${l.name}`}>
                   <option value="">Artist…</option>
                   {performers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>
               )
               : <span className="text-xs text-amber-200">No artists to choose yet: add them in Staff (as artist, piercer or PMU artist).</span>)}
-            {note && <Input className="flex-1 min-w-[10rem] !py-1 text-sm" placeholder="Note printed on the invoice" value={l.description === l.name ? '' : l.description} onChange={(e) => onChange(l.key, { description: e.target.value })} autoFocus={!l.description} />}
+            {note && <Input className="flex-1 min-w-[10rem] text-sm" placeholder="Note printed on the invoice" value={l.description === l.name ? '' : l.description} onChange={(e) => onChange(l.key, { description: e.target.value })} autoFocus={!l.description} />}
           </div>
         )}
       </div>
       <Input className={`col-span-4 md:col-span-2 !py-1.5 ${l.needsPrice && !(Number(l.unitPrice) > 0) ? '!border-amber-400 ring-1 ring-amber-400/60' : ''}`} aria-label={`Price of ${l.name}`} type="number" min="0" step="0.01" value={l.unitPrice} placeholder={l.needsPrice ? 'Price agreed' : 'Price'} onChange={(e) => onChange(l.key, { unitPrice: e.target.value })} />
-      <Input className="col-span-3 md:col-span-1 !py-1.5" aria-label={`Quantity of ${l.name}`} type="number" min="1" step="1" value={l.quantity} onChange={(e) => onChange(l.key, { quantity: e.target.value })} />
+      <Input className="col-span-3 md:col-span-1" aria-label={`Quantity of ${l.name}`} type="number" min="1" step="1" value={l.quantity} onChange={(e) => onChange(l.key, { quantity: e.target.value })} />
       <div className="col-span-5 md:col-span-3 flex items-center justify-end gap-2">
         <span className="tabular-nums text-sm">{rupees((Number(l.unitPrice) || 0) * (Number(l.quantity) || 1))}</span>
         <button type="button" className="w-8 h-8 rounded-lg text-white/50 hover:text-white hover:bg-white/10" onClick={() => onRemove(l.key)} aria-label={`Remove ${l.name}`} title="Remove">✕</button>
@@ -453,7 +453,7 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
               <div className="flex items-center justify-between gap-2 pb-2">
                 <span>Discount on the bill</span>
                 <div className="flex items-center gap-1.5">
-                  <Input className="!w-28 !py-1 text-right" aria-label="Discount on the bill" type="number" min="0" step="0.01" placeholder="0" value={billDiscount.value} onChange={(e) => setBillDiscount({ ...billDiscount, value: e.target.value })} />
+                  <Input className="!w-28 text-right" aria-label="Discount on the bill" type="number" min="0" step="0.01" placeholder="0" value={billDiscount.value} onChange={(e) => setBillDiscount({ ...billDiscount, value: e.target.value })} />
                   <div className="flex rounded-lg border border-white/15 overflow-hidden text-xs" role="group" aria-label="Discount in">
                     {[['rs', '₹'], ['pct', '%']].map(([m, t]) => (
                       <button key={m} type="button" aria-pressed={billDiscount.mode === m} onClick={() => setBillDiscount({ ...billDiscount, mode: m })} className={`px-2 py-1.5 ${billDiscount.mode === m ? 'bg-white text-black' : 'hover:bg-white/10'}`}>{t}</button>
@@ -494,8 +494,8 @@ function NewBill({ onIssued, fromWaiting, onClose }) {
                   ) : redeemable.max > 0 ? (
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="flex-1 min-w-[10rem]">{redeemable.available} points available <span className="text-white/50">(up to {redeemable.max} on this bill, 1 point = ₹{pointValue})</span></span>
-                      <Input className="!w-24 !py-1 text-right" type="number" min={redeemable.minimum} max={redeemable.max} step="1" aria-label="Points to redeem" placeholder={String(redeemable.max)} value={pointsToUse} onChange={(e) => setPointsToUse(e.target.value)} />
-                      <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={applyPoints}>Redeem</Button>
+                      <Input className="!w-24 text-right" type="number" min={redeemable.minimum} max={redeemable.max} step="1" aria-label="Points to redeem" placeholder={String(redeemable.max)} value={pointsToUse} onChange={(e) => setPointsToUse(e.target.value)} />
+                      <Button size="sm" variant="secondary" onClick={applyPoints}>Redeem</Button>
                     </div>
                   ) : (
                     <span className="text-white/60">{redeemable.available} points available. They can be redeemed once at least {redeemable.minimum} fit within this bill's limit.</span>
@@ -556,7 +556,7 @@ function PiercingJewellery({ piercing, items, lines, priced, onAdd, onChange, on
               onChange={(id) => { if (id) { onAdd(id); setPick((k) => k + 1); setAdding(false); } }}
             />
           </div>
-          <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => setAdding(false)}>Cancel</Button>
+          <Button size="sm" variant="secondary" onClick={() => setAdding(false)}>Cancel</Button>
         </div>
       )}
     </div>

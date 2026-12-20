@@ -1,0 +1,10 @@
+/* One type scale and one checkbox for the whole admin (inside [data-admin-theme]). These beat per-element classes. */
+[data-admin-theme] h1 { font-size: 1.75rem; line-height: 2.25rem; letter-spacing: 0.02em; }
+/* Panel and drawer titles (display font). */
+[data-admin-theme] h2 { font-size: 1.25rem; line-height: 1.75rem; letter-spacing: 0.02em; font-weight: 400; }
+/* Section headings inside a panel: the normal font, small and bold. */
+[data-admin-theme] h3, [data-admin-theme] h4 {
+  font-family: 'Montserrat', sans-serif; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; letter-spacing: 0; text-transform: none;
+}
+[data-admin-theme] input[type='checkbox'], [data-admin-theme] input[type='radio'] { width: 1rem; height: 1rem; accent-color: #ffffff; flex: none; }
+[data-admin-theme='light'] input[type='checkbox'], [data-admin-theme='light'] input[type='radio'] { accent-color: #111111; }

@@ -100,7 +100,7 @@ export default function KioskPage() {
             <div className="rounded-2xl border border-white/30 bg-white/10 px-6 py-8 space-y-4">
               <p className="text-2xl font-semibold">Hi {waiting.firstName || 'there'}!</p>
               <p className="text-white/80">Your {FORMS.find((f) => f.type === waiting.type)?.title.toLowerCase()} consent form is ready. Please fill it in now, before we begin.</p>
-              <Button className="!px-10 !py-4 !text-lg" onClick={startWaiting}>Start</Button>
+              <Button className="!h-auto !px-10 !py-4 !text-lg" onClick={startWaiting}>Start</Button>
             </div>
           )}
           <p className="text-white/70">{waiting ? 'Not you? Choose your form below.' : 'Choose your consent form to begin.'}</p>

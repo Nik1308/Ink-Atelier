@@ -99,7 +99,7 @@ export default function SupplierBills({ onAdded } = {}) {
                 : (
                   <span className="inline-flex items-center gap-2">
                     <Badge tone="warn">Not recorded</Badge>
-                    <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={(e) => { e.stopPropagation(); openBill(r.id); }}>Record</Button>
+                    <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); openBill(r.id); }}>Record</Button>
                   </span>
                 ),
             },

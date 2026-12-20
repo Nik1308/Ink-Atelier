@@ -23,6 +23,7 @@ import BusinessOverview from '../../studio/components/BusinessOverview';
 import { SectionTabs } from '../../studio/components/ui';
 import { useAdminTheme } from '../../studio/theme';
 import '../../studio/theme-light.css';
+import '../../studio/admin-type.css';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {

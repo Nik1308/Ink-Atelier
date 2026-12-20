@@ -84,14 +84,14 @@ export default function InventoryTab({ role }) {
         )}
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <Pills label="Show" value={show} onChange={(k) => { setShow(k); setPage(1); }} items={Object.entries(SHOW).map(([k, [label, fn]]) => [k, label, ofType.filter(fn).length])} />
-          <Select className="!w-40 !py-1.5 text-sm" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Type">
+          <Select className="!w-40 text-sm" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Type">
             <option value="">All types</option>
             {Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
           {canManage && lowAt != null && (
             <label className="ml-auto flex items-center gap-2 text-sm text-white/70" title="Items with their own reorder level use that instead (set it on the item)">
               Low means
-              <Input type="number" min="0" className="!w-20 !py-1" defaultValue={lowAt} key={lowAt} onBlur={(e) => Number(e.target.value) !== lowAt && saveLowAt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} aria-label="Low stock at" />
+              <Input type="number" min="0" className="!w-20" defaultValue={lowAt} key={lowAt} onBlur={(e) => Number(e.target.value) !== lowAt && saveLowAt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} aria-label="Low stock at" />
               or fewer left
             </label>
           )}
@@ -163,24 +163,24 @@ function ForSale({ product, isOwner, onSaved, onError }) {
         </div>
         {isOwner && (
           <div className="flex flex-wrap items-end gap-2">
-            <Label label="Client price ₹"><Input type="number" min="0" step="1" className="!w-28 !py-1" value={price} onChange={(e) => setPrice(e.target.value)} /></Label>
-            <Button variant="secondary" className="!py-1.5" disabled={Number(price) === Number(sale.price) || !(Number(price) > 0)} onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { price: Number(price) }), `Client price now ${rupees(price)}.`)}>Save price</Button>
-            <Button variant="secondary" className="!py-1.5" onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { active: !sale.active }), sale.active ? 'Hidden from billing.' : 'Back on sale.')}>{sale.active ? 'Hide from billing' : 'Put back on sale'}</Button>
+            <Label label="Client price ₹"><Input type="number" min="0" step="1" className="!w-28" value={price} onChange={(e) => setPrice(e.target.value)} /></Label>
+            <Button size="sm" variant="secondary" disabled={Number(price) === Number(sale.price) || !(Number(price) > 0)} onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { price: Number(price) }), `Client price now ${rupees(price)}.`)}>Save price</Button>
+            <Button size="sm" variant="secondary" onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { active: !sale.active }), sale.active ? 'Hidden from billing.' : 'Back on sale.')}>{sale.active ? 'Hide from billing' : 'Put back on sale'}</Button>
           </div>
         )}
       </div>
     );
   }
   if (!isOwner) return <p className="text-sm text-white/50">Not sold to clients.</p>;
-  if (!setup) return <div className="text-sm text-white/60 flex items-center gap-2">Not sold to clients. <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => setSetup({ price: '', taxRateId: '', hsn: category === 'jewelry' ? '7117' : '' })}>Sell to clients</Button></div>;
+  if (!setup) return <div className="text-sm text-white/60 flex items-center gap-2">Not sold to clients. <Button size="sm" variant="secondary" onClick={() => setSetup({ price: '', taxRateId: '', hsn: category === 'jewelry' ? '7117' : '' })}>Sell to clients</Button></div>;
   return (
     <div className="flex flex-wrap items-end gap-2 text-sm">
-      <Label label="Client price ₹"><Input type="number" min="1" className="!w-28 !py-1" value={setup.price} onChange={(e) => setSetup({ ...setup, price: e.target.value })} /></Label>
-      <Label label="GST"><Select className="!w-36 !py-1" value={setup.taxRateId} onChange={(e) => setSetup({ ...setup, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
-      <Label label="HSN"><Input className="!w-24 !py-1" value={setup.hsn} onChange={(e) => setSetup({ ...setup, hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
-      <Button className="!py-1.5" disabled={!(Number(setup.price) > 0) || !setup.taxRateId || !/^\d{4,8}$/.test(setup.hsn)}
+      <Label label="Client price ₹"><Input type="number" min="1" className="!w-28" value={setup.price} onChange={(e) => setSetup({ ...setup, price: e.target.value })} /></Label>
+      <Label label="GST"><Select className="!w-36" value={setup.taxRateId} onChange={(e) => setSetup({ ...setup, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
+      <Label label="HSN"><Input className="!w-24" value={setup.hsn} onChange={(e) => setSetup({ ...setup, hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
+      <Button size="sm" disabled={!(Number(setup.price) > 0) || !setup.taxRateId || !/^\d{4,8}$/.test(setup.hsn)}
         onClick={() => run(() => api.post('/catalog', { kind: 'product', category, name: product.name, sacHsn: setup.hsn, price: Number(setup.price), taxRateId: Number(setup.taxRateId), productId: product.id }), 'Now on sale in Billing.')}>Put on sale</Button>
-      <Button variant="secondary" className="!py-1.5" onClick={() => setSetup(null)}>Cancel</Button>
+      <Button size="sm" variant="secondary" onClick={() => setSetup(null)}>Cancel</Button>
     </div>
   );
 }
@@ -211,9 +211,9 @@ function ReorderSettings({ product, onSaved, onError }) {
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-end gap-2">
-        <Label label="Reorder level"><Input type="number" min="0" className="!w-24 !py-1" value={level} placeholder="–" onChange={(e) => setLevel(e.target.value)} aria-label="Reorder level" /></Label>
-        <Label label={`Reorder quantity (${unit})`}><Input type="number" min="0" className="!w-24 !py-1" value={amount} placeholder="–" onChange={(e) => setAmount(e.target.value)} aria-label="Reorder quantity" /></Label>
-        <Button variant="secondary" className="!py-1.5" busy={busy} disabled={!changed || busy} onClick={save}>Save</Button>
+        <Label label="Reorder level"><Input type="number" min="0" className="!w-24" value={level} placeholder="–" onChange={(e) => setLevel(e.target.value)} aria-label="Reorder level" /></Label>
+        <Label label={`Reorder quantity (${unit})`}><Input type="number" min="0" className="!w-24" value={amount} placeholder="–" onChange={(e) => setAmount(e.target.value)} aria-label="Reorder quantity" /></Label>
+        <Button size="sm" variant="secondary" busy={busy} disabled={!changed || busy} onClick={save}>Save</Button>
       </div>
       <p className="text-xs text-white/60 max-w-xl">{explain}</p>
     </div>
@@ -683,7 +683,7 @@ function NewPurchaseOrder({ products, onCreated, onCancel }) {
       {lowFromSupplier.length > 0 && (
         <div className="text-sm flex flex-wrap items-center gap-2">
           <span className="text-white/70">{lowFromSupplier.length} low-stock item{lowFromSupplier.length > 1 ? 's' : ''} from this supplier.</span>
-          <Button variant="secondary" className="!py-1 !px-2 text-xs" onClick={() => lowFromSupplier.forEach((p) => add(p))}>Add them</Button>
+          <Button size="sm" variant="secondary" onClick={() => lowFromSupplier.forEach((p) => add(p))}>Add them</Button>
         </div>
       )}
       {rows.length > 0 && (
@@ -762,10 +762,10 @@ function PurchaseOrders({ orders, products, isOwner, onChanged }) {
           {
             key: 'actions', label: '', render: (r) => (
               <div className="flex flex-nowrap gap-2 justify-end whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                {isOwner && r.status === 'draft' && <Button variant="success" className="!py-1.5 !px-3 text-sm" onClick={() => act(r.id, 'approve')}>Approve</Button>}
-                {['approved', 'sent', 'partially_received', 'received'].includes(r.status) && <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => openPoPdf(r.id, setError)}>PDF</Button>}
-                {r.status === 'approved' && <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => act(r.id, 'mark-sent')}>Mark sent</Button>}
-                {isOwner && ['draft', 'approved', 'sent'].includes(r.status) && <Button variant="secondary" className="!py-1.5 !px-3 text-sm" onClick={() => act(r.id, 'cancel')}>Cancel</Button>}
+                {isOwner && r.status === 'draft' && <Button size="sm" variant="success" onClick={() => act(r.id, 'approve')}>Approve</Button>}
+                {['approved', 'sent', 'partially_received', 'received'].includes(r.status) && <Button size="sm" variant="secondary" onClick={() => openPoPdf(r.id, setError)}>PDF</Button>}
+                {r.status === 'approved' && <Button size="sm" variant="secondary" onClick={() => act(r.id, 'mark-sent')}>Mark sent</Button>}
+                {isOwner && ['draft', 'approved', 'sent'].includes(r.status) && <Button size="sm" variant="secondary" onClick={() => act(r.id, 'cancel')}>Cancel</Button>}
               </div>
             ),
           },
