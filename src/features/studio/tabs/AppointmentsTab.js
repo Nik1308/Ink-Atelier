@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, day, rupees, todayIndia } from '../api';
+import { api, day, openSignedLink, rupees, todayIndia, uploadFile } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from '../components/ui';
 import PhoneInput, { formatPhone, waDigits } from '../components/PhoneInput';
 
@@ -83,10 +83,17 @@ export default function AppointmentsTab({ role }) {
                       {b.advancePaid > 0
                         ? <div><Badge tone="ok">Advance {rupees(b.advancePaid)} paid</Badge></div>
                         : b.advanceRequired && <div><Badge tone="danger">Take advance</Badge></div>}
+                      {b.quotedTotal != null && <div className="text-xs text-white/60 tabular-nums">Total {rupees(b.quotedTotal)} · due {rupees(b.balanceDue)}</div>}
                       {b.conflict && <div><Badge tone="danger">{b.conflict}</Badge></div>}
                     </div>
                   </div>
                   {b.notes && <p className="text-xs text-white/60">{b.notes}</p>}
+                  {(b.designStyle || b.hasDesign) && (
+                    <p className="text-xs text-white/70 flex flex-wrap items-center gap-2">
+                      {b.designStyle && <span><span className="text-white/45">Style </span>{b.designStyle}</span>}
+                      {b.hasDesign && <button type="button" className="underline hover:text-white" onClick={() => openSignedLink(`/booking/appointments/${b.id}/design`).catch(setError)}>View design</button>}
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-1">
                     {b.status === 'booked' && canBook && <Button variant="secondary" onClick={() => act(b.id, 'confirm')}>Confirmed</Button>}
                     {['booked', 'confirmed'].includes(b.status) && <Button variant="secondary" onClick={() => act(b.id, 'check-in')}>Arrived</Button>}
@@ -95,6 +102,7 @@ export default function AppointmentsTab({ role }) {
                     {['booked', 'confirmed'].includes(b.status) && canBook && <Button variant="secondary" onClick={() => setMoving(b)}>Move</Button>}
                     {['booked', 'confirmed', 'held'].includes(b.status) && canBook && <CancelButton onCancel={(reason) => act(b.id, 'cancel', { reason })} />}
                     {['booked', 'confirmed'].includes(b.status) && canBook && <AdvanceButton booking={b} onDone={load} />}
+                    {['booked', 'confirmed', 'checked_in'].includes(b.status) && canBook && <DetailsButton booking={b} onDone={load} />}
                   </div>
                 </div>
               ))}
@@ -185,27 +193,49 @@ function NewBooking({ onBooked }) {
   const [serviceId, setServiceId] = useState('');
   const [slot, setSlot] = useState(null);
   const [notes, setNotes] = useState('');
+  const [total, setTotal] = useState('');
+  const [advance, setAdvance] = useState(EMPTY_ADVANCE());
+  const [style, setStyle] = useState('');
+  const [otherStyle, setOtherStyle] = useState('');
+  const [design, setDesign] = useState(null);
+  const [styles, setStyles] = useState([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   useEffect(() => {
     api.get('/booking/services').then(setServices).catch(setError);
     api.get('/customer').then(setCustomers).catch(() => {});
+    api.get('/booking/tattoo-styles').then(setStyles).catch(() => {});
   }, []);
+  const service = services.find((s) => s.id === Number(serviceId));
+  const isTattoo = service?.category === 'tattoo';
+  const designStyle = style === 'Other' ? otherStyle.trim() : style;
+  const advanceAmount = advance.on ? Number(advance.amount) || 0 : 0;
+  const totalAmount = total === '' ? null : Number(total);
+  const overTotal = totalAmount != null && advanceAmount > totalAmount;
   const matches = search.trim() && !customerId
     ? customers.filter((c) => c.name?.toLowerCase().includes(search.toLowerCase()) || phoneDigits(c.phone).includes(search.replace(/\D/g, '') || '~')).slice(0, 6)
     : [];
 
   const book = async () => {
-    setError(null);
+    setError(null); setBusy(true);
     try {
       const b = await api.post('/booking/appointments', {
         ...(customerId ? { customerId: Number(customerId) } : { newCustomer: newClient }),
         catalogItemId: Number(serviceId), employeeId: slot.employeeId, startsAt: slot.startsAt, ...(notes ? { notes } : {}),
+        ...(totalAmount != null ? { quotedTotal: totalAmount } : {}),
+        ...(isTattoo && designStyle ? { designStyle } : {}),
+        ...(advanceAmount > 0 ? { advance: { amount: advanceAmount, method: advance.method, receivedOn: advance.receivedOn, ...(advance.reference.trim() ? { reference: advance.reference.trim() } : {}) } } : {}),
       });
-      setDone(`Booked ${services.find((s) => s.id === Number(serviceId))?.name} with ${slot.employeeName} at ${time(slot.startsAt)}, ${day(new Date(slot.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}. The client gets a WhatsApp confirmation and consent form link.${b.advanceRequired ? ' This client has missed appointments before: take an advance.' : ''}`);
+      let designNote = '';
+      if (isTattoo && design) {
+        try { await uploadFile(`/booking/appointments/${b.id}/design`, design); } catch (e) { designNote = ` The design picture didn't upload (${e.message}); add it from the appointment's Details.`; }
+      }
+      setDone(`Booked ${service?.name} with ${slot.employeeName} at ${time(slot.startsAt)}, ${day(new Date(slot.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}.${advanceAmount ? ` Advance ${rupees(advanceAmount)} recorded.` : ''} The client gets a WhatsApp confirmation and consent form link.${b.advanceRequired && !advanceAmount ? ' This client has missed appointments before: take an advance.' : ''}${designNote}`);
       setSlot(null); setNotes(''); setCustomerId(''); setSearch(''); setNewClient({ name: '', phone: '' });
+      setTotal(''); setAdvance(EMPTY_ADVANCE()); setStyle(''); setOtherStyle(''); setDesign(null);
       onBooked(b);
-    } catch (e) { setError(e); }
+    } catch (e) { setError(e); } finally { setBusy(false); }
   };
 
   return (
@@ -231,7 +261,7 @@ function NewBooking({ onBooked }) {
           </div>
           <div className="space-y-2">
             <Label label="Service">
-              <Select value={serviceId} onChange={(e) => { setServiceId(e.target.value); setSlot(null); }}>
+              <Select value={serviceId} onChange={(e) => { setServiceId(e.target.value); setSlot(null); setTotal(''); }}>
                 <option value="">Choose…</option>
                 {services.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.durationMinutes} min · {rupees(s.price)}</option>)}
               </Select>
@@ -239,8 +269,34 @@ function NewBooking({ onBooked }) {
             <Label label="Notes for the artist (optional)"><Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Reference on WhatsApp, left forearm" /></Label>
           </div>
         </div>
+        {serviceId && (
+          <div className="grid md:grid-cols-2 gap-4">
+            <div className="space-y-3 rounded-xl border border-white/10 p-3">
+              <h4 className="text-sm font-semibold">Payment <span className="font-normal text-white/50">(optional)</span></h4>
+              <Label label="Total for this service ₹" hint={service ? `List price ${rupees(service.price)}; enter the agreed price for a custom piece` : undefined}>
+                <Input type="number" min="0" value={total} onChange={(e) => setTotal(e.target.value)} placeholder={service ? String(Number(service.price)) : ''} />
+              </Label>
+              <AdvanceFields value={advance} onChange={setAdvance} />
+              {advanceAmount > 0 && totalAmount != null && !overTotal && <p className="text-sm text-white/70">To pay at the studio: <b>{rupees(totalAmount - advanceAmount)}</b></p>}
+              {overTotal && <p className="text-sm text-amber-200">The advance is more than the total.</p>}
+            </div>
+            {isTattoo && (
+              <div className="space-y-3 rounded-xl border border-white/10 p-3">
+                <h4 className="text-sm font-semibold">Tattoo design <span className="font-normal text-white/50">(optional)</span></h4>
+                <Label label="Style">
+                  <Select value={style} onChange={(e) => setStyle(e.target.value)}>
+                    <option value="">Choose…</option>
+                    {styles.map((x) => <option key={x} value={x}>{x}</option>)}
+                  </Select>
+                </Label>
+                {style === 'Other' && <Input value={otherStyle} maxLength={60} onChange={(e) => setOtherStyle(e.target.value)} placeholder="Describe the style" aria-label="Other style" />}
+                <DesignPicker file={design} onChange={setDesign} />
+              </div>
+            )}
+          </div>
+        )}
         {serviceId && <SlotPicker serviceId={serviceId} onPick={setSlot} selected={slot} />}
-        <Button disabled={!slot || (!customerId && !(newClient.name && newClient.phone))} onClick={book}>
+        <Button busy={busy} disabled={!slot || overTotal || (!customerId && !(newClient.name && newClient.phone))} onClick={book}>
           {slot ? `Book ${time(slot.startsAt)} with ${slot.employeeName}` : 'Choose a time'}
         </Button>
       </div>
@@ -391,26 +447,100 @@ function BookingRules({ settings, onSaved, onError }) {
 /** Records money taken ahead of the appointment; it is used on the bill later (Billing → "Use advance"). */
 function AdvanceButton({ booking, onDone }) {
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState('upi');
-  const [reference, setReference] = useState('');
+  const [a, setA] = useState({ ...EMPTY_ADVANCE(), on: true });
   const [error, setError] = useState(null);
   if (!open) return <Button variant="secondary" onClick={() => setOpen(true)}>{booking.advancePaid > 0 ? 'Add advance' : 'Record advance'}</Button>;
   const save = async () => {
     try {
-      await api.post('/advances', { customerId: booking.customer.id, bookingId: booking.id, amount: Number(amount), method, ...(reference ? { reference } : {}) });
+      await api.post('/advances', { customerId: booking.customer.id, bookingId: booking.id, amount: Number(a.amount), method: a.method, receivedOn: a.receivedOn, ...(a.reference.trim() ? { reference: a.reference.trim() } : {}) });
       setOpen(false); onDone();
     } catch (e) { setError(e); }
   };
   return (
     <div className="w-full rounded-lg bg-black/40 p-2 space-y-2">
       <ErrorBox error={error} />
-      <div className="flex flex-wrap gap-2">
-        <Input className="!w-28" type="number" min="1" placeholder="₹ amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <Select className="!w-24" value={method} onChange={(e) => setMethod(e.target.value)}><option value="upi">UPI</option><option value="card">Card</option><option value="cash">Cash</option></Select>
-        <Input className="!w-32" placeholder="Reference" value={reference} onChange={(e) => setReference(e.target.value)} />
+      <AdvanceFields value={a} onChange={setA} always />
+      <div className="flex gap-2"><Button onClick={save} disabled={!(Number(a.amount) > 0)}>Save advance</Button><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
+    </div>
+  );
+}
+
+const EMPTY_ADVANCE = () => ({ on: false, amount: '', method: 'upi', receivedOn: todayIndia(), reference: '' });
+
+/** Advance taken: amount, how, the day it was paid and a reference. With `always`, there's no on/off tick. */
+function AdvanceFields({ value: a, onChange, always = false }) {
+  const set = (patch) => onChange({ ...a, ...patch });
+  return (
+    <div className="space-y-2">
+      {!always && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={a.on} onChange={(e) => set({ on: e.target.checked })} /> Advance received</label>}
+      {(always || a.on) && (
+        <div className="grid grid-cols-2 gap-2">
+          <Label label="Advance ₹"><Input type="number" min="1" value={a.amount} onChange={(e) => set({ amount: e.target.value })} /></Label>
+          <Label label="Paid on"><Input type="date" max={todayIndia()} value={a.receivedOn} onChange={(e) => set({ receivedOn: e.target.value })} /></Label>
+          <Label label="How"><Select value={a.method} onChange={(e) => set({ method: e.target.value })}><option value="upi">UPI</option><option value="card">Card</option><option value="cash">Cash</option></Select></Label>
+          <Label label="Reference (optional)"><Input value={a.reference} maxLength={60} onChange={(e) => set({ reference: e.target.value })} placeholder="UPI ref" /></Label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Choose the design picture, with a small preview. */
+function DesignPicker({ file, onChange }) {
+  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  return (
+    <div className="space-y-2">
+      <span className="block text-sm text-white/80">Design picture</span>
+      <div className="flex items-center gap-3">
+        {url && <img src={url} alt="Design" className="h-20 w-20 rounded-lg object-cover border border-white/10" />}
+        <label className="cursor-pointer rounded-lg border border-white/20 px-3 py-2 text-sm hover:bg-white/10">
+          {file ? 'Change picture' : 'Upload picture'}
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size > 10 * 1024 * 1024) { window.alert('The picture is too big (10 MB at most).'); return; } onChange(f || null); e.target.value = ''; }} />
+        </label>
+        {file && <button type="button" className="text-xs underline text-white/60 hover:text-white" onClick={() => onChange(null)}>Remove</button>}
       </div>
-      <div className="flex gap-2"><Button onClick={save} disabled={!(Number(amount) > 0)}>Save advance</Button><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
+      <p className="text-xs text-white/45">JPG, PNG or WebP, up to 10 MB. The artist sees it on the appointment.</p>
+    </div>
+  );
+}
+
+/** The agreed total, and for tattoos the style and design picture, changed after booking. */
+function DetailsButton({ booking: b, onDone }) {
+  const tattoo = b.catalogItem.category === 'tattoo';
+  const [open, setOpen] = useState(false);
+  const [total, setTotal] = useState(b.quotedTotal != null ? String(b.quotedTotal) : '');
+  const [style, setStyle] = useState(b.designStyle || '');
+  const [design, setDesign] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  if (!open) return <Button variant="secondary" onClick={() => setOpen(true)}>{tattoo ? 'Price & design' : 'Price'}</Button>;
+  const save = async () => {
+    setBusy(true); setError(null);
+    try {
+      await api.patch(`/booking/appointments/${b.id}/details`, { quotedTotal: total === '' ? null : Number(total), ...(tattoo ? { designStyle: style.trim() || null } : {}) });
+      if (tattoo && design) await uploadFile(`/booking/appointments/${b.id}/design`, design);
+      setOpen(false); onDone();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const removeDesign = async () => {
+    if (!window.confirm('Remove the design picture?')) return;
+    try { await api.del(`/booking/appointments/${b.id}/design`); onDone(); } catch (e) { setError(e); }
+  };
+  return (
+    <div className="w-full rounded-lg bg-black/40 p-2 space-y-2">
+      <ErrorBox error={error} />
+      <Label label="Total for this service ₹"><Input type="number" min="0" value={total} onChange={(e) => setTotal(e.target.value)} /></Label>
+      {b.advancePaid > 0 && total !== '' && <p className="text-xs text-white/60">Advance {rupees(b.advancePaid)} · to pay {rupees(Math.max(0, Number(total) - b.advancePaid))}</p>}
+      {tattoo && (
+        <>
+          <Label label="Style"><Input value={style} maxLength={60} onChange={(e) => setStyle(e.target.value)} placeholder="e.g. Fine line / minimal" /></Label>
+          <DesignPicker file={design} onChange={setDesign} />
+          {b.hasDesign && !design && <button type="button" className="text-xs underline text-white/60 hover:text-white" onClick={removeDesign}>Remove the current design picture</button>}
+        </>
+      )}
+      <div className="flex gap-2"><Button busy={busy} onClick={save}>Save</Button><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
     </div>
   );
 }

@@ -16,6 +16,13 @@ export const api = {
   del: (path) => fetchApi(`${API_BASE_URL}${path}`, { method: 'DELETE' }),
 };
 
+/** Sends one file as a form ("file" field) and returns the JSON reply. */
+export async function uploadFile(path, file) {
+  const form = new FormData();
+  form.append('file', file);
+  return fetchApi(`${API_BASE_URL}${path}`, { method: 'POST', body: form });
+}
+
 /** Opens a short-lived signed link (PDFs) in a new tab. */
 export async function openSignedLink(path) {
   const { url } = await api.get(path);
