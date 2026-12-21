@@ -90,26 +90,40 @@ export function Pills({ items, value, onChange, label = 'Filter' }) {
 
 /** A "More" menu for row actions beyond the main one. items: [{ label, onClick, danger?, hidden? }] */
 export function MoreMenu({ items, label = 'More' }) {
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null); // where the open menu sits on screen; null = closed
   const box = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
+  const menu = useRef(null);
   const shown = items.filter((i) => !i.hidden);
+  useEffect(() => {
+    if (!pos) return undefined;
+    const close = (e) => { if (!box.current?.contains(e.target) && !menu.current?.contains(e.target)) setPos(null); };
+    const shut = () => setPos(null);
+    document.addEventListener('mousedown', close);
+    window.addEventListener('scroll', shut, true);
+    window.addEventListener('resize', shut);
+    return () => { document.removeEventListener('mousedown', close); window.removeEventListener('scroll', shut, true); window.removeEventListener('resize', shut); };
+  }, [pos]);
   if (!shown.length) return null;
+  // The menu is drawn over the page (not inside the row), so a table's scroll area can't cut it off;
+  // it opens upwards when there's no room below.
+  const toggle = () => {
+    if (pos) { setPos(null); return; }
+    const r = box.current.getBoundingClientRect();
+    const height = shown.length * 37 + 10;
+    const right = Math.max(8, window.innerWidth - r.right);
+    setPos(window.innerHeight - r.bottom < height + 8 && r.top > height + 8 ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right });
+  };
   return (
     <div className="relative inline-block" ref={box}>
-      <Button size="sm" variant="secondary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label} ▾</Button>
-      {open && (
-        <div role="menu" className="absolute right-0 z-30 mt-1 min-w-44 rounded-lg border border-white/15 bg-neutral-950 py-1 shadow-xl">
+      <Button size="sm" variant="secondary" aria-haspopup="menu" aria-expanded={Boolean(pos)} onClick={toggle}>{label} ▾</Button>
+      {pos && createPortal(
+        <div ref={menu} role="menu" style={{ position: 'fixed', ...pos }} className="z-[60] min-w-44 rounded-lg border border-white/15 bg-neutral-950 py-1 shadow-xl">
           {shown.map((i) => (
-            <button key={i.label} type="button" role="menuitem" onClick={() => { setOpen(false); i.onClick(); }}
+            <button key={i.label} type="button" role="menuitem" onClick={() => { setPos(null); i.onClick(); }}
               className={`block w-full px-3 py-2 text-left text-sm hover:bg-white/10 ${i.danger ? 'text-rose-300' : 'text-white'}`}>{i.label}</button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
