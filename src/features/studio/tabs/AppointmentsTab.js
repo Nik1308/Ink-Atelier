@@ -232,9 +232,10 @@ function SlotPicker({ serviceId, employeeId, duration, onPick, selected }) {
 function NewBooking({ onBooked, onShowDay, inquiry }) {
   const [services, setServices] = useState([]);
   const [customers, setCustomers] = useState([]);
-  const [search, setSearch] = useState(inquiry ? `${inquiry.customer.name} · ${formatPhone(inquiry.customer.phone)}` : '');
-  const [customerId, setCustomerId] = useState(inquiry ? inquiry.customer.id : '');
-  const [newClient, setNewClient] = useState({ name: '', phone: '' });
+  // From an inquiry: its client, or someone new with the name and number it noted.
+  const [search, setSearch] = useState(inquiry?.customer ? `${inquiry.customer.name} · ${formatPhone(inquiry.customer.phone)}` : '');
+  const [customerId, setCustomerId] = useState(inquiry?.customer ? inquiry.customer.id : '');
+  const [newClient, setNewClient] = useState({ name: inquiry && !inquiry.customer ? inquiry.contactName || '' : '', phone: inquiry && !inquiry.customer ? inquiry.contactPhone || '' : '' });
   const [serviceId, setServiceId] = useState(inquiry?.catalogItem ? String(inquiry.catalogItem.id) : '');
   const [duration, setDuration] = useState('');
   const [slot, setSlot] = useState(null);
@@ -248,7 +249,7 @@ function NewBooking({ onBooked, onShowDay, inquiry }) {
   const [styles, setStyles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
-  const [addingClient, setAddingClient] = useState(false);
+  const [addingClient, setAddingClient] = useState(Boolean(inquiry && !inquiry.customer));
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
   useEffect(() => {
@@ -278,7 +279,7 @@ function NewBooking({ onBooked, onShowDay, inquiry }) {
         ...(isTattoo && designStyle ? { designStyle } : {}),
         ...(isTattoo && designTitle.trim() ? { designTitle: designTitle.trim() } : {}),
         ...(advanceAmount > 0 ? { advance: { amount: advanceAmount, method: advance.method, receivedOn: advance.receivedOn, ...(advance.reference.trim() ? { reference: advance.reference.trim() } : {}) } } : {}),
-        ...(inquiry && Number(customerId) === inquiry.customer.id ? { inquiryId: inquiry.id } : {}),
+        ...(inquiry && (!inquiry.customer || Number(customerId) === inquiry.customer.id) ? { inquiryId: inquiry.id } : {}),
       });
       let designNote = '';
       if (isTattoo && design) {
@@ -300,7 +301,7 @@ function NewBooking({ onBooked, onShowDay, inquiry }) {
         <div className="space-y-5 min-w-0">
           <ErrorBox error={error} />
           {done && <Notice>{done} <button type="button" className="underline" onClick={onShowDay}>See the day</button></Notice>}
-          {inquiry && !done && <Notice>Booking {inquiry.customer.name}'s inquiry{inquiry.interest ? ` (${inquiry.interest})` : ''}. Once booked it counts as converted.</Notice>}
+          {inquiry && !done && <Notice>Booking the inquiry from {inquiryWho(inquiry)}{inquiry.interest ? ` (${inquiry.interest})` : ''}.{inquiry.customer ? '' : ' Add their name and mobile to make them a client.'} Once booked it counts as converted.</Notice>}
           {services.length === 0 && <p className="text-sm text-white/60">No active services yet. Add services in Settings → Services you bill.</p>}
 
           {customerId ? (
@@ -728,6 +729,8 @@ const periodRange = (p) => {
   if (p === 'year') return [`${t.slice(0, 4)}-01-01`, t];
   return [null, null];
 };
+/** Who asked: the client, else the name, Instagram ID or number noted. */
+const inquiryWho = (r) => r.customer?.name || r.contactName || (r.instagram ? `@${r.instagram}` : '') || formatPhone(r.contactPhone) || 'Unknown';
 const pct = (n) => `${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
 
 /** People who called, messaged or walked in to ask: noted here, thanked on WhatsApp, Booked when they book. */
@@ -755,7 +758,13 @@ function Inquiries({ onBook }) {
 
   const columns = [
     { key: 'date', label: 'Asked on', render: (r) => <span className="whitespace-nowrap">{day(istDay(r.createdAt))}</span> },
-    { key: 'client', label: 'Client', render: (r) => <div><div>{r.customer.name}</div><div className="text-xs text-white/50">{formatPhone(r.customer.phone)}</div></div> },
+    {
+      key: 'client', label: 'Who', render: (r) => {
+        const phone = r.customer?.phone || r.contactPhone;
+        const sub = [inquiryWho(r) !== formatPhone(phone) && phone && formatPhone(phone), r.instagram && inquiryWho(r) !== `@${r.instagram}` && `@${r.instagram}`, !r.customer && 'not a client yet'].filter(Boolean);
+        return <div><div>{inquiryWho(r)}</div>{sub.length > 0 && <div className="text-xs text-white/50">{sub.join(' · ')}</div>}</div>;
+      },
+    },
     {
       key: 'about', label: 'Asked about', render: (r) => (
         <div className="max-w-xs">
@@ -835,7 +844,7 @@ function Inquiries({ onBook }) {
               <option value="converted">Booked</option>
               <option value="lost">Lost</option>
             </Select>
-            <Input className="!w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or phone…" aria-label="Search inquiries" />
+            <Input className="!w-72" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone or Instagram ID…" aria-label="Search inquiries" />
           </div>
           <DataTable pageSize={20} columns={columns} rows={rows} empty="No inquiries in this period." />
         </div>
@@ -851,8 +860,8 @@ function NewInquiry({ onClose, onSaved }) {
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState('');
-  const [addingClient, setAddingClient] = useState(false);
-  const [newClient, setNewClient] = useState({ name: '', phone: '' });
+  const [existing, setExisting] = useState(false); // usually someone new: name, mobile, Instagram ID (any of them)
+  const [contact, setContact] = useState({ name: '', phone: '', instagram: '' });
   const [service, setService] = useState(null);
   const [interest, setInterest] = useState('');
   const [source, setSource] = useState('call');
@@ -868,22 +877,26 @@ function NewInquiry({ onClose, onSaved }) {
   const matches = search.trim() && !customerId
     ? customers.filter((c) => c.name?.toLowerCase().includes(search.toLowerCase()) || phoneDigits(c.phone).includes(search.replace(/\D/g, '') || '~')).slice(0, 6)
     : [];
-  const clientReady = customerId || (addingClient && newClient.name && newClient.phone);
-  const missing = !clientReady ? 'Choose or add the client' : !service && !interest.trim() ? 'Say what they asked about' : null;
+  const known = contact.name.trim() || contact.phone || contact.instagram.trim();
+  const clientReady = existing ? customerId : known;
+  const hasNumber = existing ? Boolean(customerId) : Boolean(contact.phone);
+  const missing = !clientReady ? (existing ? 'Choose the client' : 'Add their name, mobile or Instagram ID') : !service && !interest.trim() ? 'Say what they asked about' : null;
 
   const save = async () => {
     setBusy(true); setError(null);
     try {
       const r = await api.post('/booking/inquiries', {
-        ...(customerId ? { customerId: Number(customerId) } : { newCustomer: newClient }),
-        source, sendMessage,
+        ...(existing
+          ? { customerId: Number(customerId) }
+          : { contact: { ...(contact.name.trim() ? { name: contact.name.trim() } : {}), ...(contact.phone ? { phone: contact.phone } : {}), ...(contact.instagram.trim() ? { instagram: contact.instagram.trim() } : {}) } }),
+        source, sendMessage: sendMessage && hasNumber,
         ...(service ? { catalogItemId: service.id } : {}),
         ...(interest.trim() ? { interest: interest.trim() } : {}),
         ...(preferredDate ? { preferredDate } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       });
       const m = r.message;
-      onSaved(`Inquiry noted for ${r.customer.name}.${!m ? '' : ['sent', 'delivered', 'read'].includes(m.status) ? ' The WhatsApp thank-you was sent.' : m.status === 'skipped' ? ' No WhatsApp sent: they asked not to get messages.' : ` The WhatsApp message didn't go out${m.error ? `: ${m.error}` : ''}.`}`);
+      onSaved(`Inquiry noted for ${inquiryWho(r)}.${!m ? '' : ['sent', 'delivered', 'read'].includes(m.status) ? ' The WhatsApp thank-you was sent.' : m.status === 'skipped' ? ' No WhatsApp sent: they asked not to get messages.' : ` The WhatsApp message didn't go out${m.error ? `: ${m.error}` : ''}.`}`);
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
 
@@ -891,25 +904,27 @@ function NewInquiry({ onClose, onSaved }) {
     <Panel title="New inquiry" actions={<Button variant="secondary" onClick={onClose}>Close</Button>}>
       <div className="space-y-4 max-w-3xl">
         <ErrorBox error={error} />
-        {customerId ? (
+        {!existing ? (
+          <div className="space-y-1">
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Label label="Name (optional)"><Input value={contact.name} placeholder="If they gave it" onChange={(e) => setContact({ ...contact, name: e.target.value })} /></Label>
+              <Label label="Mobile (optional)"><PhoneInput value={contact.phone} onChange={(v) => setContact({ ...contact, phone: v })} /></Label>
+              <Label label="Instagram ID (optional)"><Input value={contact.instagram} placeholder="@their.id" autoComplete="off" onChange={(e) => setContact({ ...contact, instagram: e.target.value })} /></Label>
+            </div>
+            <p className="text-xs text-white/45">Fill in what you know; at least one. A mobile that's already a client's links that client.</p>
+            <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => setExisting(true)}>An existing client instead</button>
+          </div>
+        ) : customerId ? (
           <Label label="Client">
             <div className="flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2">
               <span className="truncate">{search}</span>
               <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { setCustomerId(''); setSearch(''); }}>Change</button>
             </div>
           </Label>
-        ) : addingClient ? (
-          <div className="space-y-1">
-            <div className="grid sm:grid-cols-2 gap-3">
-              <Label label="New client: name"><Input value={newClient.name} placeholder="Full name" onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
-              <Label label="Mobile"><PhoneInput value={newClient.phone} onChange={(v) => setNewClient({ ...newClient, phone: v })} /></Label>
-            </div>
-            <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => { setAddingClient(false); setNewClient({ name: '', phone: '' }); }}>Search existing clients instead</button>
-          </div>
         ) : (
           <div className="space-y-1">
             <div className="relative">
-              <Label label="Client">
+              <Label label="Existing client">
                 <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" autoComplete="off" name="inquiry-client-search-nofill" />
               </Label>
               {matches.length > 0 && (
@@ -918,7 +933,7 @@ function NewInquiry({ onClose, onSaved }) {
                 </ul>
               )}
             </div>
-            <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => { setAddingClient(true); setNewClient({ name: /\d/.test(search) ? '' : search.trim(), phone: /\d/.test(search) ? search.replace(/[^\d+]/g, '') : '' }); setSearch(''); }}>+ New client</button>
+            <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => { setExisting(false); setCustomerId(''); setSearch(''); }}>Someone new instead</button>
           </div>
         )}
         <div className="grid sm:grid-cols-2 gap-4">
@@ -934,7 +949,8 @@ function NewInquiry({ onClose, onSaved }) {
           <Input value={interest} maxLength={200} onChange={(e) => setInterest(e.target.value)} placeholder={service ? service.name.toLowerCase() : 'e.g. a half-sleeve tattoo'} />
         </Label>
         <Label label="Notes (optional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Budget ₹15,000, sending references on Instagram" /></Label>
-        <Check checked={sendMessage} onChange={setSendMessage} label="Send the WhatsApp thank-you now" hint="The Inquiry received message (wording in Settings → WhatsApp messages)." />
+        <Check checked={sendMessage && hasNumber} disabled={!hasNumber} onChange={setSendMessage} label="Send the WhatsApp thank-you now"
+          hint={hasNumber ? 'The Inquiry thank-you message (wording in Settings → WhatsApp messages).' : 'Needs their mobile number.'} />
         <div className="flex items-center gap-3">
           <Button busy={busy} disabled={!!missing} onClick={save}>Save inquiry</Button>
           {missing && <span className="text-xs text-white/50">{missing}</span>}
@@ -946,6 +962,7 @@ function NewInquiry({ onClose, onSaved }) {
 
 /** Changing an inquiry's details, or marking it lost with the reason. */
 function InquiryEdit({ inquiry, lost, onClose, onSaved }) {
+  const [contact, setContact] = useState({ name: inquiry.contactName || '', phone: inquiry.contactPhone || '', instagram: inquiry.instagram || '' });
   const [interest, setInterest] = useState(inquiry.interest || '');
   const [source, setSource] = useState(inquiry.source);
   const [preferredDate, setPreferredDate] = useState(inquiry.preferredDate ? inquiry.preferredDate.slice(0, 10) : '');
@@ -958,18 +975,28 @@ function InquiryEdit({ inquiry, lost, onClose, onSaved }) {
     try {
       await api.patch(`/booking/inquiries/${inquiry.id}`, lost
         ? { status: 'lost', lostReason: reason.trim() }
-        : { interest: interest.trim(), source, preferredDate: preferredDate || null, notes: notes.trim(), ...(inquiry.status === 'lost' ? { lostReason: reason.trim() } : {}) });
+        : {
+          interest: interest.trim(), source, preferredDate: preferredDate || null, notes: notes.trim(), ...(inquiry.status === 'lost' ? { lostReason: reason.trim() } : {}),
+          ...(inquiry.customer ? {} : { contact: { name: contact.name.trim(), ...(contact.phone ? { phone: contact.phone } : {}), instagram: contact.instagram.trim() } }),
+        });
       onSaved();
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
   return (
-    <Drawer title={`${lost ? 'Mark lost' : 'Inquiry'} · ${inquiry.customer.name}`} onClose={onClose} width="max-w-lg">
+    <Drawer title={`${lost ? 'Mark lost' : 'Inquiry'} · ${inquiryWho(inquiry)}`} onClose={onClose} width="max-w-lg">
       <div className="space-y-4">
         <ErrorBox error={error} />
         {lost ? (
           <Label label="Why they didn't book (optional)"><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Price too high, went elsewhere, no reply" /></Label>
         ) : (
           <>
+            {!inquiry.customer && (
+              <>
+                <Label label="Name"><Input value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} /></Label>
+                <Label label="Mobile"><PhoneInput value={contact.phone} onChange={(v) => setContact({ ...contact, phone: v })} /></Label>
+                <Label label="Instagram ID"><Input value={contact.instagram} placeholder="@their.id" onChange={(e) => setContact({ ...contact, instagram: e.target.value })} /></Label>
+              </>
+            )}
             <Label label="What they asked about"><Input value={interest} maxLength={200} onChange={(e) => setInterest(e.target.value)} /></Label>
             <Label label="How they reached us">
               <Select value={source} onChange={(e) => setSource(e.target.value)}>
