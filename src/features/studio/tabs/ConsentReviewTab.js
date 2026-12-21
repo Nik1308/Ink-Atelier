@@ -270,8 +270,10 @@ function SendAtStudio({ onSigned }) {
   const state = (r) => r.signedAt ? <Badge tone="ok">Signed {TIME(r.signedAt)}</Badge>
     : r.tablet?.status === 'opened' ? <Badge tone="info">Filling on tablet</Badge>
     : r.tablet?.status === 'waiting' ? <span className="inline-flex items-center gap-2"><Badge tone="info">Waiting on tablet</Badge><button type="button" className="text-xs underline text-white/50 hover:text-white" onClick={() => api.del(`/booking/tablet/${r.tablet.id}`).then(load).catch(setError)}>Cancel</button></span>
-    : r.lastSent?.status === 'sent' ? <Badge tone="info">Sent {TIME(r.lastSent.at)}</Badge>
-    : r.lastSent ? <Badge tone="warn">Not delivered</Badge>
+    : r.lastSent?.status === 'read' ? <Badge tone="info">Seen on WhatsApp {TIME(r.lastSent.at)}</Badge>
+    : r.lastSent?.status === 'delivered' ? <Badge tone="info">Delivered {TIME(r.lastSent.at)}</Badge>
+    : ['sent', 'sending'].includes(r.lastSent?.status) ? <Badge tone="info">Sent {TIME(r.lastSent.at)}</Badge>
+    : r.lastSent ? <span title={r.lastSent.error || ''}><Badge tone="warn">{r.lastSent.status === 'skipped' ? 'Not sent (no WhatsApp)' : 'Not delivered'}</Badge></span>
     : <span className="text-xs text-white/40">Not sent</span>;
 
   return (
@@ -304,7 +306,7 @@ function SendAtStudio({ onSigned }) {
               { key: 'send', label: '', right: true, render: (r) => (r.signedAt ? null : (
                 <div className="flex justify-end gap-2 whitespace-nowrap">
                   <Button size="sm" variant="secondary" busy={busy === `t${r.id}`} onClick={() => openHere(`t${r.id}`, `/booking/appointments/${r.id}/consent-link`)}>Fill on tablet</Button>
-                  <Button size="sm" variant={r.lastSent?.status === 'sent' ? 'secondary' : 'primary'} busy={busy === r.id} onClick={() => send(r.id, `/booking/appointments/${r.id}/send-consent`)}>
+                  <Button size="sm" variant={['sent', 'sending', 'delivered', 'read'].includes(r.lastSent?.status) ? 'secondary' : 'primary'} busy={busy === r.id} onClick={() => send(r.id, `/booking/appointments/${r.id}/send-consent`)}>
                     {r.lastSent ? 'Send again' : 'Send to WhatsApp'}
                   </Button>
                 </div>
