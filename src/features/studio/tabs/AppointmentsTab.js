@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, day, openSignedLink, refreshCounts, rupees, todayIndia, uploadFile } from '../api';
-import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, MoreMenu, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
+import { Badge, Button, Check, DataTable, Drawer, ErrorBox, Input, Label, MoreMenu, Notice, Panel, SectionTabs, Select, Stat, Textarea } from '../components/ui';
 import PhoneInput, { formatPhone, waDigits } from '../components/PhoneInput';
 
 const STATUS = {
@@ -23,6 +23,7 @@ export default function AppointmentsTab({ role }) {
   const [attention, setAttention] = useState(null);
   const [moving, setMoving] = useState(null);
   const [section, setSection] = useState('day');
+  const [fromInquiry, setFromInquiry] = useState(null); // booking an inquiry: the form starts with its client and service
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
@@ -41,11 +42,11 @@ export default function AppointmentsTab({ role }) {
   }, [rows]);
 
   const needsCall = attention ? attention.unconfirmed.length + attention.conflicts.length : 0;
-  const sections = [['day', 'Day'], ...(canBook ? [['new', 'New appointment']] : []), ...(canSetup ? [['setup', 'Setup']] : [])];
+  const sections = [['day', 'Day'], ...(canBook ? [['new', 'New appointment'], ['inquiries', 'Inquiries']] : []), ...(canSetup ? [['setup', 'Setup']] : [])];
 
   return (
     <div className="space-y-4">
-      <SectionTabs label="Appointment sections" items={sections.map(([k, l]) => [k, l, k === 'day' ? needsCall : 0])} value={section} onChange={setSection} />
+      <SectionTabs label="Appointment sections" items={sections.map(([k, l]) => [k, l, k === 'day' ? needsCall : 0])} value={section} onChange={(k) => { setSection(k); if (k !== 'new') setFromInquiry(null); }} />
 
       {section === 'day' && <>
       {attention && (attention.unconfirmed.length > 0 || attention.conflicts.length > 0) && (
@@ -88,7 +89,8 @@ export default function AppointmentsTab({ role }) {
       </>}
 
       {moving && <Reschedule booking={moving} onClose={() => setMoving(null)} onDone={() => { setMoving(null); load(); }} />}
-      {section === 'new' && canBook && <NewBooking role={role} onBooked={(b) => { setDate(new Date(b.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })); load(); }} onShowDay={() => setSection('day')} />}
+      {section === 'new' && canBook && <NewBooking key={fromInquiry?.id ?? 'new'} inquiry={fromInquiry} role={role} onBooked={(b) => { setFromInquiry(null); setDate(new Date(b.startsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })); load(); }} onShowDay={() => setSection('day')} />}
+      {section === 'inquiries' && canBook && <Inquiries onBook={(q) => { setFromInquiry(q); setSection('new'); }} />}
       {section === 'setup' && canSetup && <Setup isOwner={role === 'admin'} />}
     </div>
   );
@@ -227,16 +229,16 @@ function SlotPicker({ serviceId, employeeId, duration, onPick, selected }) {
   );
 }
 
-function NewBooking({ onBooked, onShowDay }) {
+function NewBooking({ onBooked, onShowDay, inquiry }) {
   const [services, setServices] = useState([]);
   const [customers, setCustomers] = useState([]);
-  const [search, setSearch] = useState('');
-  const [customerId, setCustomerId] = useState('');
+  const [search, setSearch] = useState(inquiry ? `${inquiry.customer.name} · ${formatPhone(inquiry.customer.phone)}` : '');
+  const [customerId, setCustomerId] = useState(inquiry ? inquiry.customer.id : '');
   const [newClient, setNewClient] = useState({ name: '', phone: '' });
-  const [serviceId, setServiceId] = useState('');
+  const [serviceId, setServiceId] = useState(inquiry?.catalogItem ? String(inquiry.catalogItem.id) : '');
   const [duration, setDuration] = useState('');
   const [slot, setSlot] = useState(null);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState([inquiry?.interest, inquiry?.notes].filter(Boolean).join('. '));
   const [total, setTotal] = useState('');
   const [advance, setAdvance] = useState(EMPTY_ADVANCE());
   const [style, setStyle] = useState('');
@@ -255,6 +257,8 @@ function NewBooking({ onBooked, onShowDay }) {
     api.get('/booking/tattoo-styles').then(setStyles).catch(() => {});
   }, []);
   const service = services.find((s) => s.id === Number(serviceId));
+  // A service carried over from an inquiry gets its usual length once the services have loaded.
+  useEffect(() => { if (service && !duration) setDuration(String(service.durationMinutes || 60)); }, [service, duration]);
   const isTattoo = service?.category === 'tattoo';
   const designStyle = style === 'Other' ? otherStyle.trim() : style;
   const advanceAmount = advance.on ? Number(advance.amount) || 0 : 0;
@@ -274,6 +278,7 @@ function NewBooking({ onBooked, onShowDay }) {
         ...(isTattoo && designStyle ? { designStyle } : {}),
         ...(isTattoo && designTitle.trim() ? { designTitle: designTitle.trim() } : {}),
         ...(advanceAmount > 0 ? { advance: { amount: advanceAmount, method: advance.method, receivedOn: advance.receivedOn, ...(advance.reference.trim() ? { reference: advance.reference.trim() } : {}) } } : {}),
+        ...(inquiry && Number(customerId) === inquiry.customer.id ? { inquiryId: inquiry.id } : {}),
       });
       let designNote = '';
       if (isTattoo && design) {
@@ -295,6 +300,7 @@ function NewBooking({ onBooked, onShowDay }) {
         <div className="space-y-5 min-w-0">
           <ErrorBox error={error} />
           {done && <Notice>{done} <button type="button" className="underline" onClick={onShowDay}>See the day</button></Notice>}
+          {inquiry && !done && <Notice>Booking {inquiry.customer.name}'s inquiry{inquiry.interest ? ` (${inquiry.interest})` : ''}. Once booked it counts as converted.</Notice>}
           {services.length === 0 && <p className="text-sm text-white/60">No active services yet. Add services in Settings → Services you bill.</p>}
 
           {customerId ? (
@@ -705,5 +711,278 @@ function DetailsButton({ booking: b, onDone, startOpen = false, onClose }) {
       )}
       <div className="flex gap-2"><Button size="sm" busy={busy} onClick={save}>Save</Button><Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Close</Button></div>
     </div>
+  );
+}
+
+// ── Inquiries ─────────────────────────────────────────────
+
+const SOURCE = { call: 'Phone call', whatsapp: 'WhatsApp', instagram: 'Instagram', walk_in: 'Walk-in', website: 'Website', other: 'Other' };
+const INQUIRY_STATUS = { open: ['Open', 'warn'], converted: ['Booked', 'ok'], lost: ['Lost', 'neutral'] };
+const MESSAGE = { sent: 'Sent', sending: 'Sending', delivered: 'Delivered', read: 'Seen', failed: 'Not delivered', skipped: 'Not sent' };
+const PERIODS = [['month', 'This month'], ['30', 'Last 30 days'], ['year', 'This year'], ['all', 'All time']];
+const istDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const periodRange = (p) => {
+  const t = todayIndia();
+  if (p === 'month') return [`${t.slice(0, 8)}01`, t];
+  if (p === '30') return [shiftDate(t, -29), t];
+  if (p === 'year') return [`${t.slice(0, 4)}-01-01`, t];
+  return [null, null];
+};
+const pct = (n) => `${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
+
+/** People who called, messaged or walked in to ask: noted here, thanked on WhatsApp, Booked when they book. */
+function Inquiries({ onBook }) {
+  const [period, setPeriod] = useState('month');
+  const [status, setStatus] = useState('');
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null); // { inquiry, lost }
+  const [notice, setNotice] = useState(null);
+  const [error, setError] = useState(null);
+  const [from, to] = periodRange(period);
+
+  const load = useCallback(() => {
+    const range = [from && `from=${from}`, to && `to=${to}`].filter(Boolean);
+    const filters = [...range, status && `status=${status}`, q.trim() && `q=${encodeURIComponent(q.trim())}`].filter(Boolean);
+    api.get(`/booking/inquiries?${filters.join('&')}`).then(setRows).catch(setError);
+    api.get(`/booking/inquiries/stats?${range.join('&')}`).then(setStats).catch(setError);
+  }, [from, to, status, q]);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+
+  const reopen = (r) => api.patch(`/booking/inquiries/${r.id}`, { status: 'open' }).then(load).catch(setError);
+
+  const columns = [
+    { key: 'date', label: 'Asked on', render: (r) => <span className="whitespace-nowrap">{day(istDay(r.createdAt))}</span> },
+    { key: 'client', label: 'Client', render: (r) => <div><div>{r.customer.name}</div><div className="text-xs text-white/50">{formatPhone(r.customer.phone)}</div></div> },
+    {
+      key: 'about', label: 'Asked about', render: (r) => (
+        <div className="max-w-xs">
+          <div>{r.interest || r.catalogItem?.name || '—'}</div>
+          <div className="text-xs text-white/50">
+            {[r.interest && r.catalogItem?.name, r.preferredDate && `wants ${day(r.preferredDate)}`, r.notes].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+      ),
+    },
+    { key: 'source', label: 'Came by', render: (r) => SOURCE[r.source] || r.source },
+    {
+      key: 'status', label: 'Status', render: (r) => {
+        const [label, tone] = INQUIRY_STATUS[r.status] || [r.status];
+        return (
+          <div>
+            <Badge tone={tone}>{label}</Badge>
+            {r.status === 'converted' && r.booking && <div className="text-xs text-white/50 mt-1">for {day(istDay(r.booking.startsAt))}, {time(r.booking.startsAt)}</div>}
+            {r.status === 'lost' && r.lostReason && <div className="text-xs text-white/50 mt-1">{r.lostReason}</div>}
+          </div>
+        );
+      },
+    },
+    { key: 'message', label: 'WhatsApp', render: (r) => <span className="text-xs text-white/60" title={r.message?.error || ''}>{r.message ? MESSAGE[r.message.status] || r.message.status : 'Not sent'}</span> },
+    {
+      key: 'act', label: '', right: true, render: (r) => (
+        <div className="flex justify-end gap-2">
+          {r.status === 'open' && <Button size="sm" onClick={() => onBook(r)}>Book</Button>}
+          <MoreMenu items={[
+            { label: 'Edit details', onClick: () => setEditing({ inquiry: r, lost: false }) },
+            { label: 'Mark lost', onClick: () => setEditing({ inquiry: r, lost: true }), hidden: r.status !== 'open' },
+            { label: 'Reopen', onClick: () => reopen(r), hidden: r.status !== 'lost' },
+          ]} />
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {adding
+        ? <NewInquiry onClose={() => setAdding(false)} onSaved={(msg) => { setAdding(false); setNotice(msg); load(); }} />
+        : null}
+      <Panel
+        title="Inquiries"
+        actions={
+          <>
+            <Select className="!w-auto" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">
+              {PERIODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </Select>
+            {!adding && <Button onClick={() => { setAdding(true); setNotice(null); }}>New inquiry</Button>}
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <ErrorBox error={error} />
+          {notice && <Notice>{notice}</Notice>}
+          {stats && (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <Stat label="Inquiries" value={stats.total} />
+                <Stat label="Booked" value={`${stats.converted} · ${pct(stats.conversionRate)}`} />
+                <Stat label="Still open" value={stats.open} tone={stats.open ? 'warn' : undefined} />
+                <Stat label="Lost" value={stats.lost} />
+              </div>
+              {stats.bySource.length > 0 && (
+                <p className="text-sm text-white/60">
+                  {stats.bySource.map((x) => `${SOURCE[x.source] || x.source}: ${x.total} asked, ${x.converted} booked (${pct(x.conversionRate)})`).join(' · ')}
+                </p>
+              )}
+            </>
+          )}
+          <div className="flex flex-wrap gap-2 items-center">
+            <Select className="!w-auto" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+              <option value="">All</option>
+              <option value="open">Open</option>
+              <option value="converted">Booked</option>
+              <option value="lost">Lost</option>
+            </Select>
+            <Input className="!w-64" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or phone…" aria-label="Search inquiries" />
+          </div>
+          <DataTable pageSize={20} columns={columns} rows={rows} empty="No inquiries in this period." />
+        </div>
+      </Panel>
+      {editing && <InquiryEdit inquiry={editing.inquiry} lost={editing.lost} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+    </div>
+  );
+}
+
+/** Noting a new inquiry: who, what they asked about, how they reached us; a WhatsApp thank-you goes straight away. */
+function NewInquiry({ onClose, onSaved }) {
+  const [services, setServices] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [search, setSearch] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const [addingClient, setAddingClient] = useState(false);
+  const [newClient, setNewClient] = useState({ name: '', phone: '' });
+  const [service, setService] = useState(null);
+  const [interest, setInterest] = useState('');
+  const [source, setSource] = useState('call');
+  const [preferredDate, setPreferredDate] = useState('');
+  const [notes, setNotes] = useState('');
+  const [sendMessage, setSendMessage] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    api.get('/booking/services?all=1').then(setServices).catch(setError);
+    api.get('/customer').then(setCustomers).catch(() => {});
+  }, []);
+  const matches = search.trim() && !customerId
+    ? customers.filter((c) => c.name?.toLowerCase().includes(search.toLowerCase()) || phoneDigits(c.phone).includes(search.replace(/\D/g, '') || '~')).slice(0, 6)
+    : [];
+  const clientReady = customerId || (addingClient && newClient.name && newClient.phone);
+  const missing = !clientReady ? 'Choose or add the client' : !service && !interest.trim() ? 'Say what they asked about' : null;
+
+  const save = async () => {
+    setBusy(true); setError(null);
+    try {
+      const r = await api.post('/booking/inquiries', {
+        ...(customerId ? { customerId: Number(customerId) } : { newCustomer: newClient }),
+        source, sendMessage,
+        ...(service ? { catalogItemId: service.id } : {}),
+        ...(interest.trim() ? { interest: interest.trim() } : {}),
+        ...(preferredDate ? { preferredDate } : {}),
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+      });
+      const m = r.message;
+      onSaved(`Inquiry noted for ${r.customer.name}.${!m ? '' : ['sent', 'delivered', 'read'].includes(m.status) ? ' The WhatsApp thank-you was sent.' : m.status === 'skipped' ? ' No WhatsApp sent: they asked not to get messages.' : ` The WhatsApp message didn't go out${m.error ? `: ${m.error}` : ''}.`}`);
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+
+  return (
+    <Panel title="New inquiry" actions={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+      <div className="space-y-4 max-w-3xl">
+        <ErrorBox error={error} />
+        {customerId ? (
+          <Label label="Client">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2">
+              <span className="truncate">{search}</span>
+              <button type="button" className="text-sm underline text-white/60 hover:text-white shrink-0" onClick={() => { setCustomerId(''); setSearch(''); }}>Change</button>
+            </div>
+          </Label>
+        ) : addingClient ? (
+          <div className="space-y-1">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Label label="New client: name"><Input value={newClient.name} placeholder="Full name" onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} /></Label>
+              <Label label="Mobile"><PhoneInput value={newClient.phone} onChange={(v) => setNewClient({ ...newClient, phone: v })} /></Label>
+            </div>
+            <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => { setAddingClient(false); setNewClient({ name: '', phone: '' }); }}>Search existing clients instead</button>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <div className="relative">
+              <Label label="Client">
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or phone…" autoComplete="off" name="inquiry-client-search-nofill" />
+              </Label>
+              {matches.length > 0 && (
+                <ul className="absolute z-20 top-full mt-1 w-full rounded-lg bg-neutral-950 border border-white/15 divide-y divide-white/10 shadow-xl">
+                  {matches.map((c) => <li key={c.id}><button type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-white/10" onClick={() => { setCustomerId(c.id); setSearch(`${c.name} · ${formatPhone(c.phone)}`); }}>{c.name} <span className="text-white/50">· {formatPhone(c.phone)}</span></button></li>)}
+                </ul>
+              )}
+            </div>
+            <button type="button" className="text-sm underline text-white/60 hover:text-white" onClick={() => { setAddingClient(true); setNewClient({ name: /\d/.test(search) ? '' : search.trim(), phone: /\d/.test(search) ? search.replace(/[^\d+]/g, '') : '' }); setSearch(''); }}>+ New client</button>
+          </div>
+        )}
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Label label="How they reached us">
+            <Select value={source} onChange={(e) => setSource(e.target.value)}>
+              {Object.entries(SOURCE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </Select>
+          </Label>
+          <Label label="Preferred date (optional)"><Input type="date" value={preferredDate} onChange={(e) => setPreferredDate(e.target.value)} /></Label>
+        </div>
+        <Label label="Service (optional)"><ServicePicker services={services} value={service} onChange={setService} /></Label>
+        <Label label="What they asked about" hint="Goes in the WhatsApp message, e.g. a half-sleeve tattoo">
+          <Input value={interest} maxLength={200} onChange={(e) => setInterest(e.target.value)} placeholder={service ? service.name.toLowerCase() : 'e.g. a half-sleeve tattoo'} />
+        </Label>
+        <Label label="Notes (optional)"><Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Budget ₹15,000, sending references on Instagram" /></Label>
+        <Check checked={sendMessage} onChange={setSendMessage} label="Send the WhatsApp thank-you now" hint="The Inquiry received message (wording in Settings → WhatsApp messages)." />
+        <div className="flex items-center gap-3">
+          <Button busy={busy} disabled={!!missing} onClick={save}>Save inquiry</Button>
+          {missing && <span className="text-xs text-white/50">{missing}</span>}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+/** Changing an inquiry's details, or marking it lost with the reason. */
+function InquiryEdit({ inquiry, lost, onClose, onSaved }) {
+  const [interest, setInterest] = useState(inquiry.interest || '');
+  const [source, setSource] = useState(inquiry.source);
+  const [preferredDate, setPreferredDate] = useState(inquiry.preferredDate ? inquiry.preferredDate.slice(0, 10) : '');
+  const [notes, setNotes] = useState(inquiry.notes || '');
+  const [reason, setReason] = useState(inquiry.lostReason || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const save = async () => {
+    setBusy(true); setError(null);
+    try {
+      await api.patch(`/booking/inquiries/${inquiry.id}`, lost
+        ? { status: 'lost', lostReason: reason.trim() }
+        : { interest: interest.trim(), source, preferredDate: preferredDate || null, notes: notes.trim(), ...(inquiry.status === 'lost' ? { lostReason: reason.trim() } : {}) });
+      onSaved();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Drawer title={`${lost ? 'Mark lost' : 'Inquiry'} · ${inquiry.customer.name}`} onClose={onClose} width="max-w-lg">
+      <div className="space-y-4">
+        <ErrorBox error={error} />
+        {lost ? (
+          <Label label="Why they didn't book (optional)"><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Price too high, went elsewhere, no reply" /></Label>
+        ) : (
+          <>
+            <Label label="What they asked about"><Input value={interest} maxLength={200} onChange={(e) => setInterest(e.target.value)} /></Label>
+            <Label label="How they reached us">
+              <Select value={source} onChange={(e) => setSource(e.target.value)}>
+                {Object.entries(SOURCE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </Select>
+            </Label>
+            <Label label="Preferred date"><Input type="date" value={preferredDate} onChange={(e) => setPreferredDate(e.target.value)} /></Label>
+            <Label label="Notes"><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Label>
+            {inquiry.status === 'lost' && <Label label="Why they didn't book"><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></Label>}
+          </>
+        )}
+        <Button busy={busy} onClick={save}>{lost ? 'Mark lost' : 'Save'}</Button>
+      </div>
+    </Drawer>
   );
 }
