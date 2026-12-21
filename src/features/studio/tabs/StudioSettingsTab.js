@@ -824,6 +824,7 @@ function WhatsAppSettings() {
         {b && (
           <Card title="Appointments">
             <Row label={words('Booking confirmation', ['booking_confirmation', 'booking_tattoo_advance', 'booking_piercing_advance', 'booking_pmu_advance'])} hint="Sent when an appointment is booked or moved. With an advance received: the tattoo, piercing or PMU version with the payment summary; otherwise the general one"><span className="text-sm text-white/50">Always</span></Row>
+            <Row label={words('Inquiry thank-you', ['inquiry_received'])} hint="Sent when you note an inquiry in Appointments → Inquiries (you can untick it there)"><span className="text-sm text-white/50">From Inquiries</span></Row>
             <Row label={words('Consent form at the studio', ['consent_in_studio'])} hint="Sent when you tap Send consent form in Forms, while the client is at the studio"><span className="text-sm text-white/50">From Forms</span></Row>
             <Row label={words('Consent form with the booking', ['consent_link'])} hint="Off: the form is sent at the studio instead">
               <Toggle label="sendConsentLink" checked={!!b.sendConsentLink} onChange={(v) => edit(setB, b)('sendConsentLink', v)} />
@@ -911,7 +912,7 @@ const TEMPLATE_TITLE = {
   visit_thanks: 'Thank-you with invoice and aftercare', invoice_receipt: 'Invoice only', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
   healing_checkin: 'Healing check-in', review_request: 'Google review request', pmu_touchup_reminder: 'PMU touch-up reminder',
   piercing_downsize_reminder: 'Piercing downsize reminder', booking_confirmation: 'Booking confirmation', booking_tattoo_advance: 'Tattoo booking, advance received', booking_piercing_advance: 'Piercing booking, advance received', booking_pmu_advance: 'PMU booking, advance received', consent_link: 'Consent form link', consent_in_studio: 'Consent form at the studio',
-  appointment_reminder: 'Appointment reminder (not confirmed yet)', appointment_reminder_confirmed: 'Appointment reminder (already confirmed)', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
+  inquiry_received: 'Inquiry thank-you', appointment_reminder: 'Appointment reminder (not confirmed yet)', appointment_reminder_confirmed: 'Appointment reminder (already confirmed)', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
   payslip: 'Payslip', winback: 'Win-back', pmu_refresh: 'PMU colour refresh', points_expiring: 'Points expiring',
 };
 /** When each message goes out, where one setting has more than one message (each client gets only one of them). */
@@ -930,6 +931,7 @@ const TEMPLATE_WHEN = {
   booking_pmu_advance: 'PMU bookings with an advance received: the payment summary.',
   consent_link: 'Sent with the booking confirmation, only if switched on.',
   appointment_reminder_soon: 'Sent 2 hours before.',
+  inquiry_received: 'Sent as soon as an inquiry is noted (a call, a message, a walk-in). {{2}} is what they asked about.',
   winback: 'To clients not seen for a while.',
   pmu_refresh: 'To PMU clients about a year after their procedure.',
 };
