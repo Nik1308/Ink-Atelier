@@ -828,7 +828,7 @@ function WhatsAppSettings() {
             <Row label={words('Consent form with the booking', ['consent_link'])} hint="Off: the form is sent at the studio instead">
               <Toggle label="sendConsentLink" checked={!!b.sendConsentLink} onChange={(v) => edit(setB, b)('sendConsentLink', v)} />
             </Row>
-            <Row label={words('Reminder before the appointment', ['appointment_reminder', 'appointment_reminder_soon'])} hint="Clients tap Confirm or Reschedule (or reply YES). A short reminder also goes 2 hours before.">
+            <Row label={words('Reminder before the appointment', ['appointment_reminder', 'appointment_reminder_confirmed', 'appointment_reminder_soon'])} hint="Asks again (Confirm / Reschedule) only if they haven't confirmed yet; otherwise just a reminder. A short reminder also goes 2 hours before.">
               <Num value={b.reminderHoursBefore} onChange={(e) => edit(setB, b)('reminderHoursBefore', e.target.value)} min={2} max={72} width="!w-24" after="hours" />
             </Row>
           </Card>
@@ -911,7 +911,7 @@ const TEMPLATE_TITLE = {
   visit_thanks: 'Thank-you with invoice and aftercare', invoice_receipt: 'Invoice only', aftercare_tattoo: 'Tattoo aftercare', aftercare_piercing: 'Piercing aftercare', aftercare_pmu: 'PMU aftercare',
   healing_checkin: 'Healing check-in', review_request: 'Google review request', pmu_touchup_reminder: 'PMU touch-up reminder',
   piercing_downsize_reminder: 'Piercing downsize reminder', booking_confirmation: 'Booking confirmation', booking_tattoo_advance: 'Tattoo booking, advance received', booking_piercing_advance: 'Piercing booking, advance received', booking_pmu_advance: 'PMU booking, advance received', consent_link: 'Consent form link', consent_in_studio: 'Consent form at the studio',
-  appointment_reminder: 'Appointment reminder', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
+  appointment_reminder: 'Appointment reminder (not confirmed yet)', appointment_reminder_confirmed: 'Appointment reminder (already confirmed)', appointment_reminder_soon: 'Same-day reminder', owner_daily_summary: 'Your morning summary',
   payslip: 'Payslip', winback: 'Win-back', pmu_refresh: 'PMU colour refresh', points_expiring: 'Points expiring',
 };
 /** When each message goes out, where one setting has more than one message (each client gets only one of them). */
@@ -921,7 +921,8 @@ const TEMPLATE_WHEN = {
   aftercare_tattoo: 'Sent on its own only when the thank-you message is switched off.',
   aftercare_piercing: 'Sent on its own when the thank-you message is off, or when a tattoo was on the same bill (the thank-you covers the tattoo).',
   aftercare_pmu: 'Sent on its own when the thank-you message is off, or when a tattoo or piercing was on the same bill.',
-  appointment_reminder: 'Sent the day before (the hours you set). Confirm marks the appointment confirmed; Reschedule puts it on the desk\'s Needs attention list and sends the client your chat number.',
+  appointment_reminder: 'Sent the day before (the hours you set) when the client hasn\'t confirmed yet. Confirm marks the appointment confirmed; Reschedule puts it on the desk\'s Needs attention list and sends the client your chat number.',
+  appointment_reminder_confirmed: 'Sent the day before instead, when the appointment is already confirmed: just a reminder, no buttons.',
   consent_in_studio: 'Sent when the client is at the studio and you tap Send consent form (Forms).',
   booking_confirmation: 'Every booking with no advance (any service): no payment details. Confirm marks the appointment confirmed; Reschedule puts it on the desk\'s Needs attention list.',
   booking_tattoo_advance: 'Tattoo bookings with an advance received: design, style and the payment summary.',
