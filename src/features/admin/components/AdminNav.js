@@ -82,19 +82,16 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 const todayWords = () => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /**
  * The navigation: a floating glass sidebar and a floating top bar. On a computer the sidebar sits beside the page,
- * full (brand, page search with ⌘K, sections, counts, night mode, who is signed in) or as an icon rail whose names
+ * full (brand, sections, counts, night mode, who is signed in) or as an icon rail whose names
  * show on hover; the round button on its edge switches. On smaller screens it slides in over the page.
  */
 const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpen = open, setOpen, isDesktop, userName, userRole, compact = false, onChosen }) => {
   const panelRef = useRef(null);
-  const searchRef = useRef(null);
   const overlay = open && !isDesktop;
   const slim = compact && isDesktop;
-  const [q, setQ] = useState('');
   const [tip, setTip] = useState(null); // the name beside a rail icon, on hover
   const [userMenu, setUserMenu] = useState(false);
   const { effective, setPref } = useAdminTheme();
@@ -108,25 +105,12 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
     return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = body; };
   }, [overlay, setOpen]);
 
-  // ⌘K / Ctrl+K: open the menu and search the pages.
-  useEffect(() => {
-    const key = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setOpen(true);
-        setTimeout(() => searchRef.current?.focus(), 60);
-      }
-    };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, [setOpen]);
 
-  const words = q.trim().toLowerCase();
   const groups = NAV_GROUPS
-    .map((g) => ({ ...g, links: g.links.filter((l) => (!allowedTabs || allowedTabs.includes(l.key)) && (!words || l.label.toLowerCase().includes(words))) }))
+    .map((g) => ({ ...g, links: g.links.filter((l) => !allowedTabs || allowedTabs.includes(l.key)) }))
     .filter((g) => g.links.length);
   // Choosing a page folds the menu away (to the icon rail on a computer); the edge button brings it back.
-  const choose = (key) => { setQ(''); setTip(null); onTabChange(key); if (onChosen) onChosen(); else if (!isDesktop) setOpen(false); };
+  const choose = (key) => { setTip(null); onTabChange(key); if (onChosen) onChosen(); else if (!isDesktop) setOpen(false); };
   const counts = useNavCounts(activeTab);
   const logo = useStudioLogo();
   const showTip = (e, l) => {
@@ -151,13 +135,8 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
           <h1 className="text-white truncate">{isDashboard && first ? `${greeting()}, ${first}` : labelFor(activeTab)}</h1>
           {isDashboard && <p className="text-xs text-white/50 truncate -mt-0.5">{todayWords()}</p>}
         </div>
-        <button type="button" onClick={() => { setOpen(true); setTimeout(() => searchRef.current?.focus(), 60); }}
-          className="ia-control ml-auto hidden md:flex items-center gap-2 h-10 pl-3 pr-2 rounded-full text-sm text-white/60 hover:text-white w-64">
-          <FiSearch className="text-base" /> Search pages
-          <kbd className="ml-auto text-[11px] font-medium px-1.5 py-0.5 rounded-md border border-white/15 text-white/50">{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
-        </button>
         <button type="button" onClick={onLogout} aria-label="Log out" title="Log out"
-          className="ia-control md:ml-0 ml-auto w-10 h-10 rounded-full flex items-center justify-center text-rose-300 hover:text-rose-200">
+          className="ia-control ml-auto w-10 h-10 rounded-full flex items-center justify-center text-rose-300 hover:text-rose-200">
           <FiLogOut className="text-lg" />
         </button>
       </header>
@@ -191,24 +170,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
           </button>
         )}
 
-        <div className={slim ? 'px-3 pb-2' : 'px-3 pb-2'}>
-          {slim ? (
-            <button type="button" onClick={() => { setOpen(true); setTimeout(() => searchRef.current?.focus(), 60); }} aria-label="Search pages"
-              onMouseEnter={(e) => showTip(e, { label: `Search pages (${IS_MAC ? '⌘K' : 'Ctrl K'})`, key: '' })} onMouseLeave={() => setTip(null)}
-              className="w-full h-11 rounded-2xl flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10"><FiSearch className="text-lg" /></button>
-          ) : (
-            <label className="ia-control flex items-center gap-2 h-10 px-3 rounded-2xl text-white/60 focus-within:text-white">
-              <FiSearch className="shrink-0" />
-              <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search pages" aria-label="Search pages"
-                onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) choose(groups[0].links[0].key); if (e.key === 'Escape') setQ(''); }}
-                className="min-w-0 flex-1 bg-transparent outline-none text-sm text-white placeholder-white/45" />
-              <kbd className="text-[11px] font-medium px-1.5 py-0.5 rounded-md border border-white/15 text-white/50">{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
-            </label>
-          )}
-        </div>
-
         <div className="ia-dock-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 pb-2 space-y-3" onScroll={() => setTip(null)}>
-          {groups.length === 0 && <p className="px-2 py-3 text-sm text-white/50">No page called “{q}”.</p>}
           {groups.map((g) => (
             <div key={g.title}>
               {slim ? <div className="mx-3 my-1.5 border-t border-white/10" /> : <p className="px-3 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/40">{g.title}</p>}
