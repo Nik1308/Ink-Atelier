@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, refreshCounts, rupees } from '../api';
-import { Badge, Button, Check, DataTable, Drawer, ErrorBox, Input, Label, MoreMenu, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
+import { Badge, Button, Check, DataTable, Drawer, ErrorBox, Input, Label, MoreMenu, Notice, Panel, Pills, SectionTabs, Select, Stat, Pager, usePaged } from '../components/ui';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
 import { DatePicker } from '../components/DatePicker';
@@ -129,14 +129,7 @@ export default function InventoryTab({ role }) {
             },
           ]}
         />
-        {shownStock.length > PER_PAGE && (
-          <div className="flex items-center gap-2 text-sm text-white/70 mt-3">
-            <span>{shownStock.length} items</span>
-            <Button size="sm" variant="secondary" disabled={stockPage <= 1} onClick={() => setPage(stockPage - 1)} aria-label="Previous page">‹</Button>
-            <span>Page {stockPage} of {stockPages}</span>
-            <Button size="sm" variant="secondary" disabled={stockPage >= stockPages} onClick={() => setPage(stockPage + 1)} aria-label="Next page">›</Button>
-          </div>
-        )}
+        <Pager page={stockPage} pages={stockPages} total={shownStock.length} pageSize={PER_PAGE} onPage={setPage} />
       </Panel>}
 
       {selected && (() => {
@@ -326,6 +319,7 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline, dra
   const [notice, setNotice] = useState(null);
   const [mode, setMode] = useState(null); // 'count' | 'adjust': which small form is open
   const [confirmOff, setConfirmOff] = useState(false); // discontinuing (from More)
+  const history = usePaged(movements, 5);
 
   const load = useCallback(() => {
     api.get(`/inventory/products/${id}`).then(setProduct).catch(setError);
@@ -464,7 +458,7 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline, dra
           <h3 className="font-semibold mb-2">History</h3>
           {movements.length === 0 ? <p className="text-sm text-white/50">Nothing recorded yet.</p> : (
             <ul className="divide-y divide-white/10 text-sm">
-              {movements.slice(0, 30).map((r) => (
+              {history.shown.map((r) => (
                 <li key={r.id} className="flex items-center gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <div>{REASON[r.reason] || r.reason}{r.lot?.lotNo ? <span className="text-white/50"> · lot {r.lot.lotNo}</span> : ''}</div>
@@ -478,6 +472,7 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline, dra
               ))}
             </ul>
           )}
+          {history.pager}
         </div>
       </div>
   );
