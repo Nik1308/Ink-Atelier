@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, refreshCounts, rupees } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
+import { Badge, Button, Check, DataTable, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
 import { DatePicker } from '../components/DatePicker';
@@ -14,6 +14,7 @@ const qty = (v) => Number(v).toLocaleString('en-IN', { maximumFractionDigits: 3 
 export default function InventoryTab({ role }) {
   const canManage = role === 'admin' || role === 'manager';
   const [products, setProducts] = useState([]);
+  const [gone, setGone] = useState([]); // discontinued items
   const [alerts, setAlerts] = useState(null);
   const [orders, setOrders] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -34,8 +35,9 @@ export default function InventoryTab({ role }) {
 
   const load = useCallback(async () => {
     try {
-      const [p, a] = await Promise.all([api.get('/inventory/products'), api.get('/inventory/alerts')]);
+      const [p, a, d] = await Promise.all([api.get('/inventory/products'), api.get('/inventory/alerts'), api.get('/inventory/products?status=discontinued')]);
       setProducts(p);
+      setGone(d);
       setAlerts(a);
       if (canManage) { setOrders(await api.get('/inventory/purchase-orders')); refreshCounts(); }
     } catch (e) {
@@ -51,8 +53,9 @@ export default function InventoryTab({ role }) {
     const had = expiringBy.get(l.productId ?? l.product?.id);
     if (!had || l.expiry < had.expiry) expiringBy.set(l.productId ?? l.product?.id, l);
   }
-  const SHOW = { all: ['All', () => true], low: ['Low stock', (p) => p.low], out: ['Out of stock', (p) => Number(p.available) <= 0], expiring: ['Expiring soon', (p) => expiringBy.has(p.id)] };
-  const ofType = products.filter((p) => !type || p.category === type);
+  const SHOW = { all: ['All', () => true], low: ['Low stock', (p) => p.low], out: ['Out of stock', (p) => Number(p.available) <= 0], expiring: ['Expiring soon', (p) => expiringBy.has(p.id)], discontinued: ['Discontinued', () => true] };
+  const ofType = (show === 'discontinued' ? gone : products).filter((p) => !type || p.category === type);
+  const pillCount = (k, fn) => (k === 'discontinued' ? gone : products).filter((p) => (!type || p.category === type) && fn(p)).length;
   const shownStock = ofType.filter((p) => SHOW[show][1](p) && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)));
   const stockPages = Math.max(1, Math.ceil(shownStock.length / PER_PAGE));
   const stockPage = Math.min(page, stockPages);
@@ -84,7 +87,7 @@ export default function InventoryTab({ role }) {
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <Pills label="Show" value={show} onChange={(k) => { setShow(k); setPage(1); }} items={Object.entries(SHOW).map(([k, [label, fn]]) => [k, label, ofType.filter(fn).length])} />
+          <Pills label="Show" value={show} onChange={(k) => { setShow(k); setPage(1); }} items={Object.entries(SHOW).map(([k, [label, fn]]) => [k, label, pillCount(k, fn)])} />
           <Select className="!w-40 text-sm" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }} aria-label="Type">
             <option value="">All types</option>
             {Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -102,7 +105,7 @@ export default function InventoryTab({ role }) {
           onRowClick={(r) => setSelected(selected === r.id ? null : r.id)}
           expandedId={selected}
           renderExpanded={(r) => <ProductDetail key={r.id} id={r.id} inline canManage={canManage} isOwner={role === 'admin'} onClose={() => setSelected(null)} onChanged={load} />}
-          empty={find || show !== 'all' || type ? "No items match." : "No stock items yet. Upload a bill under Supplier bills, or record a delivery below."}
+          empty={show === 'discontinued' && !find && !type ? 'No discontinued items. Discontinue an item from its details when you stop stocking it.' : find || show !== 'all' || type ? 'No items match.' : 'No stock items yet. Upload a bill under Supplier bills, or record a delivery below.'}
           columns={[
             {
               key: 'name', label: 'Item', render: (r) => (
@@ -119,7 +122,8 @@ export default function InventoryTab({ role }) {
             {
               key: 'status', label: '', render: (r) =>
                 <div className="flex flex-wrap gap-1 justify-end">
-                  {Number(r.onHand) < 0 ? <Badge tone="danger">Recount</Badge> : Number(r.available) <= 0 ? <Badge tone="danger">Out</Badge> : r.low ? <Badge tone="warn">Low</Badge> : null}
+                  {!r.active && <Badge>Discontinued{r.discontinuedAt ? ` ${day(r.discontinuedAt).replace(/ \d{4}$/, '')}` : ''}</Badge>}
+                  {!r.active ? null : Number(r.onHand) < 0 ? <Badge tone="danger">Recount</Badge> : Number(r.available) <= 0 ? <Badge tone="danger">Out</Badge> : r.low ? <Badge tone="warn">Low</Badge> : null}
                   {expiringBy.has(r.id) && (expiringBy.get(r.id).expired
                     ? <Badge tone="danger">Expired lot</Badge>
                     : <Badge tone="warn">Expires {day(expiringBy.get(r.id).expiry).replace(/ \d{4}$/, '')}</Badge>)}
@@ -141,6 +145,69 @@ export default function InventoryTab({ role }) {
 
       {section === 'orders' && canManage && <StockReview onRan={load} />}
       {section === 'orders' && canManage && <PurchaseOrders orders={orders} products={products} isOwner={role === 'admin'} onChanged={load} />}
+    </div>
+  );
+}
+
+/**
+ * Stop stocking an item (or bring it back). Discontinued: off the stock list, never low or reordered, off draft
+ * orders; its stock, lots and history stay, and what's left can still be sold unless it's hidden from billing too.
+ */
+function Discontinue({ product, onDone, onError }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [stopSelling, setStopSelling] = useState(Number(product.onHand) <= 0);
+  const [startSelling, setStartSelling] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const sold = product.soldAs;
+  const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { onError(e); } finally { setBusy(false); } };
+
+  if (!product.active) {
+    return (
+      <div className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1 text-sm">
+          <div className="font-semibold">Discontinued{product.discontinuedAt ? ` on ${day(product.discontinuedAt)}` : ''}</div>
+          <div className="text-white/60">{product.discontinuedReason || 'Not stocked any more: not reordered and not in the stock list.'}{Number(product.onHand) > 0 ? ` ${qty(product.onHand)} still on the shelf.` : ''}</div>
+        </div>
+        {sold && !sold.active && <Check checked={startSelling} onChange={setStartSelling} label="Put back on sale in billing" />}
+        <Button variant="secondary" busy={busy} onClick={() => run(async () => {
+          await api.post(`/inventory/products/${product.id}/restore`, { startSelling: !!(sold && !sold.active && startSelling) });
+          onDone('Back in stock. Reorder rules apply again.');
+        })}>Bring back</Button>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <div className="flex justify-end -mb-2">
+        <button type="button" className="text-sm text-white/60 hover:text-white underline" onClick={() => setOpen(true)}>Discontinue this item</button>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-amber-300/30 bg-amber-400/10 p-4 space-y-3">
+      <div>
+        <div className="font-semibold">Discontinue {product.name}?</div>
+        <p className="text-sm text-white/70 mt-1">It leaves the stock list and is never reordered or flagged low; it comes off draft purchase orders. Its stock, lots and history stay, and you can bring it back any time.</p>
+      </div>
+      <Label label="Why (optional)"><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Supplier stopped making it, replaced by a new style" /></Label>
+      {sold && sold.active && (
+        <Check checked={stopSelling} onChange={setStopSelling} label="Also stop selling it now"
+          hint={Number(product.onHand) > 0 ? `${qty(product.onHand)} left on the shelf: leave this off to sell what's left.` : 'None left to sell.'} />
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button busy={busy} onClick={() => run(async () => {
+          const r = await api.post(`/inventory/products/${product.id}/discontinue`, { ...(reason.trim() ? { reason: reason.trim() } : {}), stopSelling: !!(sold && stopSelling) });
+          const parts = ['Discontinued.'];
+          if (r.removedFromDrafts) parts.push(`Taken off ${r.removedFromDrafts} draft order${r.removedFromDrafts === 1 ? '' : 's'}.`);
+          if (r.onOrder?.length) parts.push(`Still on ${r.onOrder.map((o) => `${o.number} (${o.supplier?.name || 'supplier'})`).join(', ')}: tell the supplier if you don't want it.`);
+          if (r.stoppedSelling) parts.push('Hidden from billing.');
+          else if (Number(r.left) > 0 && sold?.active) parts.push(`${qty(r.left)} left can still be sold.`);
+          setOpen(false);
+          onDone(parts.join(' '));
+        })}>Discontinue</Button>
+        <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
     </div>
   );
 }
@@ -272,6 +339,7 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline }) {
       <div className="space-y-5">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
+        {canManage && <Discontinue product={product} onDone={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
         <div className="flex items-center gap-4">
           <PhotoPicker
             imageUrl={product.imageUrl} alt={product.name} size="w-24 h-24" disabled={!canManage}
@@ -280,8 +348,8 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline }) {
           />
           <div className="text-sm text-white/60 space-y-2">
             <div>{product.sku}{product.supplier ? ` · ${product.supplier.name}` : ''}</div>
-            {canManage && <ReorderSettings product={product} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
-            <ForSale product={product} isOwner={isOwner} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />
+            {canManage && product.active && <ReorderSettings product={product} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
+            {(product.active || product.soldAs) && <ForSale product={product} isOwner={isOwner} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3">
