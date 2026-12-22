@@ -14,6 +14,7 @@ import AppointmentsTab from '../../studio/tabs/AppointmentsTab';
 import InboxTab from '../../studio/tabs/InboxTab';
 import FollowUpsTab from '../../studio/tabs/FollowUpsTab';
 import AdsTab from '../../studio/tabs/AdsTab';
+import InstagramTab from '../../studio/tabs/InstagramTab';
 import PromotionsTab from '../../studio/tabs/PromotionsTab';
 import SearchTab from '../../studio/tabs/SearchTab';
 import ClientsTab from '../../studio/tabs/ClientsTab';
@@ -28,8 +29,8 @@ import '../../studio/glass.css';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
-  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'accountant', 'staff', 'promotions', 'ads', 'search', 'old-records', 'settings'],
-  manager: ['inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'staff', 'old-records'],
+  admin: ['dashboard', 'inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'accountant', 'staff', 'promotions', 'ads', 'instagram', 'search', 'old-records', 'settings'],
+  manager: ['inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory', 'supplier-bills', 'staff', 'instagram', 'old-records'],
   front_desk: ['inbox', 'appointments', 'billing', 'clients', 'consent-forms', 'follow-ups', 'inventory'],
   artist: ['appointments', 'consent-forms', 'inventory'],
 };
@@ -153,6 +154,7 @@ const AdminPage = () => {
           {activeTab === 'follow-ups' && allowedTabs.includes('follow-ups') && <FollowUpsTab role={userData?.role} />}
           {activeTab === 'promotions' && allowedTabs.includes('promotions') && <PromotionsTab />}
           {activeTab === 'ads' && allowedTabs.includes('ads') && <AdsTab />}
+          {activeTab === 'instagram' && allowedTabs.includes('instagram') && <InstagramTab role={userData?.role} />}
           {activeTab === 'search' && allowedTabs.includes('search') && <SearchTab />}
           {activeTab === 'consent-forms' && allowedTabs.includes('consent-forms') && <ConsentReviewTab role={userData?.role} />}
           {activeTab === 'staff' && allowedTabs.includes('staff') && <StaffTab role={userData?.role} />}
