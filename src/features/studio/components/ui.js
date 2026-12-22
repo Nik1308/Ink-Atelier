@@ -184,24 +184,35 @@ export const Notice = ({ children }) => (
  * The admin's table. With `pageSize`, long lists show that many rows at a time with a pager underneath
  * (it goes back to the first page when the list changes).
  */
-export const DataTable = ({ pageSize, ...props }) => {
+/** Pages for any list: "1–5 of 12 · ‹ Page 1 of 3 ›" (hidden when it all fits on one page). */
+export function usePaged(items, pageSize) {
   const [page, setPage] = useState(1);
-  const total = props.rows.length;
+  const total = items.length;
   const pages = pageSize ? Math.max(1, Math.ceil(total / pageSize)) : 1;
   useEffect(() => { setPage(1); }, [total]);
   const current = Math.min(page, pages);
-  const rows = pageSize ? props.rows.slice((current - 1) * pageSize, current * pageSize) : props.rows;
+  const shown = pageSize ? items.slice((current - 1) * pageSize, current * pageSize) : items;
+  return { shown, pager: <Pager page={current} pages={pages} total={total} pageSize={pageSize} onPage={setPage} /> };
+}
+
+export function Pager({ page, pages, total, pageSize, onPage }) {
+  if (pages <= 1) return null;
+  return (
+    <div className="flex items-center justify-end gap-2 pt-3 text-xs text-white/60">
+      <span>{(page - 1) * pageSize + 1}–{Math.min(total, page * pageSize)} of {total}</span>
+      <Button size="sm" variant="secondary" className="!min-w-0" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">‹</Button>
+      <span className="tabular-nums">Page {page} of {pages}</span>
+      <Button size="sm" variant="secondary" className="!min-w-0" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page">›</Button>
+    </div>
+  );
+}
+
+export const DataTable = ({ pageSize, ...props }) => {
+  const { shown, pager } = usePaged(props.rows, pageSize);
   return (
     <>
-      <PlainTable {...props} rows={rows} />
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-2 pt-3 text-xs text-white/60">
-          <span>{(current - 1) * pageSize + 1}–{Math.min(total, current * pageSize)} of {total}</span>
-          <Button size="sm" variant="secondary" className="!min-w-0" disabled={current <= 1} onClick={() => setPage(current - 1)} aria-label="Previous page">‹</Button>
-          <span className="tabular-nums">Page {current} of {pages}</span>
-          <Button size="sm" variant="secondary" className="!min-w-0" disabled={current >= pages} onClick={() => setPage(current + 1)} aria-label="Next page">›</Button>
-        </div>
-      )}
+      <PlainTable {...props} rows={shown} />
+      {pager}
     </>
   );
 };
