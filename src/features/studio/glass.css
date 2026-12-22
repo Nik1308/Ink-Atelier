@@ -341,3 +341,25 @@
 /* The main button takes the palette's darkest shade instead of plain black. */
 [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-white.text-black, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-day-on { background-color: rgb(var(--p2)); }
 [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .hover\:bg-white\/90:hover { background-color: rgb(var(--p3)); }
+
+
+/* Under a palette, the accents come from it too: the main button, attention dots and counts, and the
+ * "needs attention" (yellow) and "info" (blue) badges. Red (errors) and green (done) keep their meaning. */
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-white.text-black, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-day-on, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-edge-btn { background-color: rgb(var(--p6)); color: rgb(var(--p1)); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .hover\:bg-white\/90:hover { background-color: rgb(var(--p5)); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-400, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-500, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-600 { background-color: rgb(var(--p5)); color: rgb(var(--p1)); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-400\/20, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-400\/10 { background-color: rgb(var(--p5) / 0.16); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .text-amber-100, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .text-amber-200, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .text-amber-300 { color: rgb(var(--p6)); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .border-amber-300\/40, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .border-amber-400\/40, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .border-amber-300\/30 { border-color: rgb(var(--p5) / 0.5); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-sky-500\/20 { background-color: rgb(var(--p4) / 0.28); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .text-sky-200 { color: rgb(var(--p6)); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .border-sky-300\/40 { border-color: rgb(var(--p5) / 0.4); }
+
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-edge-btn { background-color: rgb(var(--p2)); color: rgb(var(--p6)); }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-400, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-500, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-600 { background-color: rgb(var(--p3)); color: #fff; }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-400\/20, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-amber-400\/10 { background-color: rgb(var(--p5) / 0.25); }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .text-amber-100, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .text-amber-200, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .text-amber-300 { color: rgb(var(--p2)); }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .border-amber-300\/40, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .border-amber-400\/40, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .border-amber-300\/30 { border-color: rgb(var(--p4) / 0.45); }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-sky-500\/20 { background-color: rgb(var(--p5) / 0.3); }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .text-sky-200 { color: rgb(var(--p2)); }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .border-sky-300\/40 { border-color: rgb(var(--p4) / 0.4); }
