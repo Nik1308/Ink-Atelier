@@ -1,0 +1,185 @@
+/*
+ * The admin's glass look (Apple-style "liquid glass"): translucent, frosted surfaces over a softly coloured
+ * backdrop, a hairline edge with a light top highlight, generous rounding, pill controls and a segmented tab bar.
+ * Each surface is one class (ia-*) set by the shared components, in a dark and a light version.
+ */
+
+/* System type, as Apple's own apps use it (SF Pro on Apple devices). */
+[data-admin-theme] {
+  --ia-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--ia-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+[data-admin-theme] h1, [data-admin-theme] h2 { font-family: var(--ia-font); font-weight: 650; letter-spacing: -0.015em; }
+[data-admin-theme] h1 { font-size: 1.375rem; line-height: 1.75rem; }
+[data-admin-theme] h2 { font-size: 1.125rem; line-height: 1.5rem; font-weight: 650; }
+[data-admin-theme] h3, [data-admin-theme] h4 { font-family: var(--ia-font); }
+
+/* Tokens: dark */
+[data-admin-theme='dark'] {
+  --ia-surface: rgba(255, 255, 255, 0.065);
+  --ia-surface-strong: rgba(30, 32, 40, 0.62);
+  --ia-chrome: rgba(16, 17, 22, 0.55);
+  --ia-control: rgba(255, 255, 255, 0.08);
+  --ia-control-hover: rgba(255, 255, 255, 0.14);
+  --ia-field: rgba(255, 255, 255, 0.06);
+  --ia-edge: rgba(255, 255, 255, 0.13);
+  --ia-edge-soft: rgba(255, 255, 255, 0.08);
+  --ia-highlight: rgba(255, 255, 255, 0.16);
+  --ia-shadow: 0 10px 40px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.22);
+  --ia-segment-on: rgba(255, 255, 255, 0.2);
+  --ia-focus: rgba(120, 170, 255, 0.55);
+}
+/* Tokens: light */
+[data-admin-theme='light'] {
+  --ia-surface: rgba(255, 255, 255, 0.58);
+  --ia-surface-strong: rgba(255, 255, 255, 0.78);
+  --ia-chrome: rgba(255, 255, 255, 0.6);
+  --ia-control: rgba(255, 255, 255, 0.7);
+  --ia-control-hover: rgba(255, 255, 255, 0.95);
+  --ia-field: rgba(255, 255, 255, 0.72);
+  --ia-edge: rgba(0, 0, 0, 0.08);
+  --ia-edge-soft: rgba(0, 0, 0, 0.06);
+  --ia-highlight: rgba(255, 255, 255, 0.9);
+  --ia-shadow: 0 10px 34px rgba(31, 38, 60, 0.1), 0 2px 6px rgba(31, 38, 60, 0.06);
+  --ia-segment-on: rgba(255, 255, 255, 0.98);
+  --ia-focus: rgba(0, 113, 227, 0.45);
+}
+
+/* The backdrop the glass sits on: soft colour blooms, so the frosting has something to catch. */
+.ia-backdrop { position: relative; isolation: isolate; }
+.ia-backdrop::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+}
+[data-admin-theme='dark'].ia-backdrop::before {
+  background:
+    radial-gradient(42rem 32rem at 12% 8%, rgba(88, 86, 214, 0.28), transparent 60%),
+    radial-gradient(38rem 30rem at 92% 18%, rgba(48, 176, 199, 0.2), transparent 62%),
+    radial-gradient(46rem 36rem at 70% 96%, rgba(175, 82, 222, 0.2), transparent 62%),
+    radial-gradient(30rem 26rem at 20% 85%, rgba(255, 159, 10, 0.09), transparent 60%),
+    linear-gradient(160deg, #0b0c10 0%, #101218 55%, #0a0b0f 100%);
+}
+[data-admin-theme='light'].ia-backdrop { background: none; }
+[data-admin-theme='light'].ia-backdrop::before {
+  background:
+    radial-gradient(42rem 32rem at 10% 6%, rgba(175, 196, 255, 0.55), transparent 60%),
+    radial-gradient(38rem 30rem at 94% 14%, rgba(180, 236, 232, 0.55), transparent 62%),
+    radial-gradient(46rem 36rem at 72% 98%, rgba(236, 206, 255, 0.5), transparent 62%),
+    radial-gradient(30rem 26rem at 16% 88%, rgba(255, 228, 196, 0.5), transparent 60%),
+    linear-gradient(160deg, #f6f7fb 0%, #eef0f6 100%);
+}
+
+/* Glass: panels, tiles, popovers, sheets */
+[data-admin-theme] .ia-panel,
+[data-admin-theme] .ia-tile,
+[data-admin-theme] .ia-popover,
+[data-admin-theme] .ia-sheet,
+[data-admin-theme] .ia-chrome {
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+}
+[data-admin-theme] .ia-panel {
+  background: var(--ia-surface);
+  border: 1px solid var(--ia-edge);
+  border-radius: 1.5rem;
+  box-shadow: inset 0 1px 0 var(--ia-highlight), var(--ia-shadow);
+}
+[data-admin-theme] .ia-tile {
+  background: var(--ia-surface);
+  border: 1px solid var(--ia-edge-soft);
+  border-radius: 1.125rem;
+  box-shadow: inset 0 1px 0 var(--ia-highlight);
+}
+[data-admin-theme] .ia-popover {
+  background: var(--ia-surface-strong);
+  border: 1px solid var(--ia-edge);
+  border-radius: 0.875rem;
+  box-shadow: inset 0 1px 0 var(--ia-highlight), 0 18px 50px rgba(0, 0, 0, 0.35);
+  padding: 0.25rem;
+}
+[data-admin-theme] .ia-popover > button { border-radius: 0.5rem; }
+[data-admin-theme] .ia-sheet {
+  background: var(--ia-surface-strong);
+  border-left: 1px solid var(--ia-edge);
+  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.35);
+}
+[data-admin-theme] .ia-chrome {
+  background: var(--ia-chrome);
+  border-color: var(--ia-edge-soft) !important;
+}
+
+/* Controls */
+[data-admin-theme] .ia-control {
+  background: var(--ia-control);
+  border: 1px solid var(--ia-edge);
+  box-shadow: inset 0 1px 0 var(--ia-highlight);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+[data-admin-theme] .ia-control:hover:not(:disabled) { background: var(--ia-control-hover); }
+[data-admin-theme] .ia-primary { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+
+[data-admin-theme] .ia-field {
+  background: var(--ia-field);
+  border: 1px solid var(--ia-edge);
+  border-radius: 0.75rem;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+  transition: border-color 120ms, box-shadow 120ms;
+}
+[data-admin-theme] .ia-field:focus {
+  outline: none;
+  border-color: var(--ia-focus);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ia-focus) 35%, transparent);
+}
+[data-admin-theme] select.ia-field option { background: #1c1d22; color: #fff; }
+[data-admin-theme='light'] select.ia-field option { background: #fff; color: #18181b; }
+
+/* Segmented control (section tabs) */
+[data-admin-theme] .ia-segmented {
+  background: var(--ia-control);
+  border: 1px solid var(--ia-edge-soft);
+  border-radius: 9999px;
+  padding: 0.25rem;
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+}
+[data-admin-theme] .ia-segmented > button { border-radius: 9999px; transition: background-color 150ms, color 150ms, box-shadow 150ms; }
+[data-admin-theme] .ia-segmented > button.ia-on {
+  background: var(--ia-segment-on);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), inset 0 1px 0 var(--ia-highlight);
+  font-weight: 600;
+}
+[data-admin-theme='dark'] .ia-segmented > button.ia-on { color: #fff; }
+[data-admin-theme='light'] .ia-segmented > button.ia-on { color: #111; }
+
+/* Navigation: the current page as a frosted highlight, not a solid block */
+[data-admin-theme] .ia-nav-on {
+  background: var(--ia-segment-on);
+  box-shadow: inset 0 1px 0 var(--ia-highlight), 0 1px 3px rgba(0, 0, 0, 0.18);
+  font-weight: 600;
+}
+[data-admin-theme='dark'] .ia-nav-on { color: #fff; }
+[data-admin-theme='light'] .ia-nav-on { color: #111; }
+
+/* Boxes the screens draw themselves (bg-black/30 etc.) read as a lighter glass layer in the dark theme. */
+[data-admin-theme='dark'] .bg-black\/30, [data-admin-theme='dark'] .bg-black\/25, [data-admin-theme='dark'] .bg-black\/20 { background-color: rgba(255, 255, 255, 0.045); }
+[data-admin-theme='dark'] .bg-black\/40, [data-admin-theme='dark'] .bg-black\/50 { background-color: rgba(255, 255, 255, 0.06); }
+[data-admin-theme] .rounded-xl.bg-black\/30, [data-admin-theme] .rounded-xl.bg-black\/40 { border-radius: 1rem; }
+[data-admin-theme='light'] .bg-black\/30, [data-admin-theme='light'] .bg-black\/25, [data-admin-theme='light'] .bg-black\/20 { background-color: rgba(255, 255, 255, 0.5); }
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-admin-theme] .ia-panel, [data-admin-theme] .ia-tile, [data-admin-theme] .ia-popover, [data-admin-theme] .ia-sheet, [data-admin-theme] .ia-chrome, [data-admin-theme] .ia-control, [data-admin-theme] .ia-segmented {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  [data-admin-theme='dark'] .ia-panel, [data-admin-theme='dark'] .ia-sheet, [data-admin-theme='dark'] .ia-popover, [data-admin-theme='dark'] .ia-chrome { background: #17181d; }
+  [data-admin-theme='light'] .ia-panel, [data-admin-theme='light'] .ia-sheet, [data-admin-theme='light'] .ia-popover, [data-admin-theme='light'] .ia-chrome { background: #ffffff; }
+}
+
+/* Light theme: the few dark-theme colours the glass screens use that read too faint on white. */
+[data-admin-theme='light'] .text-rose-300 { color: #e11d48; }
+[data-admin-theme='light'] .hover\:text-rose-200:hover { color: #be123c; }
+[data-admin-theme='light'] .text-white\/45 { color: #74747d; }
+[data-admin-theme='light'] .text-white\/35 { color: #8a8a93; }
+/* The logo sits on white in both themes. */
+[data-admin-theme='light'] img.bg-white { background-color: #ffffff; }

@@ -104,7 +104,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
 
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 z-50 h-16 bg-black/70 backdrop-blur-lg border-b border-white/10 select-none">
+      <header className="ia-chrome fixed top-0 left-0 right-0 z-50 h-16 border-b select-none">
         <div className="h-full px-3 sm:px-4 flex items-center gap-3">
           <button
             type="button"
@@ -124,7 +124,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
           <button
             type="button"
             onClick={onLogout}
-            className="ml-auto flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg bg-rose-500/80 hover:bg-rose-700 text-white font-semibold shadow-sm"
+            className="ia-control ml-auto flex items-center gap-2 px-3 sm:px-4 h-9 rounded-full text-rose-300 hover:text-rose-200 font-semibold"
             aria-label="Log out"
           >
             <FiLogOut className="text-lg" />
@@ -139,7 +139,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
         id="admin-drawer"
         ref={panelRef}
         aria-label="Admin sections"
-        className={`fixed top-16 bottom-0 left-0 z-40 ${slim ? 'w-16' : 'w-64'} bg-neutral-950/95 backdrop-blur-lg border-r border-white/10 overflow-y-auto overflow-x-hidden transition-[transform,width] duration-200 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed top-16 bottom-0 left-0 z-40 ${slim ? 'w-16' : 'w-64'} ia-chrome border-r overflow-y-auto overflow-x-hidden transition-[transform,width] duration-200 ${open ? 'translate-x-0' : '-translate-x-full'}`}
         {...(!open ? { inert: '' } : {})}
       >
         <div className="py-3 px-2 space-y-4">
@@ -155,7 +155,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
                       aria-current={activeTab === l.key ? 'page' : undefined}
                       aria-label={slim ? l.label : undefined}
                       title={slim ? l.label : undefined}
-                      className={`w-full flex items-center gap-3 ${slim ? 'justify-center px-0' : 'px-3'} py-2.5 rounded-lg text-left font-medium transition ${activeTab === l.key ? 'bg-white text-black' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+                      className={`w-full flex items-center gap-3 ${slim ? 'justify-center px-0' : 'px-3'} py-2.5 rounded-xl text-left font-medium transition ${activeTab === l.key ? 'ia-nav-on' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
                     >
                       <span className="text-lg relative">
                         {l.icon}
