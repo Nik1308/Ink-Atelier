@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, todayIndia } from '../api';
-import { Button, ErrorBox, Input, Notice, Panel } from '../components/ui';
+import { Button, ErrorBox, Notice, Panel } from '../components/ui';
+import { MonthPicker } from '../components/DatePicker';
 
 const REPORTS = [
   ['sales-register', 'Sales register', 'Every bill: number, date, client, taxable value, GST'],
@@ -35,7 +36,7 @@ export default function AccountantExports() {
     }
   };
   return (
-    <Panel title="Files for the accountant" actions={<Input type="month" className="!w-auto" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" />}>
+    <Panel title="Files for the accountant" actions={<MonthPicker className="!w-48" value={month} onChange={(v) => setMonth(v)} aria-label="Month" />}>
       <div className="space-y-3">
         <ErrorBox error={error} />
         {old?.invoices > 0 && (

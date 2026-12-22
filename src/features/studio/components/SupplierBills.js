@@ -4,6 +4,7 @@ import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from './ui';
 import PhotoPicker from './PhotoPicker';
+import { DatePicker } from './DatePicker';
 
 const PAID_BY = [['bank', 'Bank transfer'], ['upi', 'UPI'], ['cash', 'Cash'], ['card', 'Card'], ['credit', 'Not paid yet']];
 const PAID_LABEL = Object.fromEntries(PAID_BY);
@@ -249,7 +250,7 @@ function BillReview({ bill, onClose, onDone }) {
           </Label>
           {editable && bill.newSupplier && <Badge tone="info">New supplier</Badge>}
           <Label label="Bill no."><Input className="!w-32" value={head.billNo} disabled={!editable} onChange={(e) => setHead({ ...head, billNo: e.target.value })} /></Label>
-          <Label label="Bill date"><Input type="date" className="!w-44" value={head.billDate} disabled={!editable} onChange={(e) => setHead({ ...head, billDate: e.target.value })} /></Label>
+          <Label label="Bill date"><DatePicker className="!w-44" value={head.billDate} disabled={!editable} onChange={(v) => setHead({ ...head, billDate: v })} /></Label>
           <div className="text-sm text-white/70 pb-2">
             {DOC[bill.documentType] || 'Bill'}{bill.billTotal != null && <> · total {rupees(bill.billTotal)}</>}{bill.taxTotal ? <> (GST {rupees(bill.taxTotal)})</> : null}
           </div>

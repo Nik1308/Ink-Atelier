@@ -3,20 +3,18 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { api, rupees, todayIndia } from '../api';
 import { ErrorBox, Panel, Stat } from './ui';
 import { chartColors, useAdminTheme } from '../theme';
+import { DateRangePicker, RANGE } from './DatePicker';
 
 
 const shiftDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const monthStart = (iso) => `${iso.slice(0, 7)}-01`;
 const fyStart = (iso) => {
   const [y, m] = iso.split('-').map(Number);
   return `${m >= 4 ? y : y - 1}-04-01`;
 };
 
 const PRESETS = [
-  { key: 'today', label: 'Today', range: (t) => [t, t] },
-  { key: 'yesterday', label: 'Yesterday', range: (t) => [shiftDays(t, -1), shiftDays(t, -1)] },
-  { key: 'month', label: 'This month', range: (t) => [monthStart(t), t] },
-  { key: 'fy', label: 'This financial year', range: (t) => [fyStart(t), t] },
+  RANGE.today, RANGE.yesterday, RANGE.last7, RANGE.last30, RANGE.month, RANGE.lastMonth, RANGE.quarter,
+  { key: 'fy', label: 'This financial year', range: (t) => [fyStart(t), t] }, RANGE.lastFy,
 ];
 const MAX_DAYS = 400; // the server's limit for one range (a little over a year)
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
@@ -103,30 +101,11 @@ export default function BusinessOverview() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-semibold text-white">Business</h2>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Period">
-          {[...PRESETS, { key: 'custom', label: 'Custom' }].map((p) => (
-            <button key={p.key} type="button" onClick={() => setPreset(p.key)} aria-pressed={preset === p.key}
-              className={`px-3 py-1.5 rounded-lg text-sm border ${preset === p.key ? 'bg-white text-black border-white' : 'bg-white/5 text-white border-white/15 hover:bg-white/15'}`}>
-              {p.label}
-            </button>
-          ))}
-        </div>
+        <DateRangePicker label="Period" presets={PRESETS} max={todayIndia()} maxDays={MAX_DAYS}
+          value={{ from, to, preset }}
+          onChange={(v) => { setPreset(v.preset); if (v.preset === 'custom') setCustom({ from: v.from, to: v.to }); }} />
       </div>
-      {preset === 'custom' && (
-        <div className="flex flex-wrap items-end gap-3 text-white">
-          <label className="text-sm">
-            <span className="block text-white/60 mb-1">From</span>
-            <input type="date" value={custom.from} max={custom.to || todayIndia()} onChange={(e) => setCustom({ ...custom, from: e.target.value })}
-              className="rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-white" />
-          </label>
-          <label className="text-sm">
-            <span className="block text-white/60 mb-1">To</span>
-            <input type="date" value={custom.to} min={custom.from} max={todayIndia()} onChange={(e) => setCustom({ ...custom, to: e.target.value })}
-              className="rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-white" />
-          </label>
-          {rangeProblem && <p className="text-sm text-amber-200 pb-2">{rangeProblem}</p>}
-        </div>
-      )}
+      {rangeProblem && <p className="text-sm text-amber-200 -mt-3">{rangeProblem}</p>}
       {!rangeProblem && <p className="text-sm text-white/60 -mt-3">{from === to ? dayLabelLong(from) : `${dayLabelLong(from)} to ${dayLabelLong(to)}`}</p>}
       <ErrorBox error={error} />
       {data && (

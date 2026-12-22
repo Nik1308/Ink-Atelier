@@ -4,6 +4,7 @@ import ClientSearch from '../components/ClientSearch';
 import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Textarea } from '../components/ui';
 import { formatPhone } from '../components/PhoneInput';
 import { OldConsentList } from '../components/OldConsentView';
+import { DatePicker } from '../components/DatePicker';
 
 const TYPE = { tattoo: 'Tattoo', piercing: 'Piercing', pmu: 'PMU' };
 const CHANNEL = { kiosk: 'Studio tablet', remote: 'Home link', staff: 'Staff' };
@@ -280,7 +281,7 @@ function SendAtStudio({ onSigned }) {
     <div className="space-y-4">
       <Panel
         title="Send the consent form"
-        actions={<Input type="date" className="!w-auto" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Day" />}
+        actions={<DatePicker className="!w-44" value={date} onChange={(v) => setDate(v)} aria-label="Day" />}
       >
         <div className="space-y-3">
           <p className="text-sm text-white/60">When the client arrives: <b>Fill on tablet</b> opens their form in a new tab to hand over, or <b>Send to WhatsApp</b> to fill on their phone. Nothing is sent when they book.</p>

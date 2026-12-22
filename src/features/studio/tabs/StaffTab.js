@@ -4,6 +4,7 @@ import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees, todayIndia } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
+import { DatePicker, MonthPicker } from '../components/DatePicker';
 
 const ROLES = { owner: 'Studio owner', artist: 'Tattoo artist', piercer: 'Piercer', pmu_artist: 'PMU artist', front_desk: 'Front desk', manager: 'Manager', other: 'Other' };
 const rolesOf = (p) => (p.roles?.length ? p.roles : [p.role]);
@@ -201,7 +202,7 @@ function NewPerson({ onDone }) {
       <div className="grid md:grid-cols-3 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Label>
         <Label label="Mobile"><PhoneInput value={f.phone} onChange={(v) => setF({ ...f, phone: v })} required /></Label>
-        <Label label="Joined on"><Input type="date" value={f.joinedOn} onChange={(e) => setF({ ...f, joinedOn: e.target.value })} required /></Label>
+        <Label label="Joined on"><DatePicker value={f.joinedOn} onChange={(v) => setF({ ...f, joinedOn: v })} /></Label>
         <Label label="Fixed monthly pay ₹"><Input type="number" min="0" value={f.fixedMonthly} onChange={(e) => setF({ ...f, fixedMonthly: e.target.value })} /></Label>
       </div>
       <div className="space-y-1"><p className="text-sm text-white/70">Roles (tick all they do)</p><RolePicker value={f.roles} onChange={(roles) => setF({ ...f, roles })} /></div>
@@ -317,7 +318,7 @@ function Basics({ p, onSaved, onError }) {
         <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-white/10">
           <Label label="Status"><Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Working</option><option value="notice">On notice</option><option value="left">Left</option></Select></Label>
           {f.status !== 'active'
-            ? <Label label="Last day"><Input type="date" value={f.leftOn} onChange={(e) => setF({ ...f, leftOn: e.target.value })} /></Label>
+            ? <Label label="Last day"><DatePicker value={f.leftOn} onChange={(v) => setF({ ...f, leftOn: v })} clearable /></Label>
             : <Label label="Payslip on WhatsApp">
                 <Select value={f.sendPayslip === null || f.sendPayslip === undefined ? '' : String(f.sendPayslip)} onChange={(e) => setF({ ...f, sendPayslip: e.target.value === '' ? null : e.target.value === 'true' })}>
                   <option value="">Studio default</option><option value="true">Send</option><option value="false">Don't send</option>
@@ -378,7 +379,7 @@ function Pay({ p, onSaved, onError }) {
       <FormCard title={current ? 'Change pay' : 'Set pay'} onSubmit={save} submit={current ? 'Record pay change' : 'Save pay'}>
         <div className="grid sm:grid-cols-2 gap-3">
           <Label label="New monthly pay ₹"><Input type="number" min="0" value={f.fixedMonthly} onChange={(e) => setF({ ...f, fixedMonthly: e.target.value })} required /></Label>
-          <Label label="From"><Input type="date" value={f.effectiveFrom} onChange={(e) => setF({ ...f, effectiveFrom: e.target.value })} required /></Label>
+          <Label label="From"><DatePicker value={f.effectiveFrom} onChange={(v) => setF({ ...f, effectiveFrom: v })} /></Label>
           <Label label="Reason (optional)" className="sm:col-span-2"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="e.g. Annual raise" /></Label>
         </div>
       </FormCard>
@@ -434,8 +435,8 @@ function Leave({ p, policies, onSaved, onError }) {
               ))}
             </div>
           </div>
-          <Label label={f.halfDay ? 'Date' : 'From'}><Input type="date" value={f.fromDate} onChange={(e) => setF({ ...f, fromDate: e.target.value })} required /></Label>
-          {!f.halfDay && <Label label="To (leave empty for one day)"><Input type="date" value={f.toDate} min={f.fromDate} onChange={(e) => setF({ ...f, toDate: e.target.value })} /></Label>}
+          <Label label={f.halfDay ? 'Date' : 'From'}><DatePicker value={f.fromDate} onChange={(v) => setF({ ...f, fromDate: v })} /></Label>
+          {!f.halfDay && <Label label="To (leave empty for one day)"><DatePicker value={f.toDate} min={f.fromDate} onChange={(v) => setF({ ...f, toDate: v })} clearable /></Label>}
           <Label label="Note (optional)" className={f.halfDay ? '' : 'sm:col-span-2'}><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Family function" /></Label>
         </div>
         <div className="flex justify-end"><Button type="submit">Record leave</Button></div>
@@ -527,7 +528,7 @@ function Documents({ p, onSaved, onError }) {
         <div className="grid sm:grid-cols-2 gap-3">
           <Label label="Type"><Select value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(DOC_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Label>
           <Label label="Name (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Aadhaar" /></Label>
-          <Label label="Expires (optional)"><Input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></Label>
+          <Label label="Expires (optional)"><DatePicker value={expiresOn} onChange={(v) => setExpiresOn(v)} clearable /></Label>
           <Label label="File (PDF or photo)"><Input key={key} type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} /></Label>
         </div>
       </FormCard>
@@ -559,7 +560,7 @@ function Payroll() {
         <p className="text-sm text-white/60">A draft is made automatically on the payroll day each month. Open it to check it, change anyone's net pay, then approve.</p>
         <ErrorBox error={error} />
         <div className="flex flex-wrap gap-2 items-end">
-          <Label label="Month"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Label>
+          <Label label="Month"><MonthPicker value={month} onChange={(v) => setMonth(v)} /></Label>
           <Button onClick={draft}>Prepare or recalculate draft</Button>
         </div>
         <DataTable rows={runs} onRowClick={(r) => setOpen(r.id)} empty="No payroll yet." columns={[

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button, ErrorBox, Input, Label, Select, Textarea } from './ui';
+import { DatePicker } from './DatePicker';
 
 const rupees = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 const PLACES = [['fb_feed', 'Facebook Feed'], ['fb_story', 'Facebook Stories'], ['fb_reels', 'Facebook Reels'], ['ig_feed', 'Instagram Feed'], ['ig_story', 'Instagram Stories'], ['ig_reels', 'Instagram Reels'], ['ig_explore', 'Instagram Explore']];
@@ -334,7 +335,7 @@ export default function AdPublish({ draft, onDone, setError }) {
                 <span className="block text-sm text-white/80">End</span>
                 <Seg value={plan.endMode} onChange={(v) => set({ endMode: v })} options={[['days', 'After some days'], ['date', 'On a date'], ['none', 'No end', plan.budgetType === 'lifetime']]} />
                 {plan.endMode === 'days' && <span className="flex items-center gap-2 text-sm"><Input className="!w-24" type="number" min="1" max="90" value={plan.days ?? ''} onChange={(e) => set({ days: e.target.value })} /> days</span>}
-                {plan.endMode === 'date' && <Input type="date" className="!w-48" value={plan.endDate || ''} onChange={(e) => set({ endDate: e.target.value })} />}
+                {plan.endMode === 'date' && <DatePicker className="!w-48" value={plan.endDate || ''} onChange={(v) => set({ endDate: v })} clearable />}
               </div>
             </div>
             <TargetingAdvisor draft={draft} studioLocation={ctx.studioLocation} onApply={(t) => set({

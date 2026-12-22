@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, refreshCounts, todayIndia } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Notice, Panel, SectionTabs, Select, Stat } from '../components/ui';
+import { Badge, Button, DataTable, ErrorBox, Notice, Panel, SectionTabs, Stat } from '../components/ui';
 import AdIdeas from '../components/AdIdeas';
 import NewAds from '../components/NewAds';
 import AdBudget from '../components/AdBudget';
 import { Card, Num, Row, Toggle } from './StudioSettingsTab';
 import AdDetail, { statusLabel } from '../components/AdDetail';
+import { DateRangePicker } from '../components/DatePicker';
 
 const whole = (v) => `₹${Math.round(v || 0).toLocaleString('en-IN')}`;
 const KIND = {
@@ -36,6 +37,8 @@ function presetRange(key) {
   }
   return { from: shiftDay(y, -(Number(key) - 1)), to: y };
 }
+/** The same ranges for the date picker (all end yesterday). */
+const PICKER_PRESETS = PRESETS.filter(([k]) => k !== 'custom').map(([key, label]) => ({ key, label, range: () => { const r = presetRange(key); return [r.from, r.to]; } }));
 const shortDay = (at) => new Date(at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: '2-digit' });
 const longDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -64,7 +67,6 @@ export default function AdsTab() {
     } catch (e) { setError(e); } finally { setLoading(false); }
   }, [dates]);
   useEffect(() => { load(); }, [load]);
-  const choosePreset = (key) => { setPreset(key); setPage(1); if (key !== 'custom') setDates(presetRange(key)); };
 
   const act = async (key, fn, message) => {
     setBusy(key);
@@ -98,16 +100,8 @@ export default function AdsTab() {
       {test && <p className="text-sm text-amber-100/90">No ad account is connected, so these numbers are made up to show how it works, and nothing is sent to Meta.</p>}
 
       {section === 'performance' && <Panel title="Performance" actions={<>
-        <Select className="!w-44" value={preset} onChange={(e) => choosePreset(e.target.value)} aria-label="Dates">
-          {PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </Select>
-        {preset === 'custom' && (
-          <span className="flex items-center gap-1.5 text-sm">
-            <Input type="date" className="!w-40" max={dates.to} value={dates.from} onChange={(e) => { if (e.target.value) { setDates({ ...dates, from: e.target.value }); setPage(1); } }} aria-label="From" />
-            <span className="text-white/50">to</span>
-            <Input type="date" className="!w-40" min={dates.from} max={shiftDay(todayIndia(), -1)} value={dates.to} onChange={(e) => { if (e.target.value) { setDates({ ...dates, to: e.target.value }); setPage(1); } }} aria-label="To" />
-          </span>
-        )}
+        <DateRangePicker label="Dates" presets={PICKER_PRESETS} max={shiftDay(todayIndia(), -1)} value={{ ...dates, preset }}
+          onChange={(v) => { setPreset(v.preset); setDates({ from: v.from, to: v.to }); setPage(1); }} />
         <Button variant="secondary" busy={busy === 'run'} onClick={() => act('run', () => api.post('/ads/run'), 'Reviewed.')}>Review now</Button>
       </>}>
         <div className="space-y-4">

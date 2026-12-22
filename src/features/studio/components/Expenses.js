@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, rupees, todayIndia } from '../api';
 import { Button, DataTable, ErrorBox, Input, Label, Panel, Select } from './ui';
+import { DatePicker, MonthPicker } from './DatePicker';
 
 const CATEGORIES = [['rent', 'Rent'], ['supplies', 'Supplies'], ['utilities', 'Electricity, water, internet'], ['marketing', 'Marketing and ads'], ['software', 'Software and online services'], ['repairs', 'Repairs and maintenance'], ['professional_fees', 'Accountant and other fees'], ['wages', 'Wages: help not on payroll (cleaning, freelancers)'], ['other', 'Other']];
 const LABEL = Object.fromEntries([...CATEGORIES, ['salary', 'Salary (from payroll)'], ['stock', 'Stock (supplier bills)']]);
@@ -50,11 +51,11 @@ export default function Expenses({ isOwner }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   return (
-    <Panel title="Expenses" actions={<Input type="month" className="!w-auto" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" />}>
+    <Panel title="Expenses" actions={<MonthPicker className="!w-48" value={month} onChange={(v) => setMonth(v)} aria-label="Month" />}>
       <div className="space-y-4">
         <ErrorBox error={error} />
         <form onSubmit={add} className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
-          <Label label="Date"><Input type="date" max={todayIndia()} value={form.date} onChange={set('date')} required /></Label>
+          <Label label="Date"><DatePicker max={todayIndia()} value={form.date} onChange={(v) => setForm({ ...form, date: v })} /></Label>
           <Label label="Amount (₹)"><Input type="number" min="1" step="0.01" value={form.amount} onChange={set('amount')} required /></Label>
           <Label label="Type" hint={form.category === 'wages' ? 'Not for anyone set up under Staff: their salary is added by payroll.' : undefined}><Select value={form.category} onChange={set('category')}>{CATEGORIES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Label>
           <Label label="Paid by"><Select value={form.paymentMethod} onChange={set('paymentMethod')}>{METHODS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Label>
