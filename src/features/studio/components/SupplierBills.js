@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, openSignedLink, rupees } from '../api';
-import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Select } from './ui';
+import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select } from './ui';
 import PhotoPicker from './PhotoPicker';
 import { DatePicker } from './DatePicker';
 
@@ -499,12 +499,10 @@ export function Suppliers() {
       <div className="space-y-3">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
-        {editing === 'new' && <SupplierForm onDone={done} onCancel={() => setEditing(null)} onError={setError} />}
+
         <DataTable
           rows={rows}
-          onRowClick={(r) => setEditing(editing === r.id ? null : r.id)}
-          expandedId={typeof editing === 'number' ? editing : null}
-          renderExpanded={(r) => <SupplierForm key={r.id} supplier={r} onDone={done} onCancel={() => setEditing(null)} onError={setError} />}
+          onRowClick={(r) => setEditing(r.id)}
           empty="No suppliers yet. They're added when you upload a bill, or here."
           columns={[
             { key: 'name', label: 'Supplier', render: (r) => <>{r.name}{!r.active && <span className="ml-2"><Badge>Not used</Badge></span>}</> },
@@ -514,6 +512,12 @@ export function Suppliers() {
             { key: 'lead', label: 'Delivery', right: true, render: (r) => `${r.leadTimeDays} days` },
           ]}
         />
+        {editing && (
+          <Drawer title={editing === 'new' ? 'New supplier' : rows.find((r) => r.id === editing)?.name || 'Supplier'} onClose={() => setEditing(null)} width="max-w-xl">
+            <div className="mb-3"><ErrorBox error={error} /></div>
+            <SupplierForm key={editing} supplier={editing === 'new' ? undefined : rows.find((r) => r.id === editing)} onDone={done} onCancel={() => setEditing(null)} onError={setError} />
+          </Drawer>
+        )}
       </div>
     </Panel>
   );
@@ -542,7 +546,7 @@ function SupplierForm({ supplier, onDone, onCancel, onError }) {
     try { await api.patch(`/inventory/suppliers/${supplier.id}`, { active: !supplier.active }); onDone(supplier.active ? `${supplier.name} marked as not used.` : `${supplier.name} is in use again.`); } catch (err) { onError(err); }
   };
   return (
-    <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="rounded-xl border border-white/15 bg-black/30 p-3 space-y-3 cursor-default">
+    <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="space-y-3">
       {!supplier && <h3 className="font-semibold">New supplier</h3>}
       <div className="grid md:grid-cols-3 gap-3">
         <Label label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus={!supplier} /></Label>

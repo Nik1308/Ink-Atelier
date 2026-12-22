@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, refreshCounts, rupees } from '../api';
-import { Badge, Button, Check, DataTable, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
+import { Badge, Button, Check, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
 import { DatePicker } from '../components/DatePicker';
@@ -102,9 +102,7 @@ export default function InventoryTab({ role }) {
         </div>
         <DataTable
           rows={shownStock.slice((stockPage - 1) * PER_PAGE, stockPage * PER_PAGE)}
-          onRowClick={(r) => setSelected(selected === r.id ? null : r.id)}
-          expandedId={selected}
-          renderExpanded={(r) => <ProductDetail key={r.id} id={r.id} inline canManage={canManage} isOwner={role === 'admin'} onClose={() => setSelected(null)} onChanged={load} />}
+          onRowClick={(r) => setSelected(r.id)}
           empty={show === 'discontinued' && !find && !type ? 'No discontinued items. Discontinue an item from its details when you stop stocking it.' : find || show !== 'all' || type ? 'No items match.' : 'No stock items yet. Upload a bill under Supplier bills, or record a delivery below.'}
           columns={[
             {
@@ -140,6 +138,15 @@ export default function InventoryTab({ role }) {
           </div>
         )}
       </Panel>}
+
+      {selected && (() => {
+        const row = [...products, ...gone].find((p) => p.id === selected);
+        return (
+          <Drawer title={row?.name || 'Stock item'} onClose={() => setSelected(null)}>
+            <ProductDetail key={selected} id={selected} drawer canManage={canManage} isOwner={role === 'admin'} onClose={() => setSelected(null)} onChanged={load} />
+          </Drawer>
+        );
+      })()}
 
       {section === 'delivery' && <ReceiveDelivery products={products} orders={orders} onDone={load} canManage={canManage} isOwner={role === 'admin'} />}
 
@@ -288,7 +295,7 @@ function ReorderSettings({ product, onSaved, onError }) {
   );
 }
 
-function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline }) {
+function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline, drawer }) {
   const [product, setProduct] = useState(null);
   const [movements, setMovements] = useState([]);
   const [count, setCount] = useState({ countedQty: '', lotId: '' });
@@ -406,7 +413,8 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline }) {
         </div>
       </div>
   );
-  // Opened under its row in the list (inline), or as its own panel.
+  // In a side drawer (from the list), under its row (inline), or as its own panel.
+  if (drawer) return content;
   return inline ? (
     <div className="rounded-xl border border-white/15 bg-black/30 p-4 cursor-default" onClick={(e) => e.stopPropagation()}>
       <div className="flex justify-end mb-2">{close}</div>
@@ -577,7 +585,7 @@ const openPoPdf = async (id, onError) => {
 const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 /** One purchase order in full: supplier, who raised and approved it, each item with stock now; drafts can be edited. */
-function PurchaseOrderDetail({ id, onClose, onChanged, products }) {
+function PurchaseOrderDetail({ id, onClose, onChanged, products, drawer }) {
   const [po, setPo] = useState(null);
   const [edit, setEdit] = useState(null); // draft lines being changed
   const [pickKey, setPickKey] = useState(0);
@@ -615,7 +623,7 @@ function PurchaseOrderDetail({ id, onClose, onChanged, products }) {
   };
   const s = po.supplier;
   return (
-    <div className="rounded-xl border border-white/15 bg-black/30 p-4 space-y-4 cursor-default" onClick={(e) => e.stopPropagation()}>
+    <div className={drawer ? 'space-y-4' : 'rounded-xl border border-white/15 bg-black/30 p-4 space-y-4 cursor-default'} onClick={(e) => e.stopPropagation()}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="text-sm space-y-1">
           <div><Badge tone={PO_TONE[po.status]}>{PO_STATUS[po.status] || po.status}</Badge></div>
@@ -623,7 +631,7 @@ function PurchaseOrderDetail({ id, onClose, onChanged, products }) {
           <div className="text-white/70">Supplier: <strong className="text-white">{s.name}</strong>{[s.phone, s.email, s.gstin && `GSTIN ${s.gstin}`].filter(Boolean).map((x) => ` · ${x}`).join('')}{s.leadTimeDays ? ` · usually ${s.leadTimeDays} days to arrive` : ''}</div>
           {po.notes && <div className="text-white/70">Why: {po.notes}</div>}
         </div>
-        <Button variant="secondary" onClick={onClose}>Close</Button>
+        {!drawer && <Button variant="secondary" onClick={onClose}>Close</Button>}
       </div>
       <ErrorBox error={error} />
       <div className="overflow-x-auto">
@@ -808,9 +816,7 @@ function PurchaseOrders({ orders, products, isOwner, onChanged }) {
       {creating && <NewPurchaseOrder products={products} onCancel={() => setCreating(false)} onCreated={() => { setCreating(false); onChanged(); }} />}
       <DataTable
         rows={orders}
-        onRowClick={(r) => setOpenId(openId === r.id ? null : r.id)}
-        expandedId={openId}
-        renderExpanded={(r) => <PurchaseOrderDetail key={r.id} id={r.id} products={products} onClose={() => setOpenId(null)} onChanged={onChanged} />}
+        onRowClick={(r) => setOpenId(r.id)}
         empty="No purchase orders. Low stock creates a draft here automatically."
         columns={[
           { key: 'number', label: 'Order', render: (r) => <span className="font-mono whitespace-nowrap">{r.number}</span> },
@@ -840,6 +846,11 @@ function PurchaseOrders({ orders, products, isOwner, onChanged }) {
           },
         ]}
       />
+      {openId && (
+        <Drawer title={`Purchase order ${orders.find((o) => o.id === openId)?.number || ''}`} onClose={() => setOpenId(null)}>
+          <PurchaseOrderDetail key={openId} id={openId} drawer products={products} onClose={() => setOpenId(null)} onChanged={onChanged} />
+        </Drawer>
+      )}
     </Panel>
   );
 }
