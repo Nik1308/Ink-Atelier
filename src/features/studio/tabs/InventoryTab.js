@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, day, refreshCounts, rupees } from '../api';
-import { Badge, Button, Check, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
+import { Badge, Button, Check, DataTable, Drawer, ErrorBox, Input, Label, MoreMenu, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
 import { DatePicker } from '../components/DatePicker';
@@ -160,8 +160,10 @@ export default function InventoryTab({ role }) {
  * Stop stocking an item (or bring it back). Discontinued: off the stock list, never low or reordered, off draft
  * orders; its stock, lots and history stay, and what's left can still be sold unless it's hidden from billing too.
  */
-function Discontinue({ product, onDone, onError }) {
-  const [open, setOpen] = useState(false);
+function Discontinue({ product, onDone, onError, open: openProp, onCancel }) {
+  const [openOwn, setOpenOwn] = useState(false);
+  const open = openProp ?? openOwn;
+  const setOpen = (v) => { if (openProp !== undefined) { if (!v) onCancel?.(); } else setOpenOwn(v); };
   const [reason, setReason] = useState('');
   const [stopSelling, setStopSelling] = useState(Number(product.onHand) <= 0);
   const [startSelling, setStartSelling] = useState(true);
@@ -219,49 +221,62 @@ function Discontinue({ product, onDone, onError }) {
   );
 }
 
-/** How a stock item is sold to clients: price, GST and HSN, on sale or hidden; the owner can change it or put it on sale. */
-function ForSale({ product, isOwner, onSaved, onError }) {
-  const sale = product.soldAs;
-  const [price, setPrice] = useState(sale ? Number(sale.price) : '');
-  const [setup, setSetup] = useState(null); // { price, taxRateId, hsn } when putting it on sale
-  const [rates, setRates] = useState([]);
-  useEffect(() => { if (setup) api.get('/settings/tax-rates').then((r) => setRates(r.filter((x) => x.active))).catch(() => {}); }, [setup]);
-  const category = product.category === 'jewelry' ? 'jewelry' : product.category === 'aftercare' ? 'aftercare' : 'other';
-  const run = async (fn, msg) => { try { await fn(); onSaved(msg); } catch (e) { onError(e); } };
-  if (sale) {
-    const gst = sale.taxRates?.[0]?.taxRate?.name;
-    return (
-      <div className="text-sm space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2 text-white/70">
-          <span>Sold to clients at <strong className="text-white">{rupees(sale.price)}</strong>{gst ? ` · ${gst}` : ''} · HSN {sale.sacHsn}</span>
-          {sale.active ? <Badge tone="ok">On sale</Badge> : <Badge>Hidden from billing</Badge>}
-        </div>
-        {isOwner && (
-          <div className="flex flex-wrap items-end gap-2">
-            <Label label="Client price ₹"><Input type="number" min="0" step="1" className="!w-28" value={price} onChange={(e) => setPrice(e.target.value)} /></Label>
-            <Button size="sm" variant="secondary" disabled={Number(price) === Number(sale.price) || !(Number(price) > 0)} onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { price: Number(price) }), `Client price now ${rupees(price)}.`)}>Save price</Button>
-            <Button size="sm" variant="secondary" onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { active: !sale.active }), sale.active ? 'Hidden from billing.' : 'Back on sale.')}>{sale.active ? 'Hide from billing' : 'Put back on sale'}</Button>
-          </div>
-        )}
-      </div>
-    );
-  }
-  if (!isOwner) return <p className="text-sm text-white/50">Not sold to clients.</p>;
-  if (!setup) return <div className="text-sm text-white/60 flex items-center gap-2">Not sold to clients. <Button size="sm" variant="secondary" onClick={() => setSetup({ price: '', taxRateId: '', hsn: category === 'jewelry' ? '7117' : '' })}>Sell to clients</Button></div>;
+/** One line of an item's settings: what it is now, and Edit to change it (the fields only show while editing). */
+function SettingRow({ label, summary, badge, editLabel = 'Edit', canEdit, editing, onEdit, onDone, children }) {
   return (
-    <div className="flex flex-wrap items-end gap-2 text-sm">
-      <Label label="Client price ₹"><Input type="number" min="1" className="!w-28" value={setup.price} onChange={(e) => setSetup({ ...setup, price: e.target.value })} /></Label>
-      <Label label="GST"><Select className="!w-36" value={setup.taxRateId} onChange={(e) => setSetup({ ...setup, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
-      <Label label="HSN"><Input className="!w-24" value={setup.hsn} onChange={(e) => setSetup({ ...setup, hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
-      <Button size="sm" disabled={!(Number(setup.price) > 0) || !setup.taxRateId || !/^\d{4,8}$/.test(setup.hsn)}
-        onClick={() => run(() => api.post('/catalog', { kind: 'product', category, name: product.name, sacHsn: setup.hsn, price: Number(setup.price), taxRateId: Number(setup.taxRateId), productId: product.id }), 'Now on sale in Billing.')}>Put on sale</Button>
-      <Button size="sm" variant="secondary" onClick={() => setSetup(null)}>Cancel</Button>
+    <div className="py-3 first:pt-0 last:pb-0">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs text-white/50">{label}</div>
+          <div className="text-sm text-white mt-0.5 flex flex-wrap items-center gap-2">{summary}{badge}</div>
+        </div>
+        {canEdit && (editing
+          ? <button type="button" onClick={onDone} className="text-sm text-white/60 hover:text-white shrink-0">Done</button>
+          : <button type="button" onClick={onEdit} className="text-sm font-medium text-white/80 hover:text-white underline underline-offset-4 shrink-0">{editLabel}</button>)}
+      </div>
+      {editing && <div className="mt-3">{children}</div>}
     </div>
   );
 }
 
+/** How a stock item is sold to clients: price, GST and HSN, on sale or hidden; the owner can change it or put it on sale. */
+function ForSale({ product, isOwner, onSaved, onError }) {
+  const sale = product.soldAs;
+  const [editing, setEditing] = useState(false);
+  const [price, setPrice] = useState(sale ? Number(sale.price) : '');
+  const [setup, setSetup] = useState({ price: '', taxRateId: '', hsn: product.category === 'jewelry' ? '7117' : '' });
+  const [rates, setRates] = useState([]);
+  useEffect(() => { if (editing && !sale) api.get('/settings/tax-rates').then((r) => setRates(r.filter((x) => x.active))).catch(() => {}); }, [editing, sale]);
+  const category = product.category === 'jewelry' ? 'jewelry' : product.category === 'aftercare' ? 'aftercare' : 'other';
+  const run = async (fn, msg) => { try { await fn(); setEditing(false); onSaved(msg); } catch (e) { onError(e); } };
+  const gst = sale?.taxRates?.[0]?.taxRate?.name;
+  return (
+    <SettingRow label="Selling to clients" canEdit={isOwner && (product.active || !!sale)} editing={editing} onEdit={() => setEditing(true)} onDone={() => setEditing(false)}
+      editLabel={sale ? 'Edit' : 'Sell it'}
+      summary={sale ? <span>{rupees(sale.price)}<span className="text-white/50">{gst ? ` · ${gst}` : ''} · HSN {sale.sacHsn}</span></span> : <span className="text-white/60">Not sold to clients</span>}
+      badge={sale ? (sale.active ? <Badge tone="ok">On sale</Badge> : <Badge>Hidden from billing</Badge>) : null}>
+      {sale ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <Label label="Client price ₹"><Input type="number" min="0" step="1" className="!w-28" value={price} onChange={(e) => setPrice(e.target.value)} /></Label>
+          <Button size="sm" disabled={Number(price) === Number(sale.price) || !(Number(price) > 0)} onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { price: Number(price) }), `Client price now ${rupees(price)}.`)}>Save price</Button>
+          <Button size="sm" variant="secondary" className="ml-auto" onClick={() => run(() => api.patch(`/catalog/${sale.id}`, { active: !sale.active }), sale.active ? 'Hidden from billing.' : 'Back on sale.')}>{sale.active ? 'Hide from billing' : 'Put back on sale'}</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <Label label="Client price ₹"><Input type="number" min="1" className="!w-28" value={setup.price} onChange={(e) => setSetup({ ...setup, price: e.target.value })} /></Label>
+          <Label label="GST"><Select className="!w-36" value={setup.taxRateId} onChange={(e) => setSetup({ ...setup, taxRateId: e.target.value })}><option value="">Choose…</option>{rates.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</Select></Label>
+          <Label label="HSN"><Input className="!w-24" value={setup.hsn} onChange={(e) => setSetup({ ...setup, hsn: e.target.value.replace(/\D/g, '').slice(0, 8) })} /></Label>
+          <Button size="sm" disabled={!(Number(setup.price) > 0) || !setup.taxRateId || !/^\d{4,8}$/.test(setup.hsn)}
+            onClick={() => run(() => api.post('/catalog', { kind: 'product', category, name: product.name, sacHsn: setup.hsn, price: Number(setup.price), taxRateId: Number(setup.taxRateId), productId: product.id }), 'Now on sale in Billing.')}>Put on sale</Button>
+        </div>
+      )}
+    </SettingRow>
+  );
+}
+
 /** When to reorder an item and how many: drives the automatic draft orders (the owner still approves them). */
-function ReorderSettings({ product, onSaved, onError }) {
+function ReorderSettings({ product, onSaved, onError, canEdit = true }) {
+  const [editing, setEditing] = useState(false);
   const [level, setLevel] = useState(Number(product.reorderPoint) || '');
   const [amount, setAmount] = useState(Number(product.reorderQty) || '');
   const [busy, setBusy] = useState(false);
@@ -269,6 +284,10 @@ function ReorderSettings({ product, onSaved, onError }) {
   const changed = Number(level || 0) !== Number(product.reorderPoint) || Number(amount || 0) !== Number(product.reorderQty);
   const lvl = Number(level || 0);
   const qtyN = Number(amount || 0);
+  const nowLvl = Number(product.reorderPoint), nowQty = Number(product.reorderQty);
+  const summary = !nowLvl
+    ? <span className="text-white/60">Uses the studio's low stock level</span>
+    : <span>At {nowLvl} or fewer{nowQty ? <span className="text-white/50"> · order {nowQty} {unit}{product.supplier ? ` from ${product.supplier.name}` : ''}</span> : <span className="text-white/50"> · flagged low, no order quantity</span>}</span>;
   const explain = !lvl
     ? 'No reorder level: it uses the studio\'s low stock level, and the morning stock review still suggests reorders from how fast it sells.'
     : !product.supplier
@@ -280,18 +299,21 @@ function ReorderSettings({ product, onSaved, onError }) {
     setBusy(true);
     try {
       await api.patch(`/inventory/products/${product.id}`, { reorderPoint: lvl, reorderQty: qtyN });
+      setEditing(false);
       onSaved(lvl && qtyN && product.supplier && Number(product.available) <= lvl ? `Saved. It's already at ${qty(product.available)}, so it's been put on a draft order.` : 'Reorder settings saved.');
     } catch (e) { onError(e); } finally { setBusy(false); }
   };
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-end gap-2">
-        <Label label="Reorder level"><Input type="number" min="0" className="!w-24" value={level} placeholder="–" onChange={(e) => setLevel(e.target.value)} aria-label="Reorder level" /></Label>
-        <Label label={`Reorder quantity (${unit})`}><Input type="number" min="0" className="!w-24" value={amount} placeholder="–" onChange={(e) => setAmount(e.target.value)} aria-label="Reorder quantity" /></Label>
-        <Button size="sm" variant="secondary" busy={busy} disabled={!changed || busy} onClick={save}>Save</Button>
+    <SettingRow label="Reordering" summary={summary} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} onDone={() => setEditing(false)}>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-end gap-2">
+          <Label label="Reorder at (or fewer)"><Input type="number" min="0" className="!w-28" value={level} placeholder="–" onChange={(e) => setLevel(e.target.value)} aria-label="Reorder level" /></Label>
+          <Label label={`Order (${unit})`}><Input type="number" min="0" className="!w-28" value={amount} placeholder="–" onChange={(e) => setAmount(e.target.value)} aria-label="Reorder quantity" /></Label>
+          <Button size="sm" busy={busy} disabled={!changed || busy} onClick={save}>Save</Button>
+        </div>
+        <p className="text-xs text-white/55">{explain}</p>
       </div>
-      <p className="text-xs text-white/60 max-w-xl">{explain}</p>
-    </div>
+    </SettingRow>
   );
 }
 
@@ -302,6 +324,8 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline, dra
   const [adjust, setAdjust] = useState({ quantity: '', reason: 'wastage', note: '', lotId: '' });
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [mode, setMode] = useState(null); // 'count' | 'adjust': which small form is open
+  const [confirmOff, setConfirmOff] = useState(false); // discontinuing (from More)
 
   const load = useCallback(() => {
     api.get(`/inventory/products/${id}`).then(setProduct).catch(setError);
@@ -315,6 +339,7 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline, dra
       const r = await api.post(`/inventory/products/${id}/count`, { countedQty: Number(count.countedQty), ...(count.lotId ? { lotId: Number(count.lotId) } : {}) });
       setNotice(Number(r.difference) === 0 ? 'Count matches the records.' : `Recorded. Difference: ${qty(r.difference)}.`);
       setCount({ countedQty: '', lotId: '' });
+      setMode(null);
       load(); onChanged();
     } catch (err) { setError(err); }
   };
@@ -326,6 +351,7 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline, dra
       });
       setNotice('Adjustment recorded.');
       setAdjust({ quantity: '', reason: 'wastage', note: '', lotId: '' });
+      setMode(null);
       load(); onChanged();
     } catch (err) { setError(err); }
   };
@@ -342,74 +368,116 @@ function ProductDetail({ id, canManage, isOwner, onClose, onChanged, inline, dra
     );
 
   const close = <Button variant="secondary" onClick={onClose}>Close</Button>;
+  const status = Number(product.onHand) < 0 ? <Badge tone="danger">Recount</Badge> : Number(product.available) <= 0 ? <Badge tone="danger">Out</Badge> : product.low ? <Badge tone="warn">Low</Badge> : null;
+  const stockCell = (label, value) => (
+    <div className="flex-1 px-4 py-3 first:pl-4">
+      <div className="text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="text-xs text-white/50">{label}</div>
+    </div>
+  );
   const content = (
-      <div className="space-y-5">
+      <div className="space-y-6">
         <ErrorBox error={error} />
         {notice && <Notice>{notice}</Notice>}
-        {canManage && <Discontinue product={product} onDone={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
+        {canManage && (!product.active || confirmOff) && (
+          <Discontinue product={product} open={product.active ? true : undefined} onCancel={() => setConfirmOff(false)}
+            onDone={(msg) => { setConfirmOff(false); setNotice(msg); load(); onChanged(); }} onError={setError} />
+        )}
+
+        {/* Who it is */}
         <div className="flex items-center gap-4">
           <PhotoPicker
-            imageUrl={product.imageUrl} alt={product.name} size="w-24 h-24" disabled={!canManage}
+            imageUrl={product.imageUrl} alt={product.name} size="w-16 h-16" disabled={!canManage}
             uploadPath={`/inventory/products/${product.id}/photo`}
             onUploaded={(url) => { setProduct({ ...product, imageUrl: url }); onChanged(); }}
           />
-          <div className="text-sm text-white/60 space-y-2">
-            <div>{product.sku}{product.supplier ? ` · ${product.supplier.name}` : ''}</div>
-            {canManage && product.active && <ReorderSettings product={product} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
-            {(product.active || product.soldAs) && <ForSale product={product} isOwner={isOwner} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
+          <div className="min-w-0 flex-1">
+            <div className="text-sm text-white/60 font-mono truncate">{product.sku}</div>
+            <div className="text-sm text-white/60 truncate">{[CATEGORY[product.category], product.supplier?.name].filter(Boolean).join(' · ')}</div>
+            {status && <div className="mt-1">{status}</div>}
           </div>
+          {canManage && product.active && <MoreMenu label="More" items={[{ label: 'Discontinue item', danger: true, onClick: () => setConfirmOff(true) }]} />}
         </div>
-        <div className="grid grid-cols-3 gap-3">
-          <Stat label="On hand" value={qty(product.onHand)} />
-          <Stat label="Held for clients" value={qty(product.reserved)} />
-          <Stat label="Available" value={qty(product.available)} />
+
+        {/* Stock now */}
+        <div className="ia-tile flex divide-x divide-white/10 !p-0">
+          {stockCell('On hand', qty(product.onHand))}
+          {stockCell('Held for clients', qty(product.reserved))}
+          {stockCell('Available', qty(product.available))}
         </div>
-        {product.trackLots && (
-          <DataTable
-            rows={product.lots}
-            columns={[
-              { key: 'lotNo', label: 'Lot' },
-              { key: 'expiry', label: 'Expires', render: (r) => day(r.expiry) },
-              { key: 'balance', label: 'Left', right: true, render: (r) => qty(r.balance) },
-            ]}
-          />
-        )}
-        <div className="grid md:grid-cols-2 gap-4">
-          <form onSubmit={submitCount} className="space-y-2 bg-black/20 rounded-lg p-3">
-            <h3 className="font-semibold">Shelf count</h3>
-            {lotSelect(count.lotId, (v) => setCount({ ...count, lotId: v }))}
-            <Label label="Counted on the shelf"><Input type="number" min="0" step="1" value={count.countedQty} onChange={(e) => setCount({ ...count, countedQty: e.target.value })} required /></Label>
-            <Button type="submit">Save count</Button>
-          </form>
-          {canManage && (
-            <form onSubmit={submitAdjust} className="space-y-2 bg-black/20 rounded-lg p-3">
-              <h3 className="font-semibold">Adjust stock</h3>
+
+        {/* Settings */}
+        <div className="ia-tile !p-4 divide-y divide-white/10">
+          {product.active && <ReorderSettings product={product} canEdit={canManage} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
+          {(product.active || product.soldAs) && <ForSale product={product} isOwner={isOwner} onSaved={(msg) => { setNotice(msg); load(); onChanged(); }} onError={setError} />}
+        </div>
+
+        {/* Count or correct */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button variant={mode === 'count' ? 'primary' : 'secondary'} onClick={() => setMode(mode === 'count' ? null : 'count')}>Count shelf</Button>
+            {canManage && <Button variant={mode === 'adjust' ? 'primary' : 'secondary'} onClick={() => setMode(mode === 'adjust' ? null : 'adjust')}>Adjust stock</Button>}
+          </div>
+          {mode === 'count' && (
+            <form onSubmit={submitCount} className="ia-tile !p-4 space-y-3">
+              {lotSelect(count.lotId, (v) => setCount({ ...count, lotId: v }))}
+              <div className="flex flex-wrap items-end gap-2">
+                <Label label="Counted on the shelf"><Input type="number" min="0" step="1" className="!w-36" value={count.countedQty} onChange={(e) => setCount({ ...count, countedQty: e.target.value })} required autoFocus /></Label>
+                <Button type="submit">Save count</Button>
+              </div>
+              <p className="text-xs text-white/50">Records the difference against {qty(product.onHand)} on hand.</p>
+            </form>
+          )}
+          {mode === 'adjust' && canManage && (
+            <form onSubmit={submitAdjust} className="ia-tile !p-4 space-y-3">
               {lotSelect(adjust.lotId, (v) => setAdjust({ ...adjust, lotId: v }))}
-              <div className="grid grid-cols-2 gap-2">
-                <Label label="Change (−1 removes one)"><Input type="number" step="1" value={adjust.quantity} onChange={(e) => setAdjust({ ...adjust, quantity: e.target.value })} required /></Label>
+              <div className="flex flex-wrap items-end gap-2">
+                <Label label="Change"><Input type="number" step="1" className="!w-28" value={adjust.quantity} onChange={(e) => setAdjust({ ...adjust, quantity: e.target.value })} required placeholder="e.g. −1" autoFocus /></Label>
                 <Label label="Reason">
-                  <Select value={adjust.reason} onChange={(e) => setAdjust({ ...adjust, reason: e.target.value })}>
+                  <Select className="!w-36" value={adjust.reason} onChange={(e) => setAdjust({ ...adjust, reason: e.target.value })}>
                     <option value="wastage">Wastage</option><option value="adjustment">Adjustment</option><option value="return">Return</option>
                   </Select>
                 </Label>
               </div>
-              <Label label="Note"><Input value={adjust.note} onChange={(e) => setAdjust({ ...adjust, note: e.target.value })} required minLength={3} placeholder="What happened?" /></Label>
+              <Label label="What happened?"><Input value={adjust.note} onChange={(e) => setAdjust({ ...adjust, note: e.target.value })} required minLength={3} placeholder="e.g. Dropped one, bottle cracked" /></Label>
               <Button type="submit">Record adjustment</Button>
             </form>
           )}
         </div>
+
+        {product.trackLots && product.lots.length > 0 && (
+          <div>
+            <h3 className="font-semibold mb-2">Lots</h3>
+            <ul className="ia-tile !p-0 divide-y divide-white/10 text-sm">
+              {product.lots.map((l) => (
+                <li key={l.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="font-mono">{l.lotNo}</span>
+                  <span className="text-white/50">{l.expiry ? `expires ${day(l.expiry)}` : 'no expiry'}</span>
+                  <span className="ml-auto tabular-nums">{qty(l.balance)} left</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div>
           <h3 className="font-semibold mb-2">History</h3>
-          <DataTable
-            rows={movements.slice(0, 30)}
-            columns={[
-              { key: 'createdAt', label: 'When', render: (r) => new Date(r.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) },
-              { key: 'reason', label: 'What', render: (r) => REASON[r.reason] || r.reason },
-              { key: 'lot', label: 'Lot', render: (r) => r.lot?.lotNo || '' },
-              { key: 'quantity', label: 'Change', right: true, render: (r) => <span className={Number(r.quantity) < 0 ? 'text-rose-200' : 'text-emerald-200'}>{Number(r.quantity) > 0 ? '+' : ''}{qty(r.quantity)}</span> },
-              { key: 'note', label: 'Note', render: (r) => <span className="text-white/60">{r.note || (r.refType === 'invoice' ? `Invoice #${r.refId}` : '')}</span> },
-            ]}
-          />
+          {movements.length === 0 ? <p className="text-sm text-white/50">Nothing recorded yet.</p> : (
+            <ul className="divide-y divide-white/10 text-sm">
+              {movements.slice(0, 30).map((r) => (
+                <li key={r.id} className="flex items-center gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div>{REASON[r.reason] || r.reason}{r.lot?.lotNo ? <span className="text-white/50"> · lot {r.lot.lotNo}</span> : ''}</div>
+                    <div className="text-xs text-white/50 truncate">
+                      {new Date(r.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                      {(r.note || r.refType === 'invoice') ? ` · ${r.note || `Invoice #${r.refId}`}` : ''}
+                    </div>
+                  </div>
+                  <span className={`tabular-nums font-semibold ${Number(r.quantity) < 0 ? 'text-rose-200' : 'text-emerald-200'}`}>{Number(r.quantity) > 0 ? '+' : ''}{qty(r.quantity)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
   );
