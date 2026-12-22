@@ -254,3 +254,6 @@
 [data-admin-theme] .ia-tile:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 var(--ia-highlight), 0 12px 28px rgba(0, 0, 0, 0.22); }
 @media (prefers-reduced-motion: reduce) { [data-admin-theme] .ia-tile:hover { transform: none; } }
 [data-admin-theme='light'] .placeholder-white\/45::placeholder { color: #8a8a93; }
+/* A menu inside the sidebar can't frost the sidebar itself (glass inside glass), so it is nearly solid there. */
+[data-admin-theme='dark'] .ia-dock .ia-popover { background: rgba(34, 27, 23, 0.97); }
+[data-admin-theme='light'] .ia-dock .ia-popover { background: rgba(255, 252, 249, 0.98); }
