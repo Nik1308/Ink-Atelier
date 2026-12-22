@@ -29,7 +29,7 @@ export function useAdminTheme() {
   return { pref, effective, setPref: setThemePref };
 }
 
-/** Colours for charts (drawn with inline colours, so they can't use the theme stylesheet). */
+/** Colours for charts (drawn with inline colours, so they can't use the theme stylesheet): monochrome, like the graphite glass. */
 export const chartColors = (effective) => (effective === 'light'
-  ? { bar: '#2a78d6', ink: 'rgba(24,24,27,0.65)', grid: 'rgba(0,0,0,0.08)', cursor: 'rgba(0,0,0,0.05)', track: 'rgba(0,0,0,0.06)' }
-  : { bar: '#3987e5', ink: 'rgba(255,255,255,0.6)', grid: 'rgba(255,255,255,0.08)', cursor: 'rgba(255,255,255,0.06)', track: 'rgba(255,255,255,0.05)' });
+  ? { bar: '#2c2c30', ink: 'rgba(24,24,27,0.65)', grid: 'rgba(0,0,0,0.08)', cursor: 'rgba(0,0,0,0.05)', track: 'rgba(0,0,0,0.06)' }
+  : { bar: 'rgba(255,255,255,0.82)', ink: 'rgba(255,255,255,0.6)', grid: 'rgba(255,255,255,0.08)', cursor: 'rgba(255,255,255,0.06)', track: 'rgba(255,255,255,0.05)' });
