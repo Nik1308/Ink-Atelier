@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, day, openSignedLink, refreshCounts, rupees, todayIndia, uploadFile } from '../api';
 import { Badge, Button, Check, DataTable, Drawer, ErrorBox, Input, Label, MoreMenu, Notice, Panel, SectionTabs, Select, Stat, Textarea } from '../components/ui';
 import PhoneInput, { formatPhone, waDigits } from '../components/PhoneInput';
+import { DatePicker, DateRangePicker, RANGE } from '../components/DatePicker';
 
 const STATUS = {
   held: ['Held', 'neutral'], booked: ['Booked', 'warn'], confirmed: ['Confirmed', 'ok'], checked_in: ['In studio', 'info'],
@@ -66,9 +67,9 @@ export default function AppointmentsTab({ role }) {
         title={`Appointments · ${day(date)}`}
         actions={
           <>
-            <Button variant="secondary" onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">‹</Button>
-            <Input type="date" className="!w-auto" value={date} onChange={(e) => setDate(e.target.value)} />
-            <Button variant="secondary" onClick={() => setDate(shiftDate(date, 1))} aria-label="Next day">›</Button>
+            <Button variant="secondary" className="!min-w-0 w-9 !px-0 text-base" onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">‹</Button>
+            <DatePicker className="!w-44" value={date} onChange={(v) => setDate(v)} aria-label="Day" />
+            <Button variant="secondary" className="!min-w-0 w-9 !px-0 text-base" onClick={() => setDate(shiftDate(date, 1))} aria-label="Next day">›</Button>
             <Button variant="secondary" onClick={() => setDate(todayIndia())}>Today</Button>
             {canBook && <Button onClick={() => setSection('new')}>New appointment</Button>}
           </>
@@ -197,9 +198,9 @@ function SlotPicker({ serviceId, employeeId, duration, onPick, selected }) {
       <div className="flex flex-wrap gap-3 items-end">
         <Label label="Date">
           <div className="flex items-center gap-1">
-            <Button variant="secondary" disabled={date <= today} onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">‹</Button>
-            <Input type="date" className="!w-44" min={today} value={date} onChange={(e) => setDate(e.target.value)} />
-            <Button variant="secondary" onClick={() => setDate(shiftDate(date, 1))} aria-label="Next day">›</Button>
+            <Button variant="secondary" className="!min-w-0 w-9 !px-0 text-base" disabled={date <= today} onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">‹</Button>
+            <DatePicker className="!w-44" min={today} value={date} onChange={(v) => setDate(v)} />
+            <Button variant="secondary" className="!min-w-0 w-9 !px-0 text-base" onClick={() => setDate(shiftDate(date, 1))} aria-label="Next day">›</Button>
           </div>
         </Label>
         {free && free.length > 0 && (
@@ -511,7 +512,7 @@ function Closures({ closures, onChanged, onError }) {
         ))}
       </ul>
       <div className="flex flex-wrap gap-2 items-end">
-        <Label label="Date"><Input type="date" min={todayIndia()} value={date} onChange={(e) => setDate(e.target.value)} /></Label>
+        <Label label="Date"><DatePicker min={todayIndia()} value={date} onChange={(v) => setDate(v)} /></Label>
         <Label label="Reason"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Diwali" /></Label>
         <Button variant="secondary" disabled={!date} onClick={() => api.post('/booking/closures', { date, ...(note ? { note } : {}) }).then(() => { setDate(''); setNote(''); onChanged(); }).catch(onError)}>Close that day</Button>
       </div>
@@ -643,7 +644,7 @@ function AdvanceFields({ value: a, onChange, always = false }) {
       {(always || a.on) && (
         <div className="grid grid-cols-2 gap-2">
           <Label label="Advance ₹"><Input type="number" min="1" value={a.amount} onChange={(e) => set({ amount: e.target.value })} /></Label>
-          <Label label="Paid on"><Input type="date" max={todayIndia()} value={a.receivedOn} onChange={(e) => set({ receivedOn: e.target.value })} /></Label>
+          <Label label="Paid on"><DatePicker max={todayIndia()} value={a.receivedOn} onChange={(v) => set({ receivedOn: v })} /></Label>
           <Label label="How"><Select value={a.method} onChange={(e) => set({ method: e.target.value })}><option value="upi">UPI</option><option value="card">Card</option><option value="cash">Cash</option></Select></Label>
           <Label label="Reference (optional)"><Input value={a.reference} maxLength={60} onChange={(e) => set({ reference: e.target.value })} placeholder="UPI ref" /></Label>
         </div>
@@ -720,22 +721,15 @@ function DetailsButton({ booking: b, onDone, startOpen = false, onClose }) {
 const SOURCE = { call: 'Phone call', whatsapp: 'WhatsApp', instagram: 'Instagram', walk_in: 'Walk-in', website: 'Website', other: 'Other' };
 const INQUIRY_STATUS = { open: ['Open', 'warn'], converted: ['Booked', 'ok'], lost: ['Lost', 'neutral'] };
 const MESSAGE = { sent: 'Sent', sending: 'Sending', delivered: 'Delivered', read: 'Seen', failed: 'Not delivered', skipped: 'Not sent' };
-const PERIODS = [['month', 'This month'], ['30', 'Last 30 days'], ['year', 'This year'], ['all', 'All time']];
+const INQUIRY_PERIODS = [RANGE.today, RANGE.last7, RANGE.last30, RANGE.month, RANGE.lastMonth, RANGE.quarter, RANGE.fy, RANGE.all];
 const istDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-const periodRange = (p) => {
-  const t = todayIndia();
-  if (p === 'month') return [`${t.slice(0, 8)}01`, t];
-  if (p === '30') return [shiftDate(t, -29), t];
-  if (p === 'year') return [`${t.slice(0, 4)}-01-01`, t];
-  return [null, null];
-};
 /** Who asked: the client, else the name, Instagram ID or number noted. */
 const inquiryWho = (r) => r.customer?.name || r.contactName || (r.instagram ? `@${r.instagram}` : '') || formatPhone(r.contactPhone) || 'Unknown';
 const pct = (n) => `${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`;
 
 /** People who called, messaged or walked in to ask: noted here, thanked on WhatsApp, Booked when they book. */
 function Inquiries({ onBook }) {
-  const [period, setPeriod] = useState('month');
+  const [period, setPeriod] = useState(() => { const [from, to] = RANGE.month.range(todayIndia()); return { from, to, preset: 'month' }; });
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
   const [rows, setRows] = useState([]);
@@ -744,7 +738,7 @@ function Inquiries({ onBook }) {
   const [editing, setEditing] = useState(null); // { inquiry, lost }
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
-  const [from, to] = periodRange(period);
+  const { from, to } = period;
 
   const load = useCallback(() => {
     const range = [from && `from=${from}`, to && `to=${to}`].filter(Boolean);
@@ -812,9 +806,7 @@ function Inquiries({ onBook }) {
         title="Inquiries"
         actions={
           <>
-            <Select className="!w-auto" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">
-              {PERIODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </Select>
+            <DateRangePicker label="Period" presets={INQUIRY_PERIODS} max={todayIndia()} value={period} onChange={setPeriod} />
             {!adding && <Button onClick={() => { setAdding(true); setNotice(null); }}>New inquiry</Button>}
           </>
         }
@@ -942,7 +934,7 @@ function NewInquiry({ onClose, onSaved }) {
               {Object.entries(SOURCE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </Select>
           </Label>
-          <Label label="Preferred date (optional)"><Input type="date" value={preferredDate} onChange={(e) => setPreferredDate(e.target.value)} /></Label>
+          <Label label="Preferred date (optional)"><DatePicker value={preferredDate} onChange={(v) => setPreferredDate(v)} clearable /></Label>
         </div>
         <Label label="Service (optional)"><ServicePicker services={services} value={service} onChange={setService} /></Label>
         <Label label="What they asked about" hint="Goes in the WhatsApp message, e.g. a half-sleeve tattoo">
@@ -1003,7 +995,7 @@ function InquiryEdit({ inquiry, lost, onClose, onSaved }) {
                 {Object.entries(SOURCE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </Select>
             </Label>
-            <Label label="Preferred date"><Input type="date" value={preferredDate} onChange={(e) => setPreferredDate(e.target.value)} /></Label>
+            <Label label="Preferred date"><DatePicker value={preferredDate} onChange={(v) => setPreferredDate(v)} clearable /></Label>
             <Label label="Notes"><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Label>
             {inquiry.status === 'lost' && <Label label="Why they didn't book"><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></Label>}
           </>

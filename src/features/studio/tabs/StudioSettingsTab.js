@@ -4,6 +4,7 @@ import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
+import { MonthPicker } from '../components/DatePicker';
 
 /** Owner-only setup: studio details on invoices, tax rates, catalog, stock items, supplies per service, tablets. */
 /** Settings, one page at a time: pick a page on the left (a drop-down on phones). */
@@ -1240,7 +1241,7 @@ function ExpenseAutomation() {
         <Toggle label="addAsExpenses" checked={!!s.addAsExpenses} onChange={(v) => set('addAsExpenses', v)} />
       </Row>
       <Row label="Starting with" hint="The first month whose costs are added">
-        <Input className="!w-40" type="month" value={s.fromMonth} onChange={(e) => set('fromMonth', e.target.value)} />
+        <MonthPicker className="!w-44" value={s.fromMonth} onChange={(v) => set('fromMonth', v)} />
       </Row>
       <Row label="Vercel" hint="Billed in dollars: enter roughly what reaches your card">{amount('vercelMonthly', 'a month')}</Row>
       <Row label="Railway" hint="Billed in dollars, varies with use">{amount('railwayMonthly', 'a month')}</Row>

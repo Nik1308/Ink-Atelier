@@ -5,6 +5,7 @@ import PhoneInput from '../components/PhoneInput';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { Card, HOURS, Row, Toggle } from './StudioSettingsTab';
+import { DatePicker } from '../components/DatePicker';
 
 const SERVICES = [['tattoo', 'Tattoo'], ['piercing', 'Piercing'], ['pmu', 'PMU']];
 const DEFAULT_TIERS = [['ink', 'Ink'], ['gold', 'Gold'], ['black', 'Black']];
@@ -269,7 +270,7 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
             </Row>
           ) : (
             <Row label="Offer ends on" hint="Billing stops offering it after this day">
-              <Input type="date" className="!w-48" min={form.sendOn || todayIndia()} disabled={sent} value={form.offerEndsOn || ''} onChange={(e) => set({ offerEndsOn: e.target.value })} />
+              <DatePicker className="!w-48" min={form.sendOn || todayIndia()} disabled={sent} value={form.offerEndsOn || ''} onChange={(v) => set({ offerEndsOn: v })} clearable />
             </Row>
           ))}
         </Card>
@@ -301,7 +302,7 @@ function Editor({ id, kind, tiers, onClose, onSaved }) {
             </Row>
           ) : (
             <Row label="Day">
-              <Input type="date" className="!w-48" min={todayIndia()} value={form.sendOn || ''} disabled={sent} onChange={(e) => set({ sendOn: e.target.value })} />
+              <DatePicker className="!w-48" min={todayIndia()} value={form.sendOn || ''} disabled={sent} onChange={(v) => set({ sendOn: v })} />
             </Row>
           )}
           <Row label="Time" hint="Quiet hours from WhatsApp settings still apply">

@@ -3,6 +3,7 @@ import { api, day, refreshCounts, rupees } from '../api';
 import { Badge, Button, DataTable, ErrorBox, Input, Label, Notice, Panel, Pills, SectionTabs, Select, Stat } from '../components/ui';
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
+import { DatePicker } from '../components/DatePicker';
 
 const CATEGORY = { jewelry: 'Jewelry', needle: 'Needles', ink: 'Ink', pmu_pigment: 'PMU pigment', consumable: 'Consumables', aftercare: 'Aftercare' };
 const REASON = { receipt: 'Delivery', sale: 'Sold', service_use: 'Used in service', adjustment: 'Adjustment', wastage: 'Wastage', return: 'Return', count: 'Count correction', cancellation: 'Invoice cancelled' };
@@ -475,7 +476,7 @@ function ReceiveDelivery({ products, orders, onDone, canManage, isOwner }) {
               </Label>
               <Label className="col-span-4 md:col-span-2" label="Quantity"><Input type="number" min="1" step="1" value={l.quantity} onChange={(e) => set({ quantity: e.target.value })} required /></Label>
               <Label className="col-span-8 md:col-span-2" label={p?.trackLots ? 'Lot no.' : 'Lot no. (n/a)'}><Input value={l.lotNo} onChange={(e) => set({ lotNo: e.target.value })} required={!!p?.trackLots} disabled={p && !p.trackLots} /></Label>
-              <Label className="col-span-6 md:col-span-2" label="Expiry"><Input type="date" value={l.expiry} onChange={(e) => set({ expiry: e.target.value })} disabled={p && !p.trackLots} /></Label>
+              <Label className="col-span-6 md:col-span-2" label="Expiry"><DatePicker value={l.expiry} onChange={(v) => set({ expiry: v })} disabled={p && !p.trackLots} clearable /></Label>
               <Label className="col-span-6 md:col-span-2" label="Unit cost ₹"><Input type="number" min="0" step="0.01" value={l.unitCost} onChange={(e) => set({ unitCost: e.target.value })} /></Label>
             </div>
             {adding?.line === i && (

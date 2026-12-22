@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { api, day, openSignedLink, rupees } from '../api';
+import { api, day, openSignedLink, rupees, todayIndia } from '../api';
 import { Badge, Button, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, Select, Skeleton, Stat } from '../components/ui';
 import PhoneInput, { formatPhone } from '../components/PhoneInput';
 import OldConsentView from '../components/OldConsentView';
+import { DatePicker } from '../components/DatePicker';
 
 const iso = (d) => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : null);
 const when = (d) => (d ? day(iso(d)) : '–');
@@ -98,7 +99,7 @@ function NewClient({ onAdded }) {
       <div className="grid md:grid-cols-4 gap-3">
         <Label label="Name"><Input value={f.name} onChange={set('name')} required minLength={2} /></Label>
         <Label label="Mobile"><PhoneInput value={f.phone} onChange={(v) => setF({ ...f, phone: v })} required /></Label>
-        <Label label="Date of birth (optional)"><Input type="date" value={f.dateOfBirth} onChange={set('dateOfBirth')} /></Label>
+        <Label label="Date of birth (optional)"><DatePicker value={f.dateOfBirth} onChange={(v) => set('dateOfBirth')({ target: { value: v } })} yearPicker clearable max={todayIndia()} /></Label>
         <Label label="Email (optional)"><Input type="email" value={f.email} onChange={set('email')} /></Label>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.whatsappOptIn} onChange={(e) => setF({ ...f, whatsappOptIn: e.target.checked })} /> Client agreed to WhatsApp messages (offers and reminders)</label>
@@ -166,7 +167,7 @@ function ClientProfile({ id, role, onOpen }) {
               <Label label="Name"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required /></Label>
               <Label label="Mobile"><PhoneInput value={edit.phone} onChange={(v) => setEdit({ ...edit, phone: v })} required /></Label>
               <Label label="Email"><Input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></Label>
-              <Label label="Date of birth"><Input type="date" value={edit.dateOfBirth} onChange={(e) => setEdit({ ...edit, dateOfBirth: e.target.value })} /></Label>
+              <Label label="Date of birth"><DatePicker value={edit.dateOfBirth} onChange={(v) => setEdit({ ...edit, dateOfBirth: v })} yearPicker clearable max={todayIndia()} /></Label>
               <Label label="Address" className="md:col-span-2"><Input value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></Label>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.whatsappOptIn} onChange={(e) => setEdit({ ...edit, whatsappOptIn: e.target.checked })} /> Agreed to WhatsApp messages (offers and reminders)</label>
