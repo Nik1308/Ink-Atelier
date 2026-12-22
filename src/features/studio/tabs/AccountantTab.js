@@ -3,7 +3,7 @@ import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { getAuthToken } from '../../../shared/utils/auth';
 import { api, day, todayIndia } from '../api';
 import { Button, ErrorBox, Notice, Panel } from '../components/ui';
-import { MonthPicker } from '../components/DatePicker';
+import { DateRangePicker, RANGE } from '../components/DatePicker';
 
 const REPORTS = [
   ['sales-register', 'Sales register', 'Every bill: number, date, client, taxable value, GST'],
@@ -14,21 +14,24 @@ const REPORTS = [
   ['expense-register', 'Expense register', 'Every expense, with GST on bills where entered'],
 ];
 
-/** Monthly files for the accountant: sales, GST returns, credit notes, payments and expenses (owner only). */
+const PERIODS = [RANGE.month, RANGE.lastMonth, RANGE.quarter, RANGE.lastQuarter, RANGE.fy, RANGE.lastFy];
+
+/** Files for the accountant for any period (a month, a quarter, the financial year): sales, GST, credit notes, payments, expenses. */
 export default function AccountantExports() {
-  const [month, setMonth] = useState(todayIndia().slice(0, 7));
+  const [period, setPeriod] = useState(() => { const [from, to] = RANGE.month.range(todayIndia()); return { from, to, preset: 'month' }; });
   const [error, setError] = useState(null);
-  const [old, setOld] = useState(null); // the month's bills from the old system (in Zoho Books)
-  useEffect(() => { setOld(null); api.get(`/reports/accountant/old-system?month=${month}`).then(setOld).catch(() => {}); }, [month]);
+  const [old, setOld] = useState(null); // the period's bills from the old system (in Zoho Books)
+  const q = `from=${period.from}&to=${period.to}`;
+  useEffect(() => { setOld(null); api.get(`/reports/accountant/old-system?${q}`).then(setOld).catch(() => {}); }, [q]);
   const download = async (kind) => {
     setError(null);
     try {
-      const res = await fetch(`${API_BASE_URL}/reports/accountant/${kind}?month=${month}`, { headers: { Authorization: `Bearer ${getAuthToken()}` } });
+      const res = await fetch(`${API_BASE_URL}/reports/accountant/${kind}?${q}`, { headers: { Authorization: `Bearer ${getAuthToken()}` } });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Could not download the report');
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${kind}-${month}.csv`;
+      a.download = `${kind}-${period.from === period.to ? period.from : `${period.from}_to_${period.to}`}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -36,12 +39,12 @@ export default function AccountantExports() {
     }
   };
   return (
-    <Panel title="Files for the accountant" actions={<MonthPicker className="!w-48" value={month} onChange={(v) => setMonth(v)} aria-label="Month" />}>
+    <Panel title="Files for the accountant" actions={<DateRangePicker label="Period" presets={PERIODS} max={todayIndia()} maxDays={731} value={period} onChange={setPeriod} />}>
       <div className="space-y-3">
         <ErrorBox error={error} />
         {old?.invoices > 0 && (
           <Notice>
-            {old.invoices} bill{old.invoices === 1 ? ' was' : 's were'} made in the old system this month{old.lastOldBill ? ` (up to ${day(old.lastOldBill)})` : ''}.
+            {old.invoices} bill{old.invoices === 1 ? ' was' : 's were'} made in the old system in these dates{old.lastOldBill ? ` (up to ${day(old.lastOldBill)})` : ''}.
             They are in Zoho Books: download those from Zoho. The files below cover bills made in Studio OS. Expenses from both are in the expense register.
           </Notice>
         )}
