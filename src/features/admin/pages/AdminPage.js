@@ -24,6 +24,7 @@ import { SectionTabs } from '../../studio/components/ui';
 import { useAdminTheme } from '../../studio/theme';
 import '../../studio/theme-light.css';
 import '../../studio/admin-type.css';
+import '../../studio/glass.css';
 
 // What each role sees. The server enforces the same rules; this only keeps the menu relevant.
 const ROLE_TAB_KEYS = {
@@ -135,7 +136,7 @@ const AdminPage = () => {
         url="https://inkatelier.in/admin"
         type="website"
       />
-      <div data-admin-theme={theme.effective} className={`min-h-screen pb-10 ${theme.effective === 'dark' ? 'bg-gradient-to-br from-black via-gray-900 to-white' : ''}`}>
+      <div data-admin-theme={theme.effective} className="ia-backdrop min-h-screen pb-10">
         <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} userName={userData?.name}
           open={drawer.open} menuOpen={drawer.menuOpen} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} compact={drawer.slim} onChosen={drawer.chosen} />
         <div className={`transition-[padding] duration-200 ${drawer.isDesktop ? (drawer.slim ? 'pl-16' : 'pl-64') : ''}`}>

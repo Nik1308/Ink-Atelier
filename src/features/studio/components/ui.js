@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 /** Small set of controls for the studio screens, matching the admin's dark glass look. */
 
 export const Panel = ({ title, actions, children, className = '' }) => (
-  <section className={`bg-black/55 backdrop-blur-lg border border-white/15 rounded-2xl p-4 sm:p-6 text-white ${className}`}>
+  <section className={`ia-panel p-4 sm:p-6 text-white ${className}`}>
     {(title || actions) && (
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         {title && <h2>{title}</h2>}
@@ -16,8 +16,8 @@ export const Panel = ({ title, actions, children, className = '' }) => (
 );
 
 const tone = {
-  primary: 'bg-white text-black hover:bg-white/90',
-  secondary: 'bg-white/10 text-white border border-white/20 hover:bg-white/20',
+  primary: 'ia-primary bg-white text-black hover:bg-white/90',
+  secondary: 'ia-control text-white',
   danger: 'bg-rose-600 text-white hover:bg-rose-700',
   success: 'bg-emerald-600 text-white hover:bg-emerald-700',
 };
@@ -25,7 +25,7 @@ const tone = {
 // Tertiary: a quiet text button (Cancel, Hide, Change…), no box until hovered.
 tone.tertiary = 'text-white/70 hover:text-white hover:bg-white/10';
 tone.ghost = tone.tertiary;
-const sizes = { md: 'h-9 min-w-[6.5rem] px-4 text-sm rounded-lg', sm: 'h-7 min-w-[4.5rem] px-3 text-xs rounded-md' };
+const sizes = { md: 'h-9 min-w-[6.5rem] px-4 text-sm rounded-full', sm: 'h-7 min-w-[4.5rem] px-3 text-xs rounded-full' };
 
 /**
  * The one button of the admin. Variants: primary (the main action, one per view), secondary (other actions),
@@ -60,10 +60,10 @@ export function SectionTabs({ items, value, onChange, label = 'Sections', right 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       {items.length > 1 ? (
-        <nav className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-black/40 p-1 w-fit" aria-label={label}>
+        <nav className="ia-segmented flex flex-wrap gap-1 w-fit" aria-label={label}>
           {items.map(([k, l, count]) => (
             <button key={k} type="button" aria-current={value === k ? 'page' : undefined} onClick={() => onChange(k)}
-              className={`px-3.5 py-2 rounded-lg text-sm font-medium ${value === k ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
+              className={`px-4 py-1.5 text-sm font-medium ${value === k ? 'ia-on' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>
               {l}{count > 0 && <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[11px] font-semibold text-black">{count}</span>}
             </button>
           ))}
@@ -117,21 +117,22 @@ export function MoreMenu({ items, label = 'More' }) {
     <div className="relative inline-block" ref={box}>
       <Button size="sm" variant="secondary" aria-haspopup="menu" aria-expanded={Boolean(pos)} onClick={toggle}>{label} ▾</Button>
       {pos && createPortal(
-        <div ref={menu} role="menu" style={{ position: 'fixed', ...pos }} className="z-[60] min-w-44 rounded-lg border border-white/15 bg-neutral-950 py-1 shadow-xl">
+        <div ref={menu} role="menu" style={{ position: 'fixed', ...pos }} className="ia-popover z-[60] min-w-44">
           {shown.map((i) => (
             <button key={i.label} type="button" role="menuitem" onClick={() => { setPos(null); i.onClick(); }}
               className={`block w-full px-3 py-2 text-left text-sm hover:bg-white/10 ${i.danger ? 'text-rose-300' : 'text-white'}`}>{i.label}</button>
           ))}
         </div>,
-        document.body,
+        // Inside the admin's themed area, so the menu takes the theme's glass.
+        box.current?.closest('[data-admin-theme]') || document.body,
       )}
     </div>
   );
 }
 
 // Every input and dropdown: same height, text size, border and focus ring.
-const field = 'w-full h-10 sm:h-9 rounded-lg bg-black/40 border border-white/20 px-3 text-base sm:text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/50';
-const area = 'w-full rounded-lg bg-black/40 border border-white/20 px-3 py-2 text-base sm:text-sm text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-white/50';
+const field = 'ia-field w-full h-10 sm:h-9 px-3 text-base sm:text-sm text-white placeholder-white/40';
+const area = 'ia-field w-full px-3 py-2 text-base sm:text-sm text-white placeholder-white/40';
 
 export const Label = ({ label, hint, children, className = '' }) => (
   <label className={`block text-sm ${className}`}>
@@ -250,7 +251,7 @@ const PlainTable = ({ columns, rows, empty = 'Nothing here yet.', onRowClick, ex
 );
 
 export const Stat = ({ label, value, tone: t }) => (
-  <div className="rounded-xl bg-black/30 border border-white/10 p-3 text-white">
+  <div className="ia-tile p-3.5 text-white">
     <div className="text-xs text-white/60">{label}</div>
     <div className={`text-xl font-semibold tabular-nums ${t === 'warn' ? 'text-amber-200' : t === 'danger' ? 'text-rose-200' : ''}`}>{value}</div>
   </div>
@@ -316,10 +317,10 @@ export function Drawer({ title, onClose, children, width = 'max-w-3xl' }) {
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'}>
       <div className={`absolute inset-0 ia-drawer-backdrop ${closing ? 'is-closing' : ''}`} style={{ background: 'rgba(0,0,0,0.45)' }} onClick={close} />
-      <aside className={`relative h-full w-full ${width} bg-black border-l border-white/15 text-white shadow-2xl flex flex-col ia-drawer ${closing ? 'is-closing' : ''}`}>
+      <aside className={`ia-sheet relative h-full w-full ${width} text-white flex flex-col ia-drawer ${closing ? 'is-closing' : ''}`}>
         <header className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-white/10">
           <h2 className="text-lg font-semibold truncate">{title}</h2>
-          <button type="button" onClick={close} aria-label="Close" className="w-9 h-9 rounded-lg text-white/70 hover:text-white hover:bg-white/10 text-lg">✕</button>
+          <button type="button" onClick={close} aria-label="Close" className="w-9 h-9 rounded-full text-white/70 hover:text-white hover:bg-white/10 text-lg">✕</button>
         </header>
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">{children}</div>
       </aside>
