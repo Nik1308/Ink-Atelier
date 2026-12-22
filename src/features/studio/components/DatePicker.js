@@ -47,6 +47,12 @@ export const RANGE = {
       const [y, m] = parts(t); const q0 = Math.floor((m - 1) / 3) * 3 + 1; return [iso(y, q0, 1), t];
     },
   },
+  lastQuarter: {
+    key: 'lastQuarter', label: 'Last quarter', range: (t) => {
+      const [y, m] = parts(t); const q0 = Math.floor((m - 1) / 3) * 3 + 1; const start = addMonths({ y, m: q0 }, -3);
+      return [iso(start.y, start.m, 1), addDays(iso(y, q0, 1), -1)];
+    },
+  },
   year: { key: 'year', label: 'This year', range: (t) => [`${t.slice(0, 4)}-01-01`, t] },
   fy: { key: 'fy', label: 'This financial year', range: (t) => [fyStartOf(t), t] },
   lastFy: { key: 'lastFy', label: 'Last financial year', range: (t) => { const y = Number(fyStartOf(t).slice(0, 4)); return [`${y - 1}-04-01`, `${y}-03-31`]; } },

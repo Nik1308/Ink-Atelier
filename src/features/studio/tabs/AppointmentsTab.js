@@ -67,10 +67,8 @@ export default function AppointmentsTab({ role }) {
         title={`Appointments · ${day(date)}`}
         actions={
           <>
-            <Button variant="secondary" className="!min-w-0 w-9 !px-0 text-base" onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">‹</Button>
-            <DatePicker className="!w-44" value={date} onChange={(v) => setDate(v)} aria-label="Day" />
-            <Button variant="secondary" className="!min-w-0 w-9 !px-0 text-base" onClick={() => setDate(shiftDate(date, 1))} aria-label="Next day">›</Button>
-            <Button variant="secondary" onClick={() => setDate(todayIndia())}>Today</Button>
+            <DatePicker className="!w-44" value={date} onChange={(v) => setDate(v)} aria-label="Day"
+              quick={[{ label: 'Yesterday', value: shiftDate(todayIndia(), -1) }, { label: 'Today', value: todayIndia() }, { label: 'Tomorrow', value: shiftDate(todayIndia(), 1) }]} />
             {canBook && <Button onClick={() => setSection('new')}>New appointment</Button>}
           </>
         }
@@ -197,11 +195,8 @@ function SlotPicker({ serviceId, employeeId, duration, onPick, selected }) {
       <ErrorBox error={error} />
       <div className="flex flex-wrap gap-3 items-end">
         <Label label="Date">
-          <div className="flex items-center gap-1">
-            <Button variant="secondary" className="!min-w-0 w-9 !px-0 text-base" disabled={date <= today} onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day">‹</Button>
-            <DatePicker className="!w-44" min={today} value={date} onChange={(v) => setDate(v)} />
-            <Button variant="secondary" className="!min-w-0 w-9 !px-0 text-base" onClick={() => setDate(shiftDate(date, 1))} aria-label="Next day">›</Button>
-          </div>
+          <DatePicker className="!w-44" min={today} value={date} onChange={(v) => setDate(v)} aria-label="Date"
+            quick={[{ label: 'Today', value: today }, { label: 'Tomorrow', value: shiftDate(today, 1) }]} />
         </Label>
         {free && free.length > 0 && (
           <Label label="Artist">
