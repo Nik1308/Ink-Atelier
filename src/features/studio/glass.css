@@ -52,22 +52,23 @@
 .ia-backdrop::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
 }
+/* Warm, like the studio itself: cream walls, the blush sofa, wood and brass, softly out of focus. */
 [data-admin-theme='dark'].ia-backdrop::before {
   background:
-    radial-gradient(42rem 32rem at 12% 8%, rgba(88, 86, 214, 0.28), transparent 60%),
-    radial-gradient(38rem 30rem at 92% 18%, rgba(48, 176, 199, 0.2), transparent 62%),
-    radial-gradient(46rem 36rem at 70% 96%, rgba(175, 82, 222, 0.2), transparent 62%),
-    radial-gradient(30rem 26rem at 20% 85%, rgba(255, 159, 10, 0.09), transparent 60%),
-    linear-gradient(160deg, #0b0c10 0%, #101218 55%, #0a0b0f 100%);
+    radial-gradient(40rem 30rem at 8% 6%, rgba(214, 140, 92, 0.26), transparent 62%),
+    radial-gradient(36rem 28rem at 96% 12%, rgba(222, 160, 170, 0.18), transparent 62%),
+    radial-gradient(48rem 34rem at 68% 100%, rgba(150, 92, 58, 0.32), transparent 64%),
+    radial-gradient(28rem 24rem at 30% 70%, rgba(201, 162, 92, 0.1), transparent 60%),
+    linear-gradient(165deg, #17120f 0%, #120e0c 50%, #0c0a09 100%);
 }
 [data-admin-theme='light'].ia-backdrop { background: none; }
 [data-admin-theme='light'].ia-backdrop::before {
   background:
-    radial-gradient(42rem 32rem at 10% 6%, rgba(175, 196, 255, 0.55), transparent 60%),
-    radial-gradient(38rem 30rem at 94% 14%, rgba(180, 236, 232, 0.55), transparent 62%),
-    radial-gradient(46rem 36rem at 72% 98%, rgba(236, 206, 255, 0.5), transparent 62%),
-    radial-gradient(30rem 26rem at 16% 88%, rgba(255, 228, 196, 0.5), transparent 60%),
-    linear-gradient(160deg, #f6f7fb 0%, #eef0f6 100%);
+    radial-gradient(42rem 32rem at 6% 4%, rgba(241, 196, 160, 0.55), transparent 60%),
+    radial-gradient(38rem 30rem at 96% 10%, rgba(240, 196, 204, 0.55), transparent 62%),
+    radial-gradient(50rem 36rem at 70% 104%, rgba(214, 168, 128, 0.42), transparent 64%),
+    radial-gradient(30rem 26rem at 24% 80%, rgba(236, 216, 176, 0.5), transparent 60%),
+    linear-gradient(165deg, #f7f1ea 0%, #f1e9e0 100%);
 }
 
 /* Glass: panels, tiles, popovers, sheets */
@@ -183,3 +184,73 @@
 [data-admin-theme='light'] .text-white\/35 { color: #8a8a93; }
 /* The logo sits on white in both themes. */
 [data-admin-theme='light'] img.bg-white { background-color: #ffffff; }
+
+/* ── Floating sidebar (dock) and top bar ───────────────── */
+[data-admin-theme] .ia-dock {
+  border-radius: 1.75rem;
+  border: 1px solid var(--ia-edge);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--ia-highlight), 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+/* A warm glow rising through the lower half of the glass, as in the reference. */
+[data-admin-theme='dark'] .ia-dock {
+  background: linear-gradient(180deg, rgba(40, 34, 30, 0.55) 0%, rgba(46, 36, 30, 0.5) 45%, rgba(112, 66, 36, 0.48) 78%, rgba(60, 40, 28, 0.6) 100%);
+}
+[data-admin-theme='light'] .ia-dock {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 251, 247, 0.6) 45%, rgba(246, 214, 190, 0.6) 80%, rgba(255, 244, 236, 0.72) 100%);
+  box-shadow: inset 0 1px 0 var(--ia-highlight), 0 20px 50px rgba(90, 60, 40, 0.14);
+}
+[data-admin-theme] .ia-topbar { border: 1px solid var(--ia-edge-soft); box-shadow: inset 0 1px 0 var(--ia-highlight), 0 8px 30px rgba(0, 0, 0, 0.18); }
+[data-admin-theme] .ia-topbar h1 { font-size: 1.05rem; line-height: 1.4rem; }
+[data-admin-theme] .ia-dock-scroll { scrollbar-width: none; }
+[data-admin-theme] .ia-dock-scroll::-webkit-scrollbar { display: none; }
+[data-admin-theme] .ia-dock .ia-nav-on { border: 1px solid var(--ia-edge); }
+
+[data-admin-theme] .ia-edge-btn {
+  background: #ffffff; color: #111; border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); transition: transform 150ms;
+}
+[data-admin-theme] .ia-edge-btn:hover { transform: scale(1.08); }
+
+/* The name beside a rail icon. */
+[data-admin-theme] .ia-tip {
+  padding: 0.35rem 0.7rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 500; white-space: nowrap;
+  background: var(--ia-surface-strong); border: 1px solid var(--ia-edge); color: inherit;
+  -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
+  box-shadow: inset 0 1px 0 var(--ia-highlight), 0 8px 24px rgba(0, 0, 0, 0.3);
+  animation: ia-tip-in 120ms ease-out;
+}
+[data-admin-theme='dark'] .ia-tip { color: #fff; }
+[data-admin-theme='light'] .ia-tip { color: #18181b; }
+@keyframes ia-tip-in { from { opacity: 0; transform: translate(-4px, -50%); } to { opacity: 1; transform: translate(0, -50%); } }
+
+/* Counts beside a page name. */
+[data-admin-theme] .ia-count { background: var(--ia-control-hover); border: 1px solid var(--ia-edge); }
+[data-admin-theme='dark'] .ia-count { color: #fff; }
+[data-admin-theme='light'] .ia-count { color: #18181b; }
+
+/* Signed-in person. */
+[data-admin-theme] .ia-avatar { background: linear-gradient(135deg, #f0b48a, #c8785a); color: #2a1408; }
+[data-admin-theme='dark'] .ia-ring { --tw-ring-color: #2a211c; }
+[data-admin-theme='light'] .ia-ring { --tw-ring-color: #fff; }
+[data-admin-theme] .ia-logo { box-shadow: 0 0 0 2px var(--ia-edge), 0 4px 12px rgba(0, 0, 0, 0.25); }
+
+/* Switch (Night mode). */
+[data-admin-theme] .ia-switch {
+  position: relative; display: block; width: 2.5rem; height: 1.5rem; border-radius: 9999px;
+  background: var(--ia-control); border: 1px solid var(--ia-edge); transition: background-color 180ms;
+}
+[data-admin-theme] .ia-switch::after {
+  content: ''; position: absolute; top: 0.125rem; left: 0.125rem; width: 1.125rem; height: 1.125rem; border-radius: 9999px;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transition: transform 180ms ease-out;
+}
+[data-admin-theme] input:checked + .ia-switch { background: #34c759; border-color: transparent; }
+[data-admin-theme] input:checked + .ia-switch::after { transform: translateX(1rem); }
+[data-admin-theme] input:focus-visible + .ia-switch { box-shadow: 0 0 0 3px var(--ia-focus); }
+
+/* Cards lift a little under the pointer. */
+[data-admin-theme] .ia-tile { transition: transform 200ms ease-out, box-shadow 200ms ease-out; }
+[data-admin-theme] .ia-tile:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 var(--ia-highlight), 0 12px 28px rgba(0, 0, 0, 0.22); }
+@media (prefers-reduced-motion: reduce) { [data-admin-theme] .ia-tile:hover { transform: none; } }
+[data-admin-theme='light'] .placeholder-white\/45::placeholder { color: #8a8a93; }
