@@ -137,7 +137,7 @@ const AdminPage = () => {
         url="https://inkatelier.in/admin"
         type="website"
       />
-      <div data-admin-theme={theme.effective} className="ia-backdrop min-h-screen pb-10">
+      <div data-admin-theme={theme.effective} data-admin-palette={theme.palette} className="ia-backdrop min-h-screen pb-10">
         <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} userName={userData?.name} userRole={userData?.role}
           open={drawer.open} menuOpen={drawer.menuOpen} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} compact={drawer.slim} onChosen={drawer.chosen} />
         <div className={`transition-[padding] duration-300 ${drawer.isDesktop ? (drawer.slim ? 'pl-[92px]' : 'pl-[284px]') : ''}`}>

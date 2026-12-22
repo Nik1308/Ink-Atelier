@@ -283,3 +283,61 @@
 [data-admin-theme] .ia-select-plain { background: transparent; font-weight: 600; font-size: 0.875rem; border-radius: 0.5rem; padding: 0.125rem 0.25rem; cursor: pointer; }
 [data-admin-theme] .ia-select-plain:hover { background: var(--ia-control); }
 [data-admin-theme='dark'] .ia-select-plain option { background: #1c1d22; color: #fff; }
+
+
+/* ── Colour palettes (Settings → Appearance) ────────────────
+ * Six shades per palette, darkest (--p1) to lightest (--p6), as RGB. Graphite is the default above; any other
+ * palette tints the backdrop, the glass, the sidebar, menus, selected tabs and the avatar, in dark and light. */
+[data-admin-palette='lavender'] { --p1: 23 21 28; --p2: 41 37 49; --p3: 69 64 79; --p4: 113 104 121; --p5: 170 162 179; --p6: 226 221 231; }
+[data-admin-palette='mocha'] { --p1: 33 27 26; --p2: 56 42 40; --p3: 96 67 61; --p4: 145 107 96; --p5: 193 160 148; --p6: 232 216 206; }
+[data-admin-palette='forest'] { --p1: 23 37 31; --p2: 52 75 58; --p3: 101 116 90; --p4: 166 160 120; --p5: 214 201 154; --p6: 241 235 221; }
+[data-admin-palette='slate'] { --p1: 17 21 34; --p2: 30 38 59; --p3: 48 61 89; --p4: 83 102 132; --p5: 152 169 196; --p6: 220 227 239; }
+[data-admin-palette='burgundy'] { --p1: 29 16 21; --p2: 66 27 41; --p3: 112 43 64; --p4: 166 76 97; --p5: 210 139 150; --p6: 241 221 224; }
+
+/* Dark */
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) {
+  --ia-surface: rgb(var(--p5) / 0.08);
+  --ia-surface-strong: rgb(var(--p2) / 0.84);
+  --ia-chrome: rgb(var(--p1) / 0.58);
+  --ia-control: rgb(var(--p5) / 0.11);
+  --ia-control-hover: rgb(var(--p5) / 0.2);
+  --ia-field: rgb(var(--p5) / 0.07);
+  --ia-edge: rgb(var(--p6) / 0.15);
+  --ia-edge-soft: rgb(var(--p6) / 0.09);
+  --ia-highlight: rgb(var(--p6) / 0.18);
+  --ia-segment-on: rgb(var(--p5) / 0.28);
+}
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']).ia-backdrop::before {
+  background:
+    radial-gradient(44rem 32rem at 10% 4%, rgb(var(--p4) / 0.32), transparent 62%),
+    radial-gradient(40rem 30rem at 96% 14%, rgb(var(--p3) / 0.42), transparent 62%),
+    radial-gradient(50rem 36rem at 66% 104%, rgb(var(--p4) / 0.22), transparent 64%),
+    linear-gradient(165deg, rgb(var(--p2)) 0%, rgb(var(--p1)) 55%, rgb(var(--p1)) 100%);
+}
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-dock { background: linear-gradient(180deg, rgb(var(--p2) / 0.6) 0%, rgb(var(--p2) / 0.52) 55%, rgb(var(--p3) / 0.55) 100%); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-dock .ia-popover { background: rgb(var(--p2) / 0.97); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-picker { background: rgb(var(--p2) / 0.93); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-avatar { background: linear-gradient(135deg, rgb(var(--p6)), rgb(var(--p4))); color: rgb(var(--p1)); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-ring { --tw-ring-color: rgb(var(--p2)); }
+[data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-black\/30, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-black\/25, [data-admin-theme='dark'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-black\/20 { background-color: rgb(var(--p5) / 0.05); }
+
+/* Light */
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) {
+  --ia-surface: rgb(255 255 255 / 0.6);
+  --ia-edge: rgb(var(--p3) / 0.16);
+  --ia-edge-soft: rgb(var(--p3) / 0.1);
+  --ia-control: rgb(255 255 255 / 0.72);
+  --ia-segment-on: rgb(255 255 255 / 0.98);
+}
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']).ia-backdrop::before {
+  background:
+    radial-gradient(44rem 32rem at 8% 4%, rgb(var(--p5) / 0.55), transparent 62%),
+    radial-gradient(40rem 30rem at 96% 12%, rgb(var(--p6) / 0.9), transparent 62%),
+    radial-gradient(50rem 36rem at 66% 104%, rgb(var(--p5) / 0.4), transparent 64%),
+    linear-gradient(165deg, rgb(var(--p6)) 0%, color-mix(in srgb, rgb(var(--p6)) 55%, white) 100%);
+}
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-dock { background: linear-gradient(180deg, rgb(255 255 255 / 0.7) 0%, rgb(255 255 255 / 0.6) 55%, rgb(var(--p6) / 0.8) 100%); box-shadow: inset 0 1px 0 var(--ia-highlight), 0 20px 50px rgb(var(--p1) / 0.12); }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-avatar { background: linear-gradient(135deg, rgb(var(--p5)), rgb(var(--p3))); color: #fff; }
+/* The main button takes the palette's darkest shade instead of plain black. */
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .bg-white.text-black, [data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .ia-day-on { background-color: rgb(var(--p2)); }
+[data-admin-theme='light'][data-admin-palette]:not([data-admin-palette='graphite']) .hover\:bg-white\/90:hover { background-color: rgb(var(--p3)); }
