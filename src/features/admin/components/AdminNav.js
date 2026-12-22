@@ -23,7 +23,8 @@ export const NAV_GROUPS = [
     { label: 'Supplier bills', key: 'supplier-bills', icon: <FiFileText /> },
     { label: 'Accountant', key: 'accountant', icon: <FiDownload /> },
     { label: 'Staff', key: 'staff', icon: <FiBriefcase /> },
-    { label: 'Settings', key: 'settings', icon: <FiSettings /> },
+    // Opened from the account menu at the bottom of the sidebar, not listed here.
+    { label: 'Settings', key: 'settings', icon: <FiSettings />, inAccountMenu: true },
   ] },
   { title: 'Growth', links: [
     { label: 'Promotions', key: 'promotions', icon: <FiGift /> },
@@ -107,7 +108,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
 
 
   const groups = NAV_GROUPS
-    .map((g) => ({ ...g, links: g.links.filter((l) => !allowedTabs || allowedTabs.includes(l.key)) }))
+    .map((g) => ({ ...g, links: g.links.filter((l) => !l.inAccountMenu && (!allowedTabs || allowedTabs.includes(l.key))) }))
     .filter((g) => g.links.length);
   // Choosing a page folds the menu away (to the icon rail on a computer); the edge button brings it back.
   const choose = (key) => { setTip(null); onTabChange(key); if (onChosen) onChosen(); else if (!isDesktop) setOpen(false); };
@@ -239,7 +240,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
             </button>
             {userMenu && (
               <div className={`ia-popover absolute bottom-full mb-2 ${slim ? 'left-0 w-48' : 'left-0 right-0'}`} role="menu">
-                <button type="button" role="menuitem" onClick={() => { setUserMenu(false); onTabChange('settings'); }} hidden={allowedTabs && !allowedTabs.includes('settings')}
+                <button type="button" role="menuitem" onClick={() => { setUserMenu(false); choose('settings'); }} hidden={allowedTabs && !allowedTabs.includes('settings')}
                   className="w-full flex items-center gap-2 px-3 py-2 text-sm text-white hover:bg-white/10 rounded-lg"><FiSettings /> Settings</button>
                 <button type="button" role="menuitem" onClick={onLogout}
                   className="w-full flex items-center gap-2 px-3 py-2 text-sm text-rose-300 hover:bg-white/10 rounded-lg"><FiLogOut /> Log out</button>
