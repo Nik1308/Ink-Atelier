@@ -137,10 +137,10 @@ const AdminPage = () => {
         type="website"
       />
       <div data-admin-theme={theme.effective} className="ia-backdrop min-h-screen pb-10">
-        <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} userName={userData?.name}
+        <AdminNav onLogout={handleLogout} activeTab={activeTab} onTabChange={setActiveTab} allowedTabs={allowedTabs} userName={userData?.name} userRole={userData?.role}
           open={drawer.open} menuOpen={drawer.menuOpen} setOpen={drawer.setOpen} isDesktop={drawer.isDesktop} compact={drawer.slim} onChosen={drawer.chosen} />
-        <div className={`transition-[padding] duration-200 ${drawer.isDesktop ? (drawer.slim ? 'pl-16' : 'pl-64') : ''}`}>
-        <div className="pt-20 max-w-7xl mx-auto px-2 sm:px-6">
+        <div className={`transition-[padding] duration-300 ${drawer.isDesktop ? (drawer.slim ? 'pl-[92px]' : 'pl-[284px]') : ''}`}>
+        <div className="pt-[88px] max-w-7xl mx-auto px-2 sm:px-6">
           {activeTab === 'dashboard' && allowedTabs.includes('dashboard') && <><MorningSummary /><BusinessOverview /></>}
           {activeTab === 'clients' && allowedTabs.includes('clients') && <ClientsTab role={userData?.role} />}
           {activeTab === 'old-records' && allowedTabs.includes('old-records') && <OldRecordsTab role={userData?.role} />}
