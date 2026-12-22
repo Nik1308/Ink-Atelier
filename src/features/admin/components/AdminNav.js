@@ -192,7 +192,7 @@ const AdminNav = ({ onLogout, activeTab, onTabChange, allowedTabs, open, menuOpe
                       >
                         <span className="text-[1.05rem] relative">
                           {l.icon}
-                          {slim && n > 0 && <span className={`absolute -top-1 -right-1.5 w-2 h-2 rounded-full ${l.key === 'inbox' ? 'bg-emerald-400' : 'bg-orange-400'}`} aria-hidden="true" />}
+                          {slim && n > 0 && <span className={`absolute -top-1 -right-1.5 w-2 h-2 rounded-full ${l.key === 'inbox' ? 'bg-emerald-400' : 'bg-amber-400'}`} aria-hidden="true" />}
                         </span>
                         {!slim && <span className="truncate">{l.label}</span>}
                         {!slim && n > 0 && (
