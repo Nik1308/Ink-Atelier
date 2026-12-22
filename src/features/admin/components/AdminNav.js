@@ -3,7 +3,7 @@ import { api } from '../../studio/api';
 import { API_BASE_URL } from '../../../shared/api/endpoints';
 import { Link } from 'react-router-dom';
 import { useAdminTheme } from '../../studio/theme';
-import { FiHome, FiUsers, FiLogOut, FiMenu, FiX, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiBriefcase, FiClock, FiInbox, FiPhoneCall, FiTrendingUp, FiSearch, FiArchive, FiFileText, FiDownload, FiGift, FiChevronLeft, FiChevronRight, FiChevronUp, FiMoon, FiSun } from 'react-icons/fi';
+import { FiHome, FiUsers, FiLogOut, FiMenu, FiX, FiShoppingBag, FiPackage, FiEdit3, FiSettings, FiBriefcase, FiClock, FiInbox, FiPhoneCall, FiTrendingUp, FiSearch, FiArchive, FiFileText, FiDownload, FiGift, FiChevronLeft, FiChevronRight, FiChevronUp, FiMoon, FiSun, FiInstagram } from 'react-icons/fi';
 
 /** Tabs grouped by what people do; each role only sees the tabs it is allowed. */
 export const NAV_GROUPS = [
@@ -29,6 +29,7 @@ export const NAV_GROUPS = [
   { title: 'Growth', links: [
     { label: 'Promotions', key: 'promotions', icon: <FiGift /> },
     { label: 'Ads', key: 'ads', icon: <FiTrendingUp /> },
+    { label: 'Instagram', key: 'instagram', icon: <FiInstagram /> },
     { label: 'Search', key: 'search', icon: <FiSearch /> },
   ] },
   { title: 'Records', links: [

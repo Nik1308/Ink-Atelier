@@ -23,7 +23,7 @@ function snapshot(source, w, h, max) {
  * Still frames for the reviewer, taken in the browser: the picture itself, or frames across a video (dense in the
  * first seconds, where most viewers decide). Also the size and length.
  */
-async function framesOf(file) {
+export async function framesOf(file) {
   const url = URL.createObjectURL(file);
   try {
     if (file.type.startsWith('image/')) {
