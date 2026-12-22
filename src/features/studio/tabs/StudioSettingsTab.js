@@ -5,6 +5,7 @@ import { getAuthToken } from '../../../shared/utils/auth';
 import { Badge, Button, CopyField, DataTable, Drawer, ErrorBox, Input, Label, Notice, Panel, SectionTabs, Select, Textarea } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 import { MonthPicker } from '../components/DatePicker';
+import { PALETTES, useAdminTheme } from '../theme';
 
 /** Owner-only setup: studio details on invoices, tax rates, catalog, stock items, supplies per service, tablets. */
 /** Settings, one page at a time: pick a page on the left (a drop-down on phones). */
@@ -21,6 +22,9 @@ const SETTINGS = [
   { group: 'Clients', pages: [
     { key: 'loyalty', label: 'Loyalty points', tab: 'Loyalty', hint: 'Earning, value, bonuses, tiers', render: () => <LoyaltyRules /> },
     { key: 'followups', label: 'Follow-ups', hint: 'Win-back, PMU refresh, calls', render: () => <FollowUpSettings /> },
+  ] },
+  { group: 'Look', pages: [
+    { key: 'appearance', label: 'Appearance', hint: 'Light or dark, and the colour palette', render: () => <Appearance /> },
   ] },
   { group: 'Messages', pages: [
     { key: 'whatsapp', label: 'WhatsApp messages', tab: 'WhatsApp', hint: 'Everything sent automatically, and when', render: () => <WhatsAppSettings /> },
@@ -39,6 +43,48 @@ export default function StudioSettingsTab() {
       <SectionTabs label="Settings" value={current.key} onChange={pick} items={ALL_PAGES.map((x) => [x.key, x.tab || x.label])} />
       {current.render()}
     </div>
+  );
+}
+
+/** Light, dark or the device's setting, and a colour palette for the glass. Saved in this browser (each person and device chooses). */
+function Appearance() {
+  const { pref, setPref, palette, setPalette } = useAdminTheme();
+  return (
+    <Panel title="Appearance">
+      <div className="space-y-6">
+        <div>
+          <h3 className="mb-2">Light or dark</h3>
+          <nav className="ia-segmented flex gap-1 w-fit" aria-label="Light or dark">
+            {[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match the device']].map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={pref === k} onClick={() => setPref(k)}
+                className={`px-4 py-1.5 text-sm font-medium ${pref === k ? 'ia-on' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}>{l}</button>
+            ))}
+          </nav>
+        </div>
+        <div>
+          <h3 className="mb-1">Colour palette</h3>
+          <p className="text-sm text-white/55 mb-3">Tints the background, the glass, the sidebar and the charts. Saved in this browser: each person and device can choose their own.</p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {PALETTES.map((p) => {
+              const on = palette === p.key;
+              return (
+                <button key={p.key} type="button" aria-pressed={on} onClick={() => setPalette(p.key)}
+                  className={`ia-tile text-left p-4 transition ${on ? 'ring-2 ring-white/70' : 'hover:bg-white/5'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{p.name}</span>
+                    {on && <Badge tone="ok">In use</Badge>}
+                  </div>
+                  <div className="text-xs text-white/50 mt-0.5">{p.mood}</div>
+                  <div className="flex mt-3 rounded-full overflow-hidden h-6 border border-white/10" aria-hidden="true">
+                    {p.shades.map((c) => <span key={c} className="flex-1" style={{ background: c }} />)}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </Panel>
   );
 }
 
