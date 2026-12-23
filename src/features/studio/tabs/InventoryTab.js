@@ -4,6 +4,7 @@ import { Badge, Button, Check, DataTable, Drawer, ErrorBox, Input, Label, MoreMe
 import PhotoPicker from '../components/PhotoPicker';
 import ItemSearch from '../components/ItemSearch';
 import { DatePicker } from '../components/DatePicker';
+import PhotoImport from '../components/PhotoImport';
 
 const CATEGORY = { jewelry: 'Jewelry', needle: 'Needles', ink: 'Ink', pmu_pigment: 'PMU pigment', consumable: 'Consumables', aftercare: 'Aftercare' };
 const REASON = { receipt: 'Delivery', sale: 'Sold', service_use: 'Used in service', adjustment: 'Adjustment', wastage: 'Wastage', return: 'Return', count: 'Count correction', cancellation: 'Invoice cancelled' };
@@ -21,6 +22,7 @@ export default function InventoryTab({ role }) {
   const [find, setFind] = useState('');
   const [show, setShow] = useState('all'); // all | low | out
   const [newItem, setNewItem] = useState(false);
+  const [fromPhotos, setFromPhotos] = useState(false);
   const [type, setType] = useState('');
   const [lowAt, setLowAt] = useState(null); // studio's "low at N or fewer" (owner/manager can change)
   useEffect(() => { if (canManage) api.get('/inventory/bill-settings').then((s) => setLowAt(s.lowStockAt)).catch(() => {}); }, [canManage]);
@@ -78,6 +80,7 @@ export default function InventoryTab({ role }) {
       {section === 'stock' && <Panel title="Stock" actions={
         <div className="flex flex-wrap gap-2">
           <Input className="!w-64" value={find} onChange={(e) => { setFind(e.target.value); setPage(1); }} placeholder="Search name or code" aria-label="Search stock" />
+          {canManage && <Button variant="secondary" onClick={() => setFromPhotos(true)}>Add from photos</Button>}
           {canManage && !newItem && <Button variant="secondary" onClick={() => setNewItem(true)}>+ New item</Button>}
         </div>
       }>
@@ -131,6 +134,12 @@ export default function InventoryTab({ role }) {
         />
         <Pager page={stockPage} pages={stockPages} total={shownStock.length} pageSize={PER_PAGE} onPage={setPage} />
       </Panel>}
+
+      {fromPhotos && (
+        <Drawer title="Add stock from photos" width="max-w-4xl" onClose={() => { setFromPhotos(false); load(); }}>
+          <PhotoImport isOwner={role === 'admin'} onDone={load} />
+        </Drawer>
+      )}
 
       {selected && (() => {
         const row = [...products, ...gone].find((p) => p.id === selected);
